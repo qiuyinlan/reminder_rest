@@ -1,7 +1,7 @@
 {
-    "versionCode": 195,
-    "versionName": "0.3.0-beta179",
-    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta179/rest-bean.apk",
-    "sha256": "00d5812d30bee996e4bd8cbd5349d2f3cfb0f65c4e564f33365a8424f75b8872",
-    "notes": "悬浮窗的「白板」分区改成「宝箱」，显示宝箱里的任务和随手记；宝箱页长按 ≡ 拖动排序，右上角「多选」可批量转任务或删除"
+    "versionCode": 196,
+    "versionName": "0.3.0-beta180",
+    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta180/rest-bean.apk",
+    "sha256": "a0488d2f823ceaa33d64c4478135106f73a66b35891a7b220115d7c3e4b784f1",
+    "notes": "去掉首页今日任务卡底部那行「宝箱 · 还剩 N 个」进度条"
 }
