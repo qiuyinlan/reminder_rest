@@ -2,12 +2,14 @@ package io.iftech.healthreminder;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.ClipData;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.text.InputType;
 import android.text.TextUtils;
+import android.view.DragEvent;
 import android.view.Gravity;
 import android.view.View;
 import android.view.WindowManager;
@@ -20,9 +22,11 @@ import android.widget.Toast;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Random;
+import java.util.Set;
 
 /**
  * 宝箱：收件箱。随手记任务或文字，一直攒，不按天清空。
@@ -38,6 +42,15 @@ public final class BoardActivity extends Activity {
     private final List<BoardStore.Item> items = new ArrayList<>();
     private int composerType = BoardStore.TYPE_TASK;
     private boolean completedOpen;
+
+    /** 多选模式 / 拖动排序用到的状态 */
+    private boolean selectMode;
+    private final Set<Long> selectedIds = new HashSet<>();
+    private LinearLayout selectionBar;
+    private TextView selectionCount;
+    private final List<View> pendingRowViews = new ArrayList<>();
+    private List<BoardStore.Item> pendingDisplay = new ArrayList<>();
+    private long draggingId = -1L;
     private long drawnId = -1L;
 
     @Override
@@ -66,7 +79,11 @@ public final class BoardActivity extends Activity {
         scroll.addView(container, new ScrollView.LayoutParams(-1, -2));
         root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
 
+        root.addView(buildSelectionBar(), new LinearLayout.LayoutParams(-1, -2));
         root.addView(buildComposer(), new LinearLayout.LayoutParams(-1, -2));
+
+        // 拖动排序：列表每次重绘，但外层容器不变，拖拽事件一直能收到
+        container.setOnDragListener(this::onListDrag);
 
         items.clear();
         items.addAll(BoardStore.load(this));
@@ -118,6 +135,7 @@ public final class BoardActivity extends Activity {
         container.addView(buildDrawCard());
         container.addView(buildListArea());
         container.addView(footer());
+        updateSelectionBar();
     }
 
     private View buildHeader() {
@@ -139,6 +157,10 @@ public final class BoardActivity extends Activity {
         row.addView(text("宝箱", 26, UiPalette.INK, true),
                 new LinearLayout.LayoutParams(0, -2, 1f));
         if (!items.isEmpty()) {
+            TextView select = text(selectMode ? "完成" : "多选", 12, UiPalette.ACCENT, true);
+            select.setPadding(dp(8), dp(6), dp(8), dp(6));
+            select.setOnClickListener(v -> toggleSelectMode());
+            row.addView(select);
             TextView wipe = text("清空", 12, UiPalette.MUTED, true);
             wipe.setPadding(dp(8), dp(6), dp(2), dp(6));
             wipe.setOnClickListener(v -> confirmClear());
@@ -288,13 +310,17 @@ public final class BoardActivity extends Activity {
             if (item.type == BoardStore.TYPE_TASK && item.done) done.add(item);
             else pending.add(item);
         }
+        pendingDisplay = pending;
+        pendingRowViews.clear();
 
         if (!pending.isEmpty()) {
             area.addView(sectionLabel("收件箱"));
             LinearLayout card = TaskRowKit.groupCard(this);
             for (int i = 0; i < pending.size(); i++) {
                 if (i > 0) card.addView(TaskRowKit.divider(this));
-                card.addView(buildItemRow(pending.get(i)));
+                View itemRow = buildItemRow(pending.get(i));
+                pendingRowViews.add(itemRow);
+                card.addView(itemRow);
             }
             area.addView(card);
         } else {
@@ -332,6 +358,10 @@ public final class BoardActivity extends Activity {
     }
 
     private View buildItemRow(final BoardStore.Item item) {
+        boolean isTask = item.type == BoardStore.TYPE_TASK;
+        boolean selectable = !(isTask && item.done);
+        boolean selected = selectedIds.contains(item.id);
+
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(0, dp(4), 0, dp(4));
@@ -340,7 +370,9 @@ public final class BoardActivity extends Activity {
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(dp(8), dp(8), dp(8), dp(8));
 
-        if (item.type == BoardStore.TYPE_TASK) {
+        if (selectMode && selectable) {
+            row.addView(selectBox(selected), new LinearLayout.LayoutParams(dp(22), dp(22)));
+        } else if (isTask) {
             row.addView(TaskRowKit.circleCheck(this, item.done,
                             v -> toggleDone(item)),
                     new LinearLayout.LayoutParams(dp(22), dp(22)));
@@ -359,14 +391,32 @@ public final class BoardActivity extends Activity {
         title.setEllipsize(null);
         if (item.done) title.setPaintFlags(title.getPaintFlags() | Paint.STRIKE_THRU_TEXT_FLAG);
         LinearLayout.LayoutParams titleParams = new LinearLayout.LayoutParams(0, -2, 1f);
-        titleParams.leftMargin = item.type == BoardStore.TYPE_TASK ? dp(10) : dp(8);
+        if (selectMode && selectable) {
+            titleParams.leftMargin = dp(10);
+        } else {
+            titleParams.leftMargin = isTask ? dp(10) : dp(8);
+        }
         row.addView(title, titleParams);
 
-        TextView more = text("⋯", 18, UiPalette.MUTED, true);
-        more.setGravity(Gravity.CENTER);
-        more.setPadding(dp(8), 0, dp(2), 0);
-        more.setOnClickListener(v -> showItemMenu(item));
-        row.addView(more);
+        if (selectMode) {
+            if (selectable) row.setOnClickListener(v -> toggleSelected(item));
+        } else {
+            if (selectable) {
+                // 长按这个把手拖动排序（已完成的不用拖）
+                TextView drag = text("≡", 15, UiPalette.DISABLED, true);
+                drag.setGravity(Gravity.CENTER);
+                drag.setPadding(dp(6), 0, dp(6), 0);
+                drag.setContentDescription("长按拖动排序");
+                drag.setOnLongClickListener(v -> startDragItem(item, box));
+                row.addView(drag, new LinearLayout.LayoutParams(-2, dp(28)));
+            }
+
+            TextView more = text("⋯", 18, UiPalette.MUTED, true);
+            more.setGravity(Gravity.CENTER);
+            more.setPadding(dp(8), 0, dp(2), 0);
+            more.setOnClickListener(v -> showItemMenu(item));
+            row.addView(more);
+        }
         box.addView(row);
 
         for (final BoardStore.Sub sub : item.subs) {
@@ -406,6 +456,228 @@ public final class BoardActivity extends Activity {
         }
         persist();
         render();
+    }
+
+    // ------------------------------------------------------------ 多选
+
+    private TextView selectBox(boolean selected) {
+        GradientDrawable shape = new GradientDrawable();
+        shape.setCornerRadius(dp(5));
+        shape.setColor(selected ? UiPalette.ACCENT : Color.TRANSPARENT);
+        if (!selected) shape.setStroke(dp(2), UiPalette.DISABLED);
+        TextView box = text(selected ? "✓" : "", 12,
+                selected ? Color.WHITE : UiPalette.DISABLED, true);
+        box.setGravity(Gravity.CENTER);
+        box.setBackground(shape);
+        return box;
+    }
+
+    private View buildSelectionBar() {
+        selectionBar = new LinearLayout(this);
+        selectionBar.setGravity(Gravity.CENTER_VERTICAL);
+        selectionBar.setPadding(dp(12), dp(8), dp(12), dp(8));
+        selectionBar.setBackground(FormKit.round(this, UiPalette.SURFACE, 14));
+        selectionBar.setElevation(dp(6));
+
+        TextView all = text("全选", 12, UiPalette.ACCENT, true);
+        all.setPadding(dp(6), dp(6), dp(6), dp(6));
+        all.setOnClickListener(v -> toggleSelectAll());
+        selectionBar.addView(all);
+
+        selectionCount = text("0 条", 12, UiPalette.MUTED, false);
+        selectionCount.setPadding(dp(6), 0, 0, 0);
+        selectionBar.addView(selectionCount, new LinearLayout.LayoutParams(0, -2, 1f));
+
+        TextView convert = text("转任务", 12, Color.WHITE, true);
+        convert.setGravity(Gravity.CENTER);
+        convert.setPadding(dp(10), dp(6), dp(10), dp(6));
+        convert.setBackground(FormKit.round(this, UiPalette.ACCENT, 12));
+        convert.setOnClickListener(v -> convertSelected());
+        selectionBar.addView(convert);
+
+        TextView del = text("删除", 12, UiPalette.WARN, true);
+        del.setGravity(Gravity.CENTER);
+        del.setPadding(dp(10), dp(6), dp(10), dp(6));
+        del.setBackground(FormKit.round(this, UiPalette.WARN_SOFT, 12));
+        LinearLayout.LayoutParams delParams = new LinearLayout.LayoutParams(-2, -2);
+        delParams.leftMargin = dp(6);
+        selectionBar.addView(del, delParams);
+        del.setOnClickListener(v -> deleteSelected());
+
+        TextView cancel = text("取消", 12, UiPalette.MUTED, true);
+        cancel.setPadding(dp(8), dp(6), dp(4), dp(6));
+        cancel.setOnClickListener(v -> toggleSelectMode());
+        LinearLayout.LayoutParams cancelParams = new LinearLayout.LayoutParams(-2, -2);
+        cancelParams.leftMargin = dp(4);
+        selectionBar.addView(cancel, cancelParams);
+
+        selectionBar.setVisibility(View.GONE);
+        return selectionBar;
+    }
+
+    private void updateSelectionBar() {
+        if (selectionBar == null) return;
+        selectionBar.setVisibility(selectMode ? View.VISIBLE : View.GONE);
+        if (selectionCount != null) selectionCount.setText(selectedIds.size() + " 条");
+    }
+
+    private void toggleSelectMode() {
+        selectMode = !selectMode;
+        selectedIds.clear();
+        render();
+    }
+
+    private void toggleSelected(BoardStore.Item item) {
+        if (!selectedIds.add(item.id)) selectedIds.remove(item.id);
+        render();
+    }
+
+    private List<BoardStore.Item> selectableItems() {
+        List<BoardStore.Item> list = new ArrayList<>();
+        for (BoardStore.Item item : items) {
+            if (item.type == BoardStore.TYPE_TASK && item.done) continue;
+            list.add(item);
+        }
+        return list;
+    }
+
+    private void toggleSelectAll() {
+        boolean all = !selectableItems().isEmpty()
+                && selectedIds.size() >= selectableItems().size();
+        selectedIds.clear();
+        if (!all) {
+            for (BoardStore.Item item : selectableItems()) selectedIds.add(item.id);
+        }
+        render();
+    }
+
+    private void deleteSelected() {
+        if (selectedIds.isEmpty()) {
+            Toast.makeText(this, "还没选", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("删除选中的 " + selectedIds.size() + " 条？")
+                .setNegativeButton("取消", null)
+                .setPositiveButton("删除", (d, w) -> {
+                    for (int i = items.size() - 1; i >= 0; i--) {
+                        BoardStore.Item item = items.get(i);
+                        if (!selectedIds.contains(item.id)) continue;
+                        if (drawnId == item.id) drawnId = -1L;
+                        items.remove(i);
+                    }
+                    selectedIds.clear();
+                    selectMode = false;
+                    persist();
+                    render();
+                })
+                .show();
+    }
+
+    private void convertSelected() {
+        if (selectedIds.isEmpty()) {
+            Toast.makeText(this, "还没选", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        List<BoardStore.Item> picked = new ArrayList<>();
+        for (BoardStore.Item item : items) {
+            if (selectedIds.contains(item.id)) picked.add(item);
+        }
+        int count = 0;
+        for (BoardStore.Item item : picked) {
+            if (convertOne(item)) count++;
+        }
+        selectedIds.clear();
+        selectMode = false;
+        persist();
+        render();
+        Toast.makeText(this, "已转为 " + count + " 个任务，可在任务页设置提醒", Toast.LENGTH_SHORT).show();
+    }
+
+    // ------------------------------------------------------------ 拖动排序
+
+    private boolean startDragItem(BoardStore.Item item, View source) {
+        if (selectMode) return false;
+        draggingId = item.id;
+        ClipData data = ClipData.newPlainText("", "");
+        source.startDragAndDrop(data, new View.DragShadowBuilder(source), source, 0);
+        return true;
+    }
+
+    private boolean onListDrag(View view, DragEvent event) {
+        switch (event.getAction()) {
+            case DragEvent.ACTION_DRAG_STARTED:
+                return draggingId >= 0;
+            case DragEvent.ACTION_DRAG_LOCATION:
+                moveDragTo(event.getY());
+                return true;
+            case DragEvent.ACTION_DROP:
+            case DragEvent.ACTION_DRAG_ENDED:
+                draggingId = -1L;
+                persist();
+                render();
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    private void moveDragTo(float y) {
+        if (draggingId < 0 || pendingDisplay.isEmpty() || pendingRowViews.isEmpty()) return;
+
+        int target = pendingRowViews.size() - 1;
+        for (int i = 0; i < pendingRowViews.size(); i++) {
+            View rowView = pendingRowViews.get(i);
+            float center = topInContainer(rowView) + rowView.getHeight() / 2f;
+            if (y < center) {
+                target = i;
+                break;
+            }
+        }
+
+        int current = -1;
+        for (int i = 0; i < pendingDisplay.size(); i++) {
+            if (pendingDisplay.get(i).id == draggingId) {
+                current = i;
+                break;
+            }
+        }
+        if (current < 0 || current == target) return;
+
+        BoardStore.Item dragged = pendingDisplay.remove(current);
+        pendingDisplay.add(Math.min(target, pendingDisplay.size()), dragged);
+        applyDisplayOrder(pendingDisplay);
+        render();
+    }
+
+    /** 行在 container 里的纵向位置（container 是拖拽事件的坐标系）。 */
+    private float topInContainer(View view) {
+        float top = 0;
+        View cur = view;
+        while (cur != null && cur != container) {
+            top += cur.getTop();
+            if (!(cur.getParent() instanceof View)) break;
+            cur = (View) cur.getParent();
+        }
+        return top;
+    }
+
+    /**
+     * 列表是从后往前展示的（新的在上），所以把展示顺序倒着写回存储顺序。
+     * 已完成的条目位置不动。
+     */
+    private void applyDisplayOrder(List<BoardStore.Item> displayOrder) {
+        List<Integer> slots = new ArrayList<>();
+        for (int i = 0; i < items.size(); i++) {
+            BoardStore.Item item = items.get(i);
+            if (item.type == BoardStore.TYPE_TASK && item.done) continue;
+            slots.add(i);
+        }
+        int display = displayOrder.size() - 1;
+        for (int s = 0; s < slots.size() && display >= 0; s++, display--) {
+            items.set(slots.get(s), displayOrder.get(display));
+        }
+        persist();
     }
 
     private void showItemMenu(final BoardStore.Item item) {
@@ -488,8 +760,16 @@ public final class BoardActivity extends Activity {
     }
 
     private void convertToTask(final BoardStore.Item item) {
+        if (!convertOne(item)) return;
+        persist();
+        render();
+        Toast.makeText(this, "已转为任务，可在任务页设置提醒", Toast.LENGTH_SHORT).show();
+    }
+
+    /** 单条转成正式任务（不刷新界面，多选批量转时反复调）。 */
+    private boolean convertOne(BoardStore.Item item) {
         String full = item.title == null ? "" : item.title.trim();
-        if (full.isEmpty()) return;
+        if (full.isEmpty()) return false;
         String title = full;
         int line = full.indexOf('\n');
         if (line > 0) title = full.substring(0, line).trim();
@@ -508,9 +788,7 @@ public final class BoardActivity extends Activity {
         }
         items.remove(item);
         if (drawnId == item.id) drawnId = -1L;
-        persist();
-        render();
-        Toast.makeText(this, "已转为任务，可在任务页设置提醒", Toast.LENGTH_SHORT).show();
+        return true;
     }
 
     private void confirmClear() {

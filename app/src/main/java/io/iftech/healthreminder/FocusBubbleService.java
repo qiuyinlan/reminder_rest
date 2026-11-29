@@ -79,10 +79,10 @@ public final class FocusBubbleService extends Service {
 
     /** 展开态整块内容的外层滚动容器，任务/想法多了直接滑。 */
     private ScrollView expandScroll;
-    /** 展开态顶部切换：0 现在 / 1 白板 / 2 done。 */
+    /** 展开态顶部切换：0 现在 / 1 任务 / 2 宝箱 / 3 复盘。 */
     private int boardTab;
     private LinearLayout tabBar;
-    /** 「现在」专属区域（音乐/步骤/想法/输入），切到白板或 done 时整块隐藏。 */
+    /** 「现在」专属区域（音乐/步骤/想法/输入），切到其它分区时整块隐藏。 */
     private LinearLayout nowBox;
     /** 展开态头部「正在做」右边的放大按钮，点了进 App。 */
     private TextView expandAppView;
@@ -311,7 +311,7 @@ public final class FocusBubbleService extends Service {
         lineParams.bottomMargin = dp(8);
         expandBox.addView(line, lineParams);
 
-        // 顶部分区切换：现在 / 白板 / done
+        // 顶部分区切换：现在 / 任务 / 宝箱 / 复盘
         tabBar = new LinearLayout(this);
         tabBar.setOrientation(LinearLayout.HORIZONTAL);
         LinearLayout.LayoutParams tabParams = new LinearLayout.LayoutParams(-1, -2);
@@ -1094,7 +1094,7 @@ public final class FocusBubbleService extends Service {
             return;
         }
         if (boardTab == 2) {
-            fillBoard();
+            fillChest();
             return;
         }
         if (boardTab == 3) {
@@ -1129,7 +1129,7 @@ public final class FocusBubbleService extends Service {
         if (tabBar == null) return;
         tabBar.clearFocus();
         tabBar.removeAllViewsInLayout();
-        String[] names = {"现在", "任务", "白板", "复盘"};
+        String[] names = {"现在", "任务", "宝箱", "复盘"};
         for (int i = 0; i < names.length; i++) {
             final int index = i;
             boolean active = boardTab == i;
@@ -1404,25 +1404,17 @@ public final class FocusBubbleService extends Service {
         render();
     }
 
-    /** 白板：跟白板页同一份数据（module=board 的规则），点一下勾掉。 */
-    private void fillBoard() {
-        String today = new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.CHINA)
-                .format(new java.util.Date());
-        long dayStart = ReminderRecord.dayStart(System.currentTimeMillis());
-
-        List<ReminderSettings.Rule> pending = new ArrayList<>();
-        List<ReminderSettings.Rule> finished = new ArrayList<>();
-        for (ReminderSettings.Rule rule : ReminderSettings.moduleRules(this, ReminderSettings.MODULE_BOARD)) {
-            if (!today.equals(rule.deckId)) continue;
-            if (ReminderRecord.completedOn(this, ReminderSettings.MODULE_BOARD, rule.title, dayStart)) {
-                finished.add(rule);
-            } else {
-                pending.add(rule);
-            }
+    /** 宝箱：和宝箱页同一份数据（BoardStore），任务能直接勾，随手记只读。 */
+    private void fillChest() {
+        List<BoardStore.Item> pending = new ArrayList<>();
+        List<BoardStore.Item> finished = new ArrayList<>();
+        for (BoardStore.Item item : BoardStore.load(this)) {
+            if (item.type == BoardStore.TYPE_TASK && item.done) finished.add(item);
+            else pending.add(item);
         }
 
         if (pending.isEmpty() && finished.isEmpty()) {
-            TextView empty = FormKit.text(this, "白板是空的", 11, UiPalette.MUTED, false);
+            TextView empty = FormKit.text(this, "宝箱是空的", 11, UiPalette.MUTED, false);
             empty.setPadding(0, dp(4), 0, dp(4));
             slotBox.addView(empty);
         } else {
@@ -1431,8 +1423,8 @@ public final class FocusBubbleService extends Service {
                 doneAll.setPadding(0, dp(4), 0, dp(4));
                 slotBox.addView(doneAll);
             }
-            for (ReminderSettings.Rule rule : pending) {
-                slotBox.addView(buildBoardRow(rule, false));
+            for (BoardStore.Item item : pending) {
+                slotBox.addView(buildChestRow(item));
             }
 
             // 已完成收进底部折叠，不占主列表
@@ -1449,8 +1441,8 @@ public final class FocusBubbleService extends Service {
                 });
                 slotBox.addView(head);
                 if (boardDoneOpen) {
-                    for (ReminderSettings.Rule rule : finished) {
-                        slotBox.addView(buildBoardRow(rule, true));
+                    for (BoardStore.Item item : finished) {
+                        slotBox.addView(buildChestRow(item));
                     }
                 }
             }
@@ -1566,38 +1558,38 @@ public final class FocusBubbleService extends Service {
         render();
     }
 
-    private View buildBoardRow(final ReminderSettings.Rule rule, final boolean done) {
+    /** 宝箱里的一行：任务是勾选框，随手记是灰点（只读）。 */
+    private View buildChestRow(final BoardStore.Item item) {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(0, dp(4), 0, dp(4));
 
-        row.addView(buildCheckBox("勾掉 " + rule.title, done, v -> toggleBoardItem(rule)),
-                new LinearLayout.LayoutParams(dp(15), dp(15)));
+        boolean task = item.type == BoardStore.TYPE_TASK;
+        if (task) {
+            row.addView(buildCheckBox("勾掉 " + item.title, item.done,
+                            v -> toggleChestItem(item)),
+                    new LinearLayout.LayoutParams(dp(15), dp(15)));
+        } else {
+            View dot = new View(this);
+            GradientDrawable dotBg = new GradientDrawable();
+            dotBg.setShape(GradientDrawable.OVAL);
+            dotBg.setColor(UiPalette.DISABLED);
+            dot.setBackground(dotBg);
+            row.addView(dot, new LinearLayout.LayoutParams(dp(6), dp(6)));
+        }
 
-        TextView name = FormKit.text(this, rule.title, 11,
-                done ? UiPalette.MUTED : UiPalette.INK, false);
+        TextView name = FormKit.text(this, item.title, 11,
+                item.done ? UiPalette.MUTED : UiPalette.INK, false);
         name.setMaxLines(1);
         name.setEllipsize(TextUtils.TruncateAt.END);
         LinearLayout.LayoutParams nameParams = new LinearLayout.LayoutParams(0, -2, 1f);
-        nameParams.leftMargin = dp(7);
+        nameParams.leftMargin = task ? dp(7) : dp(8);
         row.addView(name, nameParams);
-
-        // 右边箭头：设为当前主线任务并切换到「现在」分区（样式跟底部已完成区的展开箭头统一）
-        TextView toNow = FormKit.text(this, "›", 11, UiPalette.MUTED, true);
-        toNow.setGravity(Gravity.CENTER);
-        toNow.setPadding(dp(4), 0, dp(2), 0);
-        toNow.setContentDescription("设为现在正在做的事");
-        toNow.setOnClickListener(v -> {
-            FocusStore.setMain(FocusBubbleService.this, rule.title, rule.id, 0);
-            boardTab = 0;
-            render();
-        });
-        row.addView(toNow, new LinearLayout.LayoutParams(dp(20), dp(28)));
         return row;
     }
 
-    /** 白板分区底部的一行输入，直接往今日白板加一条。 */
+    /** 宝箱分区底部的一行输入，直接往宝箱加一条。 */
     private View buildBoardInputRow() {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
@@ -1608,7 +1600,7 @@ public final class FocusBubbleService extends Service {
 
         boardDraft = liveText(boardInput, boardDraft);
         boardInput = new EditText(this);
-        boardInput.setHint("往白板记一条");
+        boardInput.setHint("往宝箱放一条");
         boardInput.setTextSize(12);
         boardInput.setSingleLine(true);
         boardInput.setImeOptions(EditorInfo.IME_ACTION_DONE);
@@ -1648,46 +1640,20 @@ public final class FocusBubbleService extends Service {
             dropWindowFocus();
             return;
         }
-        String today = new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.CHINA)
-                .format(new java.util.Date());
-        ArrayList<Integer> points = new ArrayList<>();
-        points.add(9 * 3600);
-        ReminderSettings.Rule rule = ReminderSettings.Rule.withSpecificTimes(
-                        ReminderSettings.nextRuleId(this), text, 9 * 60, 9 * 60, 24 * 3600,
-                        points, 1, true, false)
-                .withModule(ReminderSettings.MODULE_BOARD)
-                .withDeck(today, false);
-        ReminderSettings.upsertRule(this, rule);
+        BoardStore.addText(this, BoardStore.TYPE_TASK, text);
         boardDraft = "";
         boardInput.setText("");
         dropWindowFocus();
+        Toast.makeText(this, "放进宝箱了", Toast.LENGTH_SHORT).show();
         render();
     }
 
-    /** 在悬浮窗勾掉/取消一条白板条目。 */
-    private void toggleBoardItem(ReminderSettings.Rule rule) {
-        long now = System.currentTimeMillis();
-        long dayStart = ReminderRecord.dayStart(now);
-        boolean done = ReminderRecord.completedOn(this,
-                ReminderSettings.MODULE_BOARD, rule.title, dayStart);
-        if (done) {
-            ReminderRecord.deleteCompletion(this, ReminderSettings.MODULE_BOARD, rule.title, dayStart);
-            ReminderSettings.unmarkCompleted(this, rule.id);
-        } else {
-            for (ReminderSettings.Rule sub : Subtasks.of(this, rule.id)) {
-                if (!Subtasks.doneToday(this, rule.id, sub.title, dayStart)) {
-                    Subtasks.toggleQuiet(this, rule.id, sub.title, false, dayStart);
-                }
-            }
-            ReminderRecord.finish(this, java.util.UUID.randomUUID().toString(), rule.title,
-                    ReminderRecord.KIND_DONE, now, now, "白板勾选", ReminderSettings.MODULE_BOARD);
-            ReminderSettings.markCompleted(this, rule.id, 1);
-
-            // 记录最后完成的白板条目，用于撤回
-            lastCompletedRule = rule;
-            lastCompletedDayStart = dayStart;
-            showUndoToast("白板条目已完成", rule);
-        }
+    /** 在悬浮窗勾掉/放回一条宝箱任务，和宝箱页同一个 done 状态。 */
+    private void toggleChestItem(BoardStore.Item item) {
+        if (item.type != BoardStore.TYPE_TASK) return;
+        boolean nowDone = !item.done;
+        BoardStore.setDone(this, item.id, nowDone);
+        Toast.makeText(this, nowDone ? "已完成" : "已放回宝箱", Toast.LENGTH_SHORT).show();
         render();
     }
 
@@ -2012,7 +1978,7 @@ public final class FocusBubbleService extends Service {
         params.y = Math.min(params.y, dp(120));
         updateLayout();
         InputMethodManager imm = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
-        // 当前是哪个输入框就弹哪个（现在/任务/白板/done/复盘各有一个）
+        // 当前是哪个输入框就弹哪个（现在/任务/宝箱/复盘各有一个）
         android.view.View focused = card == null ? null : card.findFocus();
         if (focused == null) focused = ideaInput;
         final android.view.View target = focused;
@@ -2037,7 +2003,7 @@ public final class FocusBubbleService extends Service {
         updateLayout();
     }
 
-    /** 白板输入框的引用。 */
+    /** 宝箱输入框的引用。 */
     private EditText boardInput;
     /** 任务分区输入框的引用。 */
     private EditText taskInput;
@@ -2048,7 +2014,7 @@ public final class FocusBubbleService extends Service {
     private String taskDraft = "";
     private String boardDraft = "";
     private String reviewDraft = "";
-    /** 白板已完成区是否展开。 */
+    /** 宝箱已完成区是否展开。 */
     private boolean boardDoneOpen;
 
     /** 输入框里现在的字；视图还没建出来就用上次的草稿。 */
@@ -2077,8 +2043,7 @@ public final class FocusBubbleService extends Service {
         if (boardTab == 1) {
             intent = new Intent(this, TaskActivity.class);
         } else if (boardTab == 2) {
-            intent = new Intent(this, TaskActivity.class)
-                    .putExtra("module", ReminderSettings.MODULE_BOARD);
+            intent = new Intent(this, BoardActivity.class);
         } else if (boardTab == 3) {
             intent = new Intent(this, ReviewReminderActivity.class);
         } else {
