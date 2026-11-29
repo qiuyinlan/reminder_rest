@@ -1,7 +1,7 @@
 {
-    "versionCode": 192,
-    "versionName": "0.3.0-beta176",
-    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta176/rest-bean.apk",
-    "sha256": "a7e8aa6ee2a24f9a0f4c8c34b398edf1cdef6b333c923991b71886fe0e9e34b9",
-    "notes": "复盘页加「常用的话」：可以自己存几句，点一下就填进输入框，长按删除；进复盘页直接就能写"
+    "versionCode": 193,
+    "versionName": "0.3.0-beta177",
+    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta177/rest-bean.apk",
+    "sha256": "6e7a676c74edd6765615bd65bf0223f7fdd719b27cec00710de4be2b86a32b66",
+    "notes": "新建任务弹窗改成「＋ / ✓」：＋ 存下这个接着写下一个，✓ 存下并退出"
 }
