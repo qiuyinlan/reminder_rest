@@ -451,40 +451,6 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
             index++;
         }
 
-        // ---------- 宝箱进度：🎁 + 分段条 ----------
-        final int questTotal = DailyQuest.quests().size();
-        final int questDone = DailyQuest.doneQuestCount(this);
-        final boolean chestFull = questDone >= questTotal;
-
-        LinearLayout chestRow = new LinearLayout(this);
-        chestRow.setGravity(Gravity.CENTER_VERTICAL);
-        chestRow.setBackground(round(UiPalette.PALE, 12));
-        chestRow.setPadding(dp(10), dp(9), dp(10), dp(9));
-        LinearLayout.LayoutParams chestRowParams = new LinearLayout.LayoutParams(-1, -2);
-        chestRowParams.topMargin = dp(12);
-        questCard.addView(chestRow, chestRowParams);
-
-        final ChestIconView gift = new ChestIconView(this);
-        gift.setUnlocked(chestFull);
-        chestRow.addView(gift, new LinearLayout.LayoutParams(dp(26), dp(26)));
-
-        SegmentBarView chestBar = new SegmentBarView(this);
-        chestBar.setSegments(questTotal, questDone, 0xff4caf7d, 0xffddede3);
-        LinearLayout.LayoutParams chestBarParams = new LinearLayout.LayoutParams(0, dp(6), 1);
-        chestBarParams.leftMargin = dp(10);
-        chestBarParams.rightMargin = dp(10);
-        chestRow.addView(chestBar, chestBarParams);
-
-        chestRow.addView(label(chestFull ? "可以领奖啦" : "还剩 " + (questTotal - questDone) + " 个",
-                11, chestFull ? GREEN : MUTED, chestFull));
-
-        if (chestFull && DailyQuest.bonusAvailable(this)) {
-            gift.postDelayed(() -> {
-                AnimKit.shake(gift);
-                AnimKit.pop(gift, 1.3f);
-            }, 300);
-        }
-
         // ---------- 领取按钮 ----------
         if (DailyQuest.bonusAvailable(this)) {
             TextView claim = label("领取完成奖励  +40 经验", 14, Color.WHITE, true);
