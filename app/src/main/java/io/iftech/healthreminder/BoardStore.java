@@ -119,8 +119,14 @@ final class BoardStore {
         prefs(context).edit().putInt(KEY_LAST_TYPE, type).apply();
     }
 
+    /** 单调递增，避免同一毫秒里连着加几条拿到重复的 id。 */
+    private static long lastId = 0L;
+
     static long nextId() {
-        return System.currentTimeMillis();
+        long now = System.currentTimeMillis();
+        if (now <= lastId) now = lastId + 1;
+        lastId = now;
+        return now;
     }
 
     static Item addText(Context context, int type, String title) {
@@ -151,6 +157,51 @@ final class BoardStore {
             }
         }
         items.add(item);
+        save(context, items);
+    }
+
+    static Item byId(Context context, long id) {
+        for (Item item : load(context)) {
+            if (item.id == id) return item;
+        }
+        return null;
+    }
+
+    static boolean isTaskDone(Context context, long id) {
+        Item item = byId(context, id);
+        return item != null && item.type == TYPE_TASK && item.done;
+    }
+
+    static void setTitle(Context context, long id, String title) {
+        List<Item> items = load(context);
+        for (Item item : items) {
+            if (item.id == id) {
+                item.title = title;
+                save(context, items);
+                return;
+            }
+        }
+    }
+
+    static void setDone(Context context, long id, boolean done) {
+        List<Item> items = load(context);
+        for (Item item : items) {
+            if (item.id == id) {
+                item.done = done;
+                if (done) {
+                    for (Sub sub : item.subs) sub.done = true;
+                }
+                save(context, items);
+                return;
+            }
+        }
+    }
+
+    static void remove(Context context, long id) {
+        List<Item> items = load(context);
+        for (int i = items.size() - 1; i >= 0; i--) {
+            if (items.get(i).id == id) items.remove(i);
+        }
         save(context, items);
     }
 

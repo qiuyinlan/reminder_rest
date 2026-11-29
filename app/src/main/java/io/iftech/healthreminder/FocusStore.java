@@ -171,26 +171,116 @@ final class FocusStore {
         final String title;
         final long createdAt;
         final int ruleId;
+        /** 对应宝箱里那条任务；0 表示还没绑上（升级前记的老想法）。 */
+        final long boardId;
 
         Idea(String id, String title, long createdAt, int ruleId) {
+            this(id, title, createdAt, ruleId, 0L);
+        }
+
+        Idea(String id, String title, long createdAt, int ruleId, long boardId) {
             this.id = id;
             this.title = title;
             this.createdAt = createdAt;
             this.ruleId = ruleId;
+            this.boardId = boardId;
         }
     }
 
+    /** 「刚想到的」和宝箱是同一份清单：宝箱里的任务都会出现在这里。 */
     static List<Idea> ideas(Context context) {
+        syncWithBoard(context);
+        return rawIdeas(context);
+    }
+
+    private static List<Idea> rawIdeas(Context context) {
         List<Idea> result = new ArrayList<>();
         try {
             JSONArray array = new JSONArray(prefs(context).getString(KEY_IDEAS, "[]"));
             for (int i = 0; i < array.length(); i++) {
                 JSONObject item = array.getJSONObject(i);
                 result.add(new Idea(item.getString("id"), item.getString("title"),
-                        item.optLong("createdAt", 0L), item.optInt("ruleId", -1)));
+                        item.optLong("createdAt", 0L), item.optInt("ruleId", -1),
+                        item.optLong("boardId", 0L)));
             }
         } catch (JSONException ignored) { }
         return result;
+    }
+
+    /**
+     * 跟宝箱对齐：宝箱新加的补进来，宝箱删掉/转走的跟着走，改了名字的以宝箱为准。
+     * 刚想到的自己记的东西反过来也已经写进宝箱，所以两边永远是一份清单。
+     */
+    private static void syncWithBoard(Context context) {
+        List<Idea> list = rawIdeas(context);
+        List<BoardStore.Item> board = BoardStore.load(context);
+        boolean changed = false;
+
+        for (BoardStore.Item item : board) {
+            if (item.type != BoardStore.TYPE_TASK) continue;
+            boolean linked = false;
+            for (Idea idea : list) {
+                if (idea.boardId == item.id) { linked = true; break; }
+            }
+            if (linked) continue;
+            // 升级前记的老想法：标题一样的直接认领，不产生重复
+            Idea claimed = null;
+            for (Idea idea : list) {
+                if (idea.boardId <= 0 && idea.title.equals(item.title)) { claimed = idea; break; }
+            }
+            if (claimed != null) {
+                list.set(list.indexOf(claimed), new Idea(claimed.id, claimed.title,
+                        claimed.createdAt, claimed.ruleId, item.id));
+            } else {
+                list.add(new Idea(UUID.randomUUID().toString(), item.title,
+                        item.createdAt, -1, item.id));
+            }
+            changed = true;
+        }
+
+        // 升级前只存在刚想到里的老想法：往宝箱补一条，两边对齐
+        for (int i = 0; i < list.size(); i++) {
+            Idea idea = list.get(i);
+            if (idea.boardId > 0) continue;
+            BoardStore.Item item = BoardStore.addText(context, BoardStore.TYPE_TASK, idea.title);
+            list.set(i, new Idea(idea.id, idea.title, idea.createdAt, idea.ruleId, item.id));
+            changed = true;
+        }
+
+        // 宝箱里删掉或转成正式任务了 → 这里也删
+        for (int i = list.size() - 1; i >= 0; i--) {
+            Idea idea = list.get(i);
+            if (idea.boardId <= 0) continue;
+            BoardStore.Item item = BoardStore.byId(context, idea.boardId);
+            if (item == null) {
+                if (idea.ruleId >= 0) ReminderSettings.deleteRule(context, idea.ruleId);
+                list.remove(i);
+                changed = true;
+            } else if (!item.title.equals(idea.title)) {
+                // 宝箱里改了名字，背后的规则也跟着改，不然这里还显示旧名字
+                if (idea.ruleId >= 0) {
+                    ReminderSettings.Rule rule = ReminderSettings.ruleById(context, idea.ruleId);
+                    if (rule != null) ReminderSettings.upsertRule(context, rule.withTitle(item.title));
+                }
+                list.set(i, new Idea(idea.id, item.title, idea.createdAt, idea.ruleId, idea.boardId));
+                changed = true;
+            }
+        }
+
+        if (changed) save(context, list);
+    }
+
+    /** 这一条算不算完成：今天在本页勾过，或者宝箱里已经勾掉了。 */
+    static boolean isIdeaDone(Context context, Idea idea, String title, long dayStart) {
+        if (ReminderRecord.completedOn(context, ReminderSettings.MODULE_TASK, title, dayStart)) {
+            return true;
+        }
+        return idea.boardId > 0 && BoardStore.isTaskDone(context, idea.boardId);
+    }
+
+    /** 在本页勾选时同步给宝箱，宝箱里看到的状态是一致的。 */
+    static void setIdeaDone(Context context, Idea idea, boolean done) {
+        if (idea.boardId > 0) BoardStore.setDone(context, idea.boardId, done);
     }
 
     static int ideaCount(Context context) {
@@ -224,8 +314,10 @@ final class FocusStore {
     static void addIdea(Context context, String title, int ruleId) {
         String value = title == null ? "" : title.trim();
         if (value.isEmpty()) return;
-        List<Idea> list = ideas(context);
-        list.add(new Idea(UUID.randomUUID().toString(), value, System.currentTimeMillis(), ruleId));
+        BoardStore.Item item = BoardStore.addText(context, BoardStore.TYPE_TASK, value);
+        List<Idea> list = rawIdeas(context);
+        list.add(new Idea(UUID.randomUUID().toString(), value, System.currentTimeMillis(),
+                ruleId, item.id));
         save(context, list);
     }
 
@@ -233,28 +325,40 @@ final class FocusStore {
         String value = title == null ? "" : title.trim();
         if (value.isEmpty()) return;
         List<Idea> updated = new ArrayList<>();
-        for (Idea item : ideas(context)) {
-            updated.add(item.id.equals(id)
-                    ? new Idea(item.id, value, item.createdAt, item.ruleId)
-                    : item);
+        for (Idea item : rawIdeas(context)) {
+            if (item.id.equals(id)) {
+                updated.add(new Idea(item.id, value, item.createdAt, item.ruleId, item.boardId));
+                if (item.boardId > 0) BoardStore.setTitle(context, item.boardId, value);
+            } else {
+                updated.add(item);
+            }
         }
         save(context, updated);
     }
 
     static void removeIdea(Context context, String id) {
         List<Idea> kept = new ArrayList<>();
-        for (Idea idea : ideas(context)) {
-            if (!idea.id.equals(id)) kept.add(idea);
+        for (Idea idea : rawIdeas(context)) {
+            if (!idea.id.equals(id)) {
+                kept.add(idea);
+            } else if (idea.boardId > 0) {
+                // 升成「现在」了，宝箱里那条就不用再留
+                BoardStore.remove(context, idea.boardId);
+            }
         }
         save(context, kept);
     }
 
-    /** 真的丢掉这条想法：连带删除它背后那条规则，免得变成孤儿跑到提醒事项里。 */
+    /** 真的丢掉这条想法：连带删除它背后那条规则、宝箱里那条，免得留孤儿。 */
     static void deleteIdea(Context context, String id) {
         List<Idea> kept = new ArrayList<>();
-        for (Idea idea : ideas(context)) {
-            if (!idea.id.equals(id)) kept.add(idea);
-            else if (idea.ruleId >= 0) ReminderSettings.deleteRule(context, idea.ruleId);
+        for (Idea idea : rawIdeas(context)) {
+            if (!idea.id.equals(id)) {
+                kept.add(idea);
+            } else {
+                if (idea.ruleId >= 0) ReminderSettings.deleteRule(context, idea.ruleId);
+                if (idea.boardId > 0) BoardStore.remove(context, idea.boardId);
+            }
         }
         save(context, kept);
     }
@@ -264,10 +368,20 @@ final class FocusStore {
         ReminderSettings.Rule rule = createTaskRule(context, idea.title);
         int ruleId = rule != null ? rule.id : -1;
         if (ruleId < 0) return -1;
+        // 宝箱里加的步骤搬进规则，刚想到的下面也能直接勾
+        if (idea.boardId > 0) {
+            BoardStore.Item item = BoardStore.byId(context, idea.boardId);
+            if (item != null) {
+                int step = 0;
+                for (BoardStore.Sub sub : item.subs) {
+                    Subtasks.add(context, ruleId, sub.title, step++);
+                }
+            }
+        }
         List<Idea> updated = new ArrayList<>();
-        for (Idea item : ideas(context)) {
+        for (Idea item : rawIdeas(context)) {
             if (item.id.equals(idea.id)) {
-                updated.add(new Idea(item.id, item.title, item.createdAt, ruleId));
+                updated.add(new Idea(item.id, item.title, item.createdAt, ruleId, item.boardId));
             } else {
                 updated.add(item);
             }
@@ -297,6 +411,7 @@ final class FocusStore {
                 item.put("title", idea.title);
                 item.put("createdAt", idea.createdAt);
                 item.put("ruleId", idea.ruleId);
+                item.put("boardId", idea.boardId);
             } catch (JSONException ignored) { }
             array.put(item);
         }

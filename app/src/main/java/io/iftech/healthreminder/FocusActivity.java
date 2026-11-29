@@ -880,7 +880,7 @@ public final class FocusActivity extends Activity {
         }
         section.addView(head);
 
-        TextView hint = text("手头这件做完再说。先记下来，就不会丢。", 12, UiPalette.MUTED, false);
+        TextView hint = text("和宝箱同一份清单：记下的会进宝箱，宝箱里的任务也会出现在这里。", 12, UiPalette.MUTED, false);
         hint.setPadding(0, dp(4), 0, dp(10));
         section.addView(hint);
 
@@ -932,8 +932,7 @@ public final class FocusActivity extends Activity {
         final List<ReminderSettings.Rule> subs = ruleId >= 0
                 ? Subtasks.of(this, ruleId) : new ArrayList<ReminderSettings.Rule>();
         final String title = ideaTitle(idea);
-        final boolean done = ReminderRecord.completedOn(this,
-                ReminderSettings.MODULE_TASK, title, dayStart);
+        final boolean done = FocusStore.isIdeaDone(this, idea, title, dayStart);
 
         LinearLayout wrapper = new LinearLayout(this);
         wrapper.setOrientation(LinearLayout.VERTICAL);
@@ -1081,6 +1080,7 @@ public final class FocusActivity extends Activity {
     /** 勾「刚想到的」条目：跟任务页勾任务同一套记录，勾完顺手把步骤也带上。 */
     private void toggleIdeaDone(final FocusStore.Idea idea, int ruleId, boolean done, long dayStart) {
         String title = ideaTitle(idea);
+        FocusStore.setIdeaDone(this, idea, !done);
         if (done) {
             ReminderRecord.deleteCompletion(this, ReminderSettings.MODULE_TASK, title, dayStart);
             if (ruleId >= 0) ReminderSettings.unmarkCompleted(this, ruleId);

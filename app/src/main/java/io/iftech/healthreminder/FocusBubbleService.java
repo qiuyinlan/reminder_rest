@@ -1736,8 +1736,7 @@ public final class FocusBubbleService extends Service {
         List<FocusStore.Idea> pending = new ArrayList<>();
         List<FocusStore.Idea> finished = new ArrayList<>();
         for (FocusStore.Idea idea : ideas) {
-            if (ReminderRecord.completedOn(this, ReminderSettings.MODULE_TASK,
-                    ideaTitle(idea), dayStart)) {
+            if (FocusStore.isIdeaDone(this, idea, ideaTitle(idea), dayStart)) {
                 finished.add(idea);
             } else {
                 pending.add(idea);
@@ -1783,8 +1782,7 @@ public final class FocusBubbleService extends Service {
         final int ruleId = idea.ruleId >= 0 ? idea.ruleId : FocusStore.ensureIdeaRule(this, idea);
         final long dayStart = ReminderRecord.dayStart(System.currentTimeMillis());
         final String title = ideaTitle(idea);
-        final boolean done = ReminderRecord.completedOn(this,
-                ReminderSettings.MODULE_TASK, title, dayStart);
+        final boolean done = FocusStore.isIdeaDone(this, idea, title, dayStart);
 
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
@@ -1836,8 +1834,8 @@ public final class FocusBubbleService extends Service {
 
     /** 在悬浮窗里勾掉一条想法：写和 App 内同一套完成记录。 */
     private void toggleIdeaDone(FocusStore.Idea idea, int ruleId, String title, long dayStart) {
-        boolean done = ReminderRecord.completedOn(this,
-                ReminderSettings.MODULE_TASK, title, dayStart);
+        boolean done = FocusStore.isIdeaDone(this, idea, title, dayStart);
+        FocusStore.setIdeaDone(this, idea, !done);
         if (done) {
             ReminderRecord.deleteCompletion(this, ReminderSettings.MODULE_TASK, title, dayStart);
             if (ruleId >= 0) ReminderSettings.unmarkCompleted(this, ruleId);
