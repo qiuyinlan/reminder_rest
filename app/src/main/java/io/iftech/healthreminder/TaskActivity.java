@@ -185,35 +185,64 @@ public final class TaskActivity extends Activity {
         catRow.addView(catBtn);
         form.addView(catRow, new LinearLayout.LayoutParams(-1, -2));
 
+        // 右下角两个按钮：＋ 存下这一个接着写下一个，✓ 存下并退出
         AlertDialog dialog = new AlertDialog.Builder(this)
                 .setTitle("新任务")
                 .setView(form)
                 .setNegativeButton("取消", null)
-                .setPositiveButton("添加", null)
+                .setNeutralButton("＋", null)
+                .setPositiveButton("✓", null)
                 .create();
-        dialog.setOnShowListener(d -> {
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
-                String title = input.getText().toString().trim();
-                if (title.isEmpty()) {
-                    Toast.makeText(this, "先写个名字", Toast.LENGTH_SHORT).show();
-                    return;
-                }
-                ArrayList<Integer> points = new ArrayList<>();
-                points.add(9 * 3600);
-                ReminderSettings.Rule rule = ReminderSettings.Rule.withSpecificTimes(
-                                ReminderSettings.nextRuleId(this), title, 9 * 60, 9 * 60, 24 * 3600,
-                                points, 1, true, false)
-                        .withModule(module)
-                        .withCategory(categoryId[0]);
-                if (ReminderSettings.MODULE_BOARD.equals(module)) {
-                    rule = rule.withDeck(boardDayKey(), false);
-                }
-                ReminderSettings.upsertRule(this, rule);
+        final boolean[] added = {false};
+        View.OnClickListener commit = v -> {
+            String title = input.getText().toString().trim();
+            if (title.isEmpty()) {
+                Toast.makeText(this, "先写个名字", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            ArrayList<Integer> points = new ArrayList<>();
+            points.add(9 * 3600);
+            ReminderSettings.Rule rule = ReminderSettings.Rule.withSpecificTimes(
+                            ReminderSettings.nextRuleId(this), title, 9 * 60, 9 * 60, 24 * 3600,
+                            points, 1, true, false)
+                    .withModule(module)
+                    .withCategory(categoryId[0]);
+            if (ReminderSettings.MODULE_BOARD.equals(module)) {
+                rule = rule.withDeck(boardDayKey(), false);
+            }
+            ReminderSettings.upsertRule(this, rule);
+            added[0] = true;
+            if (v == dialog.getButton(AlertDialog.BUTTON_NEUTRAL)) {
+                // ＋：留在弹窗里，清空名字接着写
+                input.setText("");
+                FormKit.focus(input);
+                Toast.makeText(this, "已添加，接着写下一个", Toast.LENGTH_SHORT).show();
+            } else {
+                // ✓：存下并退出
                 dialog.dismiss();
-                reload();
-            });
+            }
+        };
+        dialog.setOnShowListener(d -> {
+            Button plus = dialog.getButton(AlertDialog.BUTTON_NEUTRAL);
+            Button check = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
+            if (plus != null) plus.setOnClickListener(commit);
+            if (check != null) check.setOnClickListener(commit);
+        });
+        dialog.setOnDismissListener(d -> {
+            if (added[0]) reload();
         });
         FormKit.showStyled(this, dialog);
+        Button plusButton = dialog.getButton(AlertDialog.BUTTON_NEUTRAL);
+        if (plusButton != null) {
+            plusButton.setTextSize(24);
+            plusButton.setTextColor(UiPalette.ACCENT);
+            plusButton.setContentDescription("保存并继续添加下一个");
+        }
+        Button checkButton = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
+        if (checkButton != null) {
+            checkButton.setTextSize(24);
+            checkButton.setContentDescription("保存并关闭");
+        }
     }
 
     private void pickCategory(final int[] selectedId, final TextView display) {
