@@ -145,6 +145,120 @@ public final class StatsActivity extends Activity {
         return "看看自己每天照顾身体的时刻";
     }
 
+    /** 身体情况 + 喝水 + 吃甜的合成一张卡，不再分成三块。 */
+    private void addBodyHealthCard(LinearLayout content, boolean withHealth) {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(16), dp(12), dp(16), dp(12));
+        card.setBackground(round(Color.WHITE, 16));
+        lift(card);
+
+        LinearLayout noteHead = new LinearLayout(this);
+        noteHead.setGravity(Gravity.CENTER_VERTICAL);
+        noteHead.addView(text("身体情况", 16, INK, true), new LinearLayout.LayoutParams(0, -2, 1f));
+        String dailyNote = DailyBodyNote.read(this, selected);
+        TextView noteAction = text(dailyNote.trim().isEmpty() ? "补记" : "修改", 12, GREEN, true);
+        noteAction.setPadding(dp(8), dp(2), dp(2), dp(2));
+        noteAction.setOnClickListener(v -> editBodyNote());
+        noteHead.addView(noteAction);
+        card.addView(noteHead);
+
+        TextView noteText = text(dailyNote.trim().isEmpty()
+                ? "点一下记下这一天的情况。" : dailyNote,
+                14, dailyNote.trim().isEmpty() ? MUTED : INK, false);
+        noteText.setPadding(0, dp(8), 0, 0);
+        noteText.setLineSpacing(dp(4), 1f);
+        noteText.setOnClickListener(v -> editBodyNote());
+        card.addView(noteText);
+
+        if (withHealth) {
+            SimpleDateFormat clock = new SimpleDateFormat("HH:mm", Locale.CHINA);
+
+            // 喝水
+            if (WaterLog.enabled(this)) {
+                addBodySectionDivider(card);
+                List<WaterLog.Entry> waterEntries = WaterLog.entries(this, selected);
+                int waterTotal = 0;
+                for (WaterLog.Entry entry : waterEntries) waterTotal += entry.ml;
+
+                LinearLayout waterHead = new LinearLayout(this);
+                waterHead.setGravity(Gravity.CENTER_VERTICAL);
+                waterHead.setPadding(0, dp(8), 0, 0);
+                waterHead.addView(text("喝水", 14, INK, true),
+                        new LinearLayout.LayoutParams(0, -2, 1f));
+                waterHead.addView(text(waterTotal + " ml", 12, GREEN, true));
+                card.addView(waterHead);
+
+                if (waterEntries.isEmpty()) {
+                    TextView empty = text("这一天还没记喝水。", 12, MUTED, false);
+                    empty.setPadding(0, dp(5), 0, 0);
+                    card.addView(empty);
+                } else {
+                    int shown = 0;
+                    for (WaterLog.Entry entry : waterEntries) {
+                        if (shown >= 6) break;
+                        shown++;
+                        LinearLayout row = new LinearLayout(this);
+                        row.setGravity(Gravity.CENTER_VERTICAL);
+                        row.setPadding(0, dp(5), 0, 0);
+                        String time = entry.at > 0 ? clock.format(new Date(entry.at)) : "补记";
+                        row.addView(text(time, 11, MUTED, false),
+                                new LinearLayout.LayoutParams(0, -2, 1f));
+                        row.addView(text(entry.ml + " ml", 13, INK, true));
+                        card.addView(row);
+                    }
+                }
+            }
+
+            // 吃甜的
+            addBodySectionDivider(card);
+            List<SweetLog.Entry> sweets = SweetLog.entries(this, selected);
+            LinearLayout sweetHead = new LinearLayout(this);
+            sweetHead.setGravity(Gravity.CENTER_VERTICAL);
+            sweetHead.setPadding(0, dp(8), 0, 0);
+            sweetHead.addView(text("吃甜的", 14, INK, true),
+                    new LinearLayout.LayoutParams(0, -2, 1f));
+            sweetHead.addView(text(sweets.isEmpty() ? "没吃" : sweets.size() + " 次",
+                    12, sweets.isEmpty() ? MUTED : WARN, true));
+            card.addView(sweetHead);
+
+            if (sweets.isEmpty()) {
+                TextView empty = text("这一天没吃甜的。", 12, MUTED, false);
+                empty.setPadding(0, dp(5), 0, 0);
+                card.addView(empty);
+            } else {
+                int shown = 0;
+                for (SweetLog.Entry entry : sweets) {
+                    if (shown >= 6) break;
+                    shown++;
+                    LinearLayout row = new LinearLayout(this);
+                    row.setGravity(Gravity.CENTER_VERTICAL);
+                    row.setPadding(0, dp(5), 0, 0);
+                    String time = entry.at > 0 ? clock.format(new Date(entry.at)) : "补记";
+                    row.addView(text(time, 11, MUTED, false));
+                    TextView what = text(entry.text, 13, INK, false);
+                    what.setMaxLines(1);
+                    what.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                    LinearLayout.LayoutParams whatParams = new LinearLayout.LayoutParams(0, -2, 1f);
+                    whatParams.leftMargin = dp(8);
+                    row.addView(what, whatParams);
+                    card.addView(row);
+                }
+            }
+        }
+
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+        params.bottomMargin = dp(12);
+        content.addView(card, params);
+    }
+
+    private void addBodySectionDivider(LinearLayout card) {
+        View divider = summaryDivider();
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, dp(1));
+        params.topMargin = dp(10);
+        card.addView(divider, params);
+    }
+
     /** 喝水：选中那天共喝了多少，以及每一次的记录。 */
     private void addWaterCard(LinearLayout content) {
         if (!WaterLog.enabled(this)) return;
@@ -377,37 +491,9 @@ public final class StatsActivity extends Activity {
         addChipParams.topMargin = dp(14);
         dayHead.addView(addChip, addChipParams);
         content.addView(dayHead);
-        LinearLayout bodyNote = new LinearLayout(this);
-        bodyNote.setOrientation(LinearLayout.VERTICAL);
-        bodyNote.setPadding(dp(16), dp(12), dp(16), dp(12));
-        bodyNote.setBackground(pressable(outline(Color.WHITE, BORDER, 16)));
-        LinearLayout noteHead = new LinearLayout(this);
-        noteHead.setGravity(Gravity.CENTER_VERTICAL);
-        noteHead.addView(text("身体情况", 16, INK, true), new LinearLayout.LayoutParams(0, -2, 1f));
-        String dailyNote = DailyBodyNote.read(this, selected);
-        noteHead.addView(text(dailyNote.trim().isEmpty() ? "补记" : "修改", 12, GREEN, true));
-        bodyNote.addView(noteHead);
-        TextView noteText = text(dailyNote.trim().isEmpty()
-                ? "点一下记下这一天的情况。" : dailyNote,
-                14, dailyNote.trim().isEmpty() ? MUTED : INK, false);
-        noteText.setPadding(0, dp(8), 0, 0);
-        noteText.setLineSpacing(dp(4), 1f);
-        bodyNote.addView(noteText);
-        bodyNote.setOnClickListener(v -> editBodyNote());
-        LinearLayout.LayoutParams bodyNoteParams = new LinearLayout.LayoutParams(-1, -2);
-        bodyNoteParams.bottomMargin = dp(12);
-        content.addView(bodyNote, bodyNoteParams);
-        if (ReminderSettings.MODULE_BODY.equals(moduleFilter)) {
-            try {
-                addWaterCard(content);
-            } catch (Throwable error) {
-                CrashLog.save(this, error);
-            }
-            try {
-                addMoodCard(content);
-            } catch (Throwable error) {
-                CrashLog.save(this, error);
-            }
+        boolean bodyFilter = ReminderSettings.MODULE_BODY.equals(moduleFilter);
+        addBodyHealthCard(content, bodyFilter);
+        if (bodyFilter) {
             try {
                 addPeriodCard(content);
             } catch (Throwable error) {
@@ -840,6 +926,17 @@ public final class StatsActivity extends Activity {
                     } catch (Throwable error) {
                         CrashLog.save(this, error);
                     }
+                }
+                // 吃过甜食的日子，日期格里浮一个小蛋糕
+                if (inMonth && SweetLog.hasOn(this, cellDate)) {
+                    TextView cake = text("\uD83C\uDF70", 9, INK, false);
+                    cake.setAlpha(0.85f);
+                    cake.setGravity(Gravity.CENTER);
+                    FrameLayout.LayoutParams cakeParams = new FrameLayout.LayoutParams(
+                            dp(15), dp(15), Gravity.TOP | Gravity.END);
+                    cakeParams.topMargin = dp(1);
+                    cakeParams.rightMargin = dp(1);
+                    wrapper.addView(cake, cakeParams);
                 }
                 wrapper.addView(cell);
                 wrapper.setOnClickListener(v -> { selected = cellDate; render(); });

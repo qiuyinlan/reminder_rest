@@ -130,17 +130,6 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
         TextView brand = label(dayAllDone ? "休息一下" : "今天", 26, INK, true);
         brand.setLetterSpacing(0.01f);
         top.addView(brand, new LinearLayout.LayoutParams(0, -2, 1));
-        TextView moodButton = label("心情", 12, INK, true);
-        moodButton.setGravity(Gravity.CENTER);
-        moodButton.setLetterSpacing(0.06f);
-        moodButton.setPadding(dp(12), dp(7), dp(12), dp(7));
-        moodButton.setBackground(outline(UiPalette.SOFT, UiPalette.BORDER, 18));
-        moodButton.setElevation(dp(1));
-        moodButton.setContentDescription("记一下现在的心情");
-        moodButton.setOnClickListener(v -> MoodDialogs.showToday(this, this::render));
-        LinearLayout.LayoutParams moodParams = new LinearLayout.LayoutParams(-2, -2);
-        moodParams.rightMargin = dp(8);
-        top.addView(moodButton, moodParams);
         TextView settingsButton = label("设置", 12, INK, true);
         settingsButton.setGravity(Gravity.CENTER);
         settingsButton.setLetterSpacing(0.06f);
@@ -218,6 +207,26 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
                 new LinearLayout.LayoutParams(0, -2, 1));
 
         int water = WaterLog.enabled(this) ? WaterLog.todayTotal(this) : 0;
+
+        // 小蛋糕：点一下记今天吃的甜食；记过以后按钮变成暖色，表示今天吃甜了
+        Calendar bodyDay = Calendar.getInstance();
+        boolean sweet = SweetLog.hasOn(this, bodyDay);
+        int sweetCount = SweetLog.countOn(this, bodyDay);
+        LinearLayout sweetBtn = new LinearLayout(this);
+        sweetBtn.setGravity(Gravity.CENTER_VERTICAL);
+        sweetBtn.setPadding(dp(9), dp(6), dp(9), dp(6));
+        sweetBtn.setBackground(sweet
+                ? outline(UiPalette.WARN_SOFT, UiPalette.WARN_BORDER, 12)
+                : round(UiPalette.PALE, 12));
+        sweetBtn.setContentDescription(sweet
+                ? "今天已经记了甜食，点一下继续记"
+                : "记一下今天吃的甜的");
+        sweetBtn.addView(label("\uD83C\uDF70", 13, INK, false));
+        if (sweet) sweetBtn.addView(label(" " + sweetCount, 11, UiPalette.WARN, false));
+        sweetBtn.setOnClickListener(v -> SweetDialogs.showToday(this, this::render));
+        LinearLayout.LayoutParams sweetParams = new LinearLayout.LayoutParams(-2, -2);
+        sweetParams.rightMargin = dp(8);
+        head.addView(sweetBtn, sweetParams);
 
         // 水滴：独立按钮，点一下直接记喝水
         if (WaterLog.enabled(this)) {
