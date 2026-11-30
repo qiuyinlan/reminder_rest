@@ -1,7 +1,7 @@
 {
-    "versionCode": 201,
-    "versionName": "0.3.0-beta185",
-    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta185/rest-bean.apk",
-    "sha256": "a5c5579ce53a63e148043d8b22531c2245484b5dca4a7df081c8a51507cdcb3f",
-    "notes": "喝水改成 0–1000ml 且每次从 0 开始；统计页喝水和甜食记录可点开修改/删除；日历蛋糕改为日期数字背后的大图标；首页蛋糕只显示点亮状态"
+    "versionCode": 202,
+    "versionName": "0.3.0-beta186",
+    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta186/rest-bean.apk",
+    "sha256": "ff272606e355901945dd7d992132e5ace056a55590a4e16bd9cc583a24b3e607",
+    "notes": "任务页加日期日历栏，可选任意日期创建任务；未来任务做成单次任务，不再默认拖到当天；过期任务收进「其他日期」"
 }
