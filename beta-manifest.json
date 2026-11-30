@@ -1,7 +1,7 @@
 {
-    "versionCode": 199,
-    "versionName": "0.3.0-beta183",
-    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta183/rest-bean.apk",
-    "sha256": "89f4516739d69606a6034d15c34efb8f739bd2a47a36b8a1d4daaaa6eae59bc8",
-    "notes": "复盘页改成「完成」小胶囊：完成的任务/微习惯按时间穿插进复盘时间线；去掉首页「宝箱 · 还剩几个」那行"
+    "versionCode": 200,
+    "versionName": "0.3.0-beta184",
+    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta184/rest-bean.apk",
+    "sha256": "b6c9c9f3afa795a528d11ed1963b6689d83ff753fa5745c17f342ba77e0ffb97",
+    "notes": "首页身体卡加小蛋糕按钮记录甜食，统计日历给吃甜的日子标小蛋糕；身体/喝水/吃甜的合成一张卡；移除心情记录入口"
 }
