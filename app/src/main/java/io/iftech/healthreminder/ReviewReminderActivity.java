@@ -184,28 +184,31 @@ public final class ReviewReminderActivity extends Activity {
         }
     }
 
-    /** 一条复盘记录：带时间，长按可改。 */
+    /** 一条复盘记录：时间在左，文字从时间右侧开始，长按可改。 */
     private LinearLayout entryBlock(ReviewStore.TimelineItem item) {
         final int index = item.entryIndex;
-        LinearLayout block = new LinearLayout(this);
-        block.setOrientation(LinearLayout.VERTICAL);
-        block.setPadding(0, dp(9), 0, dp(9));
-        block.setContentDescription("复盘记录，长按编辑");
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.TOP);
+        row.setPadding(0, dp(9), 0, dp(9));
+        row.setContentDescription("复盘记录，长按编辑");
 
         if (item.at > 0) {
-            block.addView(text(ReviewStore.clock(item.at), 11, UiPalette.MUTED, true));
+            TextView time = text(ReviewStore.clock(item.at), 11, UiPalette.MUTED, true);
+            LinearLayout.LayoutParams timeParams = new LinearLayout.LayoutParams(dp(44), -2);
+            timeParams.rightMargin = dp(10);
+            row.addView(time, timeParams);
         }
         TextView line = text(item.text, 15, UiPalette.INK, false);
         line.setLineSpacing(dp(4), 1f);
-        if (item.at > 0) line.setPadding(0, dp(3), 0, 0);
-        block.addView(line);
+        row.addView(line, new LinearLayout.LayoutParams(0, -2, 1f));
 
-        block.setOnLongClickListener(v -> {
+        row.setOnLongClickListener(v -> {
             ReviewDialogs.editEntry(this, ReviewStore.dayKey(), index, item.text,
                     this::reloadEntries);
             return true;
         });
-        return block;
+        return row;
     }
 
     /** 一条完成记录：同一根时间线上的一行，不可编辑。 */

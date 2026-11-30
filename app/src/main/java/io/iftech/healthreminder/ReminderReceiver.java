@@ -138,6 +138,20 @@ public final class ReminderReceiver extends BroadcastReceiver {
     }
 
     static void post(Context context, String action, int ruleId) {
+        // The alarm may already have been delivered while the user deleted the
+        // rule. Re-check persistence before opening any notification or overlay.
+        ReminderSettings.Rule currentRule = null;
+        for (ReminderSettings.Rule candidate : ReminderSettings.scheduledRules(context)) {
+            if (candidate.id == ruleId && candidate.enabled) {
+                currentRule = candidate;
+                break;
+            }
+        }
+        if (currentRule == null) {
+            Log.i(TAG, "skip post for removed or disabled rule=" + ruleId);
+            ReminderScheduler.cancelRule(context, ruleId);
+            return;
+        }
         PowerManager power = (PowerManager) context.getSystemService(Context.POWER_SERVICE);
         KeyguardManager keyguard = (KeyguardManager) context.getSystemService(Context.KEYGUARD_SERVICE);
         boolean screenOffAlarmEnabled = ReminderSettings.screenOffAlarm(context);

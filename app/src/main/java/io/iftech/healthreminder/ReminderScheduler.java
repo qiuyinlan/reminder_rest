@@ -74,10 +74,21 @@ final class ReminderScheduler {
 
     static void cancelRule(Context context, int id) {
         AlarmManager alarms = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
-        if (alarms != null) alarms.cancel(pendingIntent(context, id, null));
+        if (alarms != null) {
+            // Older builds used the title in the PendingIntent extras. Cancel both
+            // variants so rules deleted after an upgrade cannot fire once more.
+            alarms.cancel(pendingIntent(context, id, null));
+            alarms.cancel(pendingIntent(context, id, ""));
+        }
         cancelSnooze(context, id);
         resetNext(context, id);
         schedulePrefs(context).edit().remove(remainingKey(id)).apply();
+        // The notification, overlay, and ringtone are shared UI surfaces. A delete
+        // action must close them too; otherwise a currently displayed old reminder
+        // can survive after its rule has disappeared from preferences.
+        ReminderReceiver.stopAlarmVibration(context, "rule removed");
+        ReminderOverlayWindow.dismiss(context);
+        androidx.core.app.NotificationManagerCompat.from(context).cancel(703);
     }
 
     static long scheduledAt(Context context, int ruleId) {
