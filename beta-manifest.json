@@ -1,7 +1,7 @@
 {
-    "versionCode": 197,
-    "versionName": "0.3.0-beta181",
-    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta181/rest-bean.apk",
-    "sha256": "2df3ff20e20fb7804675cd9d033bed1173528e7e59c8cbde174278b474a6a765",
-    "notes": "复盘页新增「带上完成」开关：打开后复制今天的复盘，会自动附上今天完成的任务、微习惯和完成时间"
+    "versionCode": 198,
+    "versionName": "0.3.0-beta182",
+    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta182/rest-bean.apk",
+    "sha256": "84536be618369a29b83324619dc90ba0637db6cbd1dd7d0721d43717525a836f",
+    "notes": "复盘页「带上完成」打开后，今日完成的任务、微习惯和完成时间直接显示在页面上，复制时一起带走"
 }
