@@ -29,6 +29,8 @@ final class Tasks {
                 if (task.onceAt >= dayStart && task.onceAt < dayEnd) result.add(task);
                 continue;
             }
+            // 旧版快速新建留下的「每天 9 点」任务：完成过一次后就当单次任务，别再每天出现
+            if (isLegacyQuickTask(task) && completedBefore(context, task, dayStart)) continue;
             if (task.isWeeklySchedule()) {
                 Calendar cal = Calendar.getInstance();
                 cal.setTimeInMillis(dayStart);
@@ -38,6 +40,29 @@ final class Tasks {
             result.add(task);
         }
         return result;
+    }
+
+    /** 旧版 + 快速新建的默认形状：每天 9:00、无星期限制。 */
+    static boolean isLegacyQuickTask(ReminderSettings.Rule task) {
+        return ReminderSettings.MODULE_TASK.equals(task.module)
+                && !task.isOnceSchedule()
+                && task.specificTimeMode
+                && task.daysMask == 0
+                && task.intervalSeconds == 24 * 60 * 60
+                && task.start == 9 * 60 && task.end == 9 * 60
+                && task.timePointsSeconds.size() == 1
+                && task.timePointsSeconds.get(0) == 9 * 3600;
+    }
+
+    /** 这条任务在 dayStart 之前有没有完成过。 */
+    static boolean completedBefore(Context context, ReminderSettings.Rule task, long dayStart) {
+        for (ReminderRecord record : ReminderRecord.all(context)) {
+            if (!ReminderRecord.KIND_DONE.equals(record.kind)) continue;
+            if (!ReminderSettings.MODULE_TASK.equals(record.module)) continue;
+            if (!record.action.equals(task.title)) continue;
+            if (record.endedAt < dayStart) return true;
+        }
+        return false;
     }
 
     static boolean isForToday(ReminderSettings.Rule task, long now) {

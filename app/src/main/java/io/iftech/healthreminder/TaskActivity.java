@@ -843,10 +843,20 @@ public final class TaskActivity extends Activity {
         // 不在选中日期的任务（未来、过期、其它星期）收进「其他日期」，默认折叠
         java.util.Set<Integer> listedIds = new java.util.HashSet<>();
         for (ReminderSettings.Rule task : tasks) listedIds.add(task.id);
+        long todayStart = ReminderRecord.dayStart(System.currentTimeMillis());
         List<ReminderSettings.Rule> other = new ArrayList<>();
         for (ReminderSettings.Rule task : tasksAll()) {
             if (ideaIds.contains(task.id)) continue;
-            if (!listedIds.contains(task.id)) other.add(task);
+            if (listedIds.contains(task.id)) continue;
+            // 单次任务过了那天、并且那天已经打完勾，就不再出现在「其他日期」里
+            if (ReminderSettings.MODULE_TASK.equals(module) && task.isOnceSchedule()
+                    && task.onceAt < todayStart
+                    && ReminderRecord.completedOn(this, module, task.title,
+                            ReminderRecord.dayStart(task.onceAt))) continue;
+            // 旧版快速任务完成过一次就收起来，不再每天冒出来
+            if (Tasks.isLegacyQuickTask(task)
+                    && Tasks.completedBefore(this, task, todayStart)) continue;
+            other.add(task);
         }
         if (!other.isEmpty()) {
             listContainer.addView(buildFutureSection(other));
