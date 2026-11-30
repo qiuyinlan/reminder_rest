@@ -1,7 +1,7 @@
 {
-    "versionCode": 206,
-    "versionName": "0.3.0-beta190",
-    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta190/rest-bean.apk",
-    "sha256": "cf354225258c6a7c343ee574eabc2d5f88cf03540388e3316f1e62835df43bb1",
-    "notes": "任务页打开「其他日期」时默认展开，直接看到那些任务；今日三件事的数量可选到 20"
+    "versionCode": 207,
+    "versionName": "0.3.0-beta191",
+    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta191/rest-bean.apk",
+    "sha256": "e453ab40f2e7d142b0290fdb4febe180792074d1e067b153c3581e68a11f5cf4",
+    "notes": "修复删除提醒后旧闹钟、延后提醒和霸屏界面仍持续触发；复盘记录改为时间在左、文字在右的时间线布局"
 }
