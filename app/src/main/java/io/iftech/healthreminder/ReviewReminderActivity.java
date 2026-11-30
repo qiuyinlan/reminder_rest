@@ -179,7 +179,7 @@ public final class ReviewReminderActivity extends Activity {
         for (ReviewStore.TimelineItem item : items) {
             LinearLayout block = item.completion ? completionRow(item) : entryBlock(item);
             LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
-            params.bottomMargin = dp(8);
+            params.bottomMargin = dp(2);
             notesBox.addView(block, params);
         }
     }
@@ -189,8 +189,7 @@ public final class ReviewReminderActivity extends Activity {
         final int index = item.entryIndex;
         LinearLayout block = new LinearLayout(this);
         block.setOrientation(LinearLayout.VERTICAL);
-        block.setPadding(dp(14), dp(10), dp(14), dp(11));
-        block.setBackground(FormKit.round(this, UiPalette.PALE, 14));
+        block.setPadding(0, dp(9), 0, dp(9));
         block.setContentDescription("复盘记录，长按编辑");
 
         if (item.at > 0) {
@@ -214,8 +213,7 @@ public final class ReviewReminderActivity extends Activity {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(dp(14), dp(9), dp(14), dp(9));
-        row.setBackground(FormKit.round(this, UiPalette.SOFT, 12));
+        row.setPadding(0, dp(7), 0, dp(7));
         row.setContentDescription("完成记录");
 
         row.addView(text(ReviewStore.clock(item.at), 11, UiPalette.MUTED, true));

@@ -399,7 +399,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
 
         // ---------- 任务行：可点果冻豆圆圈 ----------
         int index = 0;
-        for (final DailyQuest.Quest quest : DailyQuest.quests()) {
+        for (final DailyQuest.Quest quest : DailyQuest.quests(this)) {
             int progress = Math.min(DailyQuest.questProgress(this, quest), quest.target);
             final boolean done = progress >= quest.target;
 

@@ -58,6 +58,7 @@ public final class TaskActivity extends Activity {
     private ScrollView scroll;
     private int lastScrollY;
     private static final String PREFS_SCROLL = "task_scroll_memory";
+    private static final String PREFS_UI = "task_ui";
 
     @Override
     protected void onCreate(Bundle state) {
@@ -617,19 +618,30 @@ public final class TaskActivity extends Activity {
     private void showMoreMenu() {
         ReminderSettings.Rule overview = overviewRule();
         final boolean overviewOn = overview != null && overview.enabled;
+        final boolean otherOn = showOtherDates();
         String[] labels = {
                 overviewOn ? "总览提醒 · 已开" : "总览提醒 · 已关",
                 "总览提醒设置",
                 "关闭全部单独提醒",
+                otherOn ? "隐藏其他日期任务" : "显示其他日期任务",
                 "重置今日",
                 "清空全部任务"};
-        FormKit.options(this, null, labels, 4, which -> {
+        FormKit.options(this, null, labels, 5, which -> {
             if (which == 0) setOverviewEnabled(!overviewOn);
             else if (which == 1) showOverviewEditor();
             else if (which == 2) confirmDisableAllTaskReminders();
-            else if (which == 3) confirmResetToday();
+            else if (which == 3) {
+                getSharedPreferences(PREFS_UI, MODE_PRIVATE).edit()
+                        .putBoolean("show_other_dates", !otherOn).apply();
+                reload();
+            } else if (which == 4) confirmResetToday();
             else confirmClearAll();
         });
+    }
+
+    private boolean showOtherDates() {
+        return getSharedPreferences(PREFS_UI, MODE_PRIVATE)
+                .getBoolean("show_other_dates", false);
     }
 
     /** 一键把任务页所有条目的单独提醒关掉（任务本身不删，微习惯不受影响）。 */
@@ -858,7 +870,7 @@ public final class TaskActivity extends Activity {
                     && Tasks.completedBefore(this, task, todayStart)) continue;
             other.add(task);
         }
-        if (!other.isEmpty()) {
+        if (showOtherDates() && !other.isEmpty()) {
             listContainer.addView(buildFutureSection(other));
         }
         

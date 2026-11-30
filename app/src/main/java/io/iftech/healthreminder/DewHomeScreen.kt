@@ -76,7 +76,7 @@ fun DewHomeScreen(
 ) {
     var tick by remember { mutableIntStateOf(0) }
 
-    val quests = remember(tick) { DailyQuest.quests() }
+    val quests = remember(tick) { DailyQuest.quests(context) }
     val habitDone = remember(tick) { DailyQuest.habitCount(context) }
     val taskDone = remember(tick) { DailyQuest.taskCount(context) }
     val streak = remember(tick) { GameProgress.getGlobalStreak(context) }
@@ -1091,7 +1091,7 @@ private fun SelfContainedQuest(
     var tick by remember { mutableIntStateOf(0) }
     DailyQuest.ensureDay(context)
 
-    val quests = remember(tick) { DailyQuest.quests() }
+    val quests = remember(tick) { DailyQuest.quests(context) }
     val habitDone = remember(tick) { DailyQuest.habitCount(context) }
     val taskDone = remember(tick) { DailyQuest.taskCount(context) }
     val streak = remember(tick) { GameProgress.getGlobalStreak(context) }

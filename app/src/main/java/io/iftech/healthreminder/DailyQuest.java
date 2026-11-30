@@ -33,6 +33,10 @@ final class DailyQuest {
     private static final String K_DAY = "day";
     private static final String K_BONUS_CLAIMED = "bonus_claimed";
     private static final String K_SPRINT_STAGE = "sprint_stage";
+    private static final String[] K_GOAL_SRC = {"goal_src_0", "goal_src_1", "goal_src_2"};
+    private static final String[] K_GOAL_TARGET = {"goal_target_0", "goal_target_1", "goal_target_2"};
+    private static final String[] DEFAULT_GOAL_SRC = {"habit", "task", "task"};
+    private static final int[] DEFAULT_GOAL_TARGET = {2, 1, 2};
 
     /** 每次学习的基础经验 */
     static final int EXP_PER_ACTION = 10;
@@ -86,12 +90,41 @@ final class DailyQuest {
         }
     }
 
-    static List<Quest> quests() {
+    /** 今日三件事：默认还是习惯 2、任务 1、任务 2，但可以在设置里改来源和数量。 */
+    static List<Quest> quests(Context context) {
         List<Quest> list = new ArrayList<>();
-        list.add(new Quest("habit2", "📖", "完成两个微习惯", "habit", 2));
-        list.add(new Quest("task1", "📚", "完成一项任务", "task", 1));
-        list.add(new Quest("task2", "🃏", "完成两项任务", "task", 2));
+        for (int i = 0; i < 3; i++) {
+            String source = goalSource(context, i);
+            int target = goalTarget(context, i);
+            boolean habit = "habit".equals(source);
+            String title = habit
+                    ? "完成 " + target + " 个微习惯"
+                    : "完成 " + target + " 项任务";
+            String icon = habit ? "📖" : (target <= 1 ? "📚" : "🃏");
+            list.add(new Quest("goal" + i, icon, title, source, target));
+        }
         return list;
+    }
+
+    static String goalSource(Context context, int index) {
+        if (index < 0 || index > 2) return "task";
+        String value = prefs(context).getString(K_GOAL_SRC[index], DEFAULT_GOAL_SRC[index]);
+        return "habit".equals(value) ? "habit" : "task";
+    }
+
+    static int goalTarget(Context context, int index) {
+        if (index < 0 || index > 2) return 1;
+        return Math.max(1, Math.min(20, prefs(context).getInt(K_GOAL_TARGET[index],
+                DEFAULT_GOAL_TARGET[index])));
+    }
+
+    static void setGoal(Context context, int index, String source, int target) {
+        if (index < 0 || index > 2) return;
+        String value = "habit".equals(source) ? "habit" : "task";
+        prefs(context).edit()
+                .putString(K_GOAL_SRC[index], value)
+                .putInt(K_GOAL_TARGET[index], Math.max(1, Math.min(20, target)))
+                .apply();
     }
 
     /** 今日已完成的微习惯个数。 */
@@ -121,14 +154,14 @@ final class DailyQuest {
 
     static int doneQuestCount(Context context) {
         int done = 0;
-        for (Quest q : quests()) {
+        for (Quest q : quests(context)) {
             if (questDone(context, q)) done++;
         }
         return done;
     }
 
     static boolean allQuestsDone(Context context) {
-        return doneQuestCount(context) >= quests().size();
+        return doneQuestCount(context) >= quests(context).size();
     }
 
     /** 今日总完成次数（任务 + 习惯），冲刺模式用它算阶段。 */
