@@ -40,6 +40,8 @@ public final class TaskActivity extends Activity {
     private LinearLayout headerHost;
     /** 当前页面背的是哪一类数据：任务页是 task，白板是 board（只换数据源，UI 全复用）。 */
     private String module = ReminderSettings.MODULE_TASK;
+    /** 任务页当前查看的日期；默认今天，点日期栏可以换。 */
+    private Calendar selectedDay = Calendar.getInstance();
     private boolean completedExpanded;
     private boolean habitExpanded = true;
     private boolean habitDoneExpanded;
@@ -185,6 +187,23 @@ public final class TaskActivity extends Activity {
         catRow.addView(catBtn);
         form.addView(catRow, new LinearLayout.LayoutParams(-1, -2));
 
+        // 日期：默认当前选中的日期，点开可以换成未来某一天（白板永远是今天）
+        final Calendar quickDay = (Calendar) selectedDay.clone();
+        final TextView dayChip = text("", 12, UiPalette.ACCENT, true);
+        dayChip.setPadding(dp(12), dp(7), dp(12), dp(7));
+        dayChip.setBackground(FormKit.round(this, UiPalette.PALE, 12));
+        dayChip.setContentDescription("选择这个任务的日期");
+        updateQuickDayChip(dayChip, quickDay);
+        if (!ReminderSettings.MODULE_BOARD.equals(module)) {
+            dayChip.setOnClickListener(v -> CalendarPicker.show(this, quickDay, picked -> {
+                quickDay.setTimeInMillis(picked.getTimeInMillis());
+                updateQuickDayChip(dayChip, quickDay);
+            }));
+            LinearLayout.LayoutParams dayParams = new LinearLayout.LayoutParams(-1, -2);
+            dayParams.topMargin = dp(8);
+            form.addView(dayChip, dayParams);
+        }
+
         // 右下角两个按钮：＋ 存下这一个接着写下一个，✓ 存下并退出
         AlertDialog dialog = new AlertDialog.Builder(this)
                 .setTitle("新任务")
@@ -209,6 +228,18 @@ public final class TaskActivity extends Activity {
                     .withCategory(categoryId[0]);
             if (ReminderSettings.MODULE_BOARD.equals(module)) {
                 rule = rule.withDeck(boardDayKey(), false);
+            } else if (!sameCalendarDay(quickDay, Calendar.getInstance())) {
+                // 不是今天：做成那一天的单独任务，不再每天往后拖
+                Calendar once = (Calendar) quickDay.clone();
+                once.set(Calendar.HOUR_OF_DAY, 9);
+                once.set(Calendar.MINUTE, 0);
+                once.set(Calendar.SECOND, 0);
+                once.set(Calendar.MILLISECOND, 0);
+                rule = rule.withSchedule(true, points, 0, once.getTimeInMillis());
+            }
+            if (!ReminderSettings.MODULE_BOARD.equals(module)) {
+                // 存完就停在这一天，方便接着添加/查看
+                selectedDay = (Calendar) quickDay.clone();
             }
             ReminderSettings.upsertRule(this, rule);
             added[0] = true;
@@ -392,16 +423,43 @@ public final class TaskActivity extends Activity {
         row.addView(more);
         header.addView(row);
 
+        if (!ReminderSettings.MODULE_BOARD.equals(module)) {
+            LinearLayout dateRow = new LinearLayout(this);
+            dateRow.setGravity(Gravity.CENTER_VERTICAL);
+            TextView dateChip = text(selectedDayLabel() + "  ›", 12, UiPalette.ACCENT, true);
+            dateChip.setPadding(dp(12), dp(7), dp(12), dp(7));
+            dateChip.setBackground(FormKit.round(this, UiPalette.PALE, 12));
+            dateChip.setContentDescription("选择任务日期");
+            dateChip.setOnClickListener(v -> pickSelectedDay());
+            dateRow.addView(dateChip);
+            if (!selectedIsToday()) {
+                View spacer = new View(this);
+                dateRow.addView(spacer, new LinearLayout.LayoutParams(0, 1, 1f));
+                TextView back = text("今天", 12, UiPalette.ACCENT, true);
+                back.setPadding(dp(12), dp(7), dp(12), dp(7));
+                back.setBackground(FormKit.round(this, UiPalette.PALE, 12));
+                back.setOnClickListener(v -> {
+                    selectedDay = Calendar.getInstance();
+                    reload();
+                });
+                dateRow.addView(back);
+            }
+            LinearLayout.LayoutParams dateParams = new LinearLayout.LayoutParams(-1, -2);
+            dateParams.topMargin = dp(10);
+            header.addView(dateRow, dateParams);
+        }
+
         LinearLayout meta = new LinearLayout(this);
         meta.setGravity(Gravity.CENTER_VERTICAL);
-        meta.addView(text(todayLabel(), 12, UiPalette.MUTED, false),
-                new LinearLayout.LayoutParams(0, -2, 1f));
+        meta.addView(text(ReminderSettings.MODULE_BOARD.equals(module)
+                        ? todayLabel() : total + " 条",
+                12, UiPalette.MUTED, false), new LinearLayout.LayoutParams(0, -2, 1f));
         if (total > 0) {
             meta.addView(text(done + " / " + total, 12,
                     done >= total ? UiPalette.ACCENT : UiPalette.MUTED, true));
         }
         LinearLayout.LayoutParams metaParams = new LinearLayout.LayoutParams(-1, -2);
-        metaParams.topMargin = dp(4);
+        metaParams.topMargin = dp(6);
         header.addView(meta, metaParams);
 
         if (total > 0) {
@@ -435,6 +493,12 @@ public final class TaskActivity extends Activity {
         java.text.SimpleDateFormat format =
                 new java.text.SimpleDateFormat("M月d日 EEEE", Locale.CHINA);
         return format.format(new java.util.Date());
+    }
+
+    private void updateQuickDayChip(TextView chip, Calendar day) {
+        String date = new java.text.SimpleDateFormat("M月d日 EEEE", Locale.CHINA)
+                .format(day.getTime());
+        chip.setText("日期 · " + date + "  ›");
     }
 
     private List<ReminderSettings.Rule> selectableTasks() {
@@ -632,12 +696,38 @@ public final class TaskActivity extends Activity {
         return bar;
     }
 
-    /** 当前页该用的「今天」列表：白板直接取同 module 的规则，不按日期过滤。 */
-    private List<ReminderSettings.Rule> tasksToday() {
+    /** 当前选中日期的清单：白板直接取同 module 的规则，不按日期过滤。 */
+    private List<ReminderSettings.Rule> tasksForSelectedDay() {
         if (ReminderSettings.MODULE_BOARD.equals(module)) {
             return ReminderSettings.moduleRules(this, module);
         }
-        return Tasks.today(this);
+        return Tasks.forDay(this, selectedDay.getTimeInMillis());
+    }
+
+    private boolean selectedIsToday() {
+        return sameCalendarDay(selectedDay, Calendar.getInstance());
+    }
+
+    private long selectedDayStart() {
+        return ReminderRecord.dayStart(selectedDay.getTimeInMillis());
+    }
+
+    private String selectedDayLabel() {
+        String date = new java.text.SimpleDateFormat("M月d日 EEEE", Locale.CHINA)
+                .format(selectedDay.getTime());
+        return selectedIsToday() ? "今天 · " + date : date;
+    }
+
+    private void pickSelectedDay() {
+        CalendarPicker.show(this, selectedDay, picked -> {
+            selectedDay = (Calendar) picked.clone();
+            reload();
+        });
+    }
+
+    private static boolean sameCalendarDay(Calendar first, Calendar second) {
+        return first.get(Calendar.YEAR) == second.get(Calendar.YEAR)
+                && first.get(Calendar.DAY_OF_YEAR) == second.get(Calendar.DAY_OF_YEAR);
     }
 
     /** 「之后的任务」用的全量列表。 */
@@ -677,10 +767,10 @@ public final class TaskActivity extends Activity {
         // 「刚想到的」那些念头有自己的页面，不在任务清单里重复出现
         List<Integer> ideaIds = FocusStore.ideaRuleIds(this);
         List<ReminderSettings.Rule> tasks = new ArrayList<>();
-        for (ReminderSettings.Rule task : tasksToday()) {
+        for (ReminderSettings.Rule task : tasksForSelectedDay()) {
             if (!ideaIds.contains(task.id)) tasks.add(task);
         }
-        long dayStart = ReminderRecord.dayStart(System.currentTimeMillis());
+        long dayStart = selectedDayStart();
         
         // 按分类分组
         List<TaskCategories.Category> cats = TaskCategories.all(this);
@@ -712,8 +802,8 @@ public final class TaskActivity extends Activity {
         refreshHeader(doneToday, tasks.size());
 
         listContainer.removeAllViews();
-        // 顶部只保留「正在做」锚点；总览提醒的设置入口收进右上角 ⋯
-        if (!ReminderSettings.MODULE_BOARD.equals(module)) {
+        // 「正在做」和微习惯只属于今天；看其它日期时不出现
+        if (!ReminderSettings.MODULE_BOARD.equals(module) && selectedIsToday()) {
             View focusBar = buildFocusBar();
             if (focusBar != null) listContainer.addView(focusBar);
             listContainer.addView(buildHabitSection(dayStart));
@@ -743,21 +833,25 @@ public final class TaskActivity extends Activity {
 
         if (!anyPending) {
             LinearLayout card = groupCard();
-            TextView hint = text("今天没有任务，点右下角 + 新建一个", 13, UiPalette.MUTED, false);
+            TextView hint = text(selectedIsToday()
+                    ? "今天没有任务，点右下角 + 新建一个"
+                    : "这一天没有任务，点右下角 + 新建一个", 13, UiPalette.MUTED, false);
             hint.setGravity(Gravity.CENTER);
             hint.setPadding(dp(16), dp(20), dp(16), dp(22));
             card.addView(hint);
             listContainer.addView(card);
         }
         
-        // 未分类的其他任务（之后/已完成）
-        List<ReminderSettings.Rule> future = new ArrayList<>();
-        long now = System.currentTimeMillis();
+        // 不在选中日期的任务（未来、过期、其它星期）收进「其他日期」，默认折叠
+        java.util.Set<Integer> listedIds = new java.util.HashSet<>();
+        for (ReminderSettings.Rule task : tasks) listedIds.add(task.id);
+        List<ReminderSettings.Rule> other = new ArrayList<>();
         for (ReminderSettings.Rule task : tasksAll()) {
-            if (!Tasks.isForToday(task, now)) future.add(task);
+            if (ideaIds.contains(task.id)) continue;
+            if (!listedIds.contains(task.id)) other.add(task);
         }
-        if (!future.isEmpty()) {
-            listContainer.addView(buildFutureSection(future));
+        if (!other.isEmpty()) {
+            listContainer.addView(buildFutureSection(other));
         }
         
         List<ReminderSettings.Rule> allDone = new ArrayList<>();
@@ -1075,12 +1169,12 @@ public final class TaskActivity extends Activity {
         return header;
     }
 
-    /** 之后的任务：设成未来日期的任务收在这里，默认收起。 */
+    /** 不在当前选中日期的任务（未来、过期、其它星期）收在这里，默认收起。 */
     private View buildFutureSection(List<ReminderSettings.Rule> future) {
         LinearLayout section = new LinearLayout(this);
         section.setOrientation(LinearLayout.VERTICAL);
 
-        View header = buildSectionHeader("之后", String.valueOf(future.size()),
+        View header = buildSectionHeader("其他日期", String.valueOf(future.size()),
                 futureExpanded ? "⌃" : "⌄", null);
         header.setOnClickListener(v -> {
             futureExpanded = !futureExpanded;
@@ -1111,11 +1205,18 @@ public final class TaskActivity extends Activity {
         title.setEllipsize(TextUtils.TruncateAt.END);
         row.addView(title, new LinearLayout.LayoutParams(0, -2, 1f));
 
-        java.util.Calendar cal = java.util.Calendar.getInstance();
-        cal.setTimeInMillis(task.onceAt);
-        row.addView(text(String.format(Locale.getDefault(), "%d月%d日",
-                cal.get(java.util.Calendar.MONTH) + 1, cal.get(java.util.Calendar.DAY_OF_MONTH)),
-                12, UiPalette.MUTED, false));
+        String dateText;
+        if (task.isOnceSchedule()) {
+            java.util.Calendar cal = java.util.Calendar.getInstance();
+            cal.setTimeInMillis(task.onceAt);
+            dateText = String.format(Locale.getDefault(), "%d月%d日",
+                    cal.get(java.util.Calendar.MONTH) + 1, cal.get(java.util.Calendar.DAY_OF_MONTH));
+        } else if (task.isWeeklySchedule()) {
+            dateText = "每周";
+        } else {
+            dateText = "每天";
+        }
+        row.addView(text(dateText, 12, UiPalette.MUTED, false));
 
         row.setOnClickListener(v -> openSubtasks(task));
         row.setOnLongClickListener(v -> {
@@ -1504,6 +1605,10 @@ public final class TaskActivity extends Activity {
 
     private void toggleDone(ReminderSettings.Rule task, boolean done, long dayStart,
                             boolean allSubDone, boolean delayReload) {
+        if (!selectedIsToday() && !ReminderSettings.MODULE_BOARD.equals(module)) {
+            Toast.makeText(this, "只能给今天的任务打勾，到那天再打", Toast.LENGTH_SHORT).show();
+            return;
+        }
         if (done) {
             // 取消大任务时，子任务也跟着回到未完成，免得只撤一半
             for (ReminderSettings.Rule sub : Subtasks.of(this, task.id)) {
@@ -1539,6 +1644,10 @@ public final class TaskActivity extends Activity {
     }
 
     private void toggleSubtask(int parentId, ReminderSettings.Rule sub, boolean done, long dayStart) {
+        if (!selectedIsToday() && !ReminderSettings.MODULE_BOARD.equals(module)) {
+            Toast.makeText(this, "只能给今天的任务打勾，到那天再打", Toast.LENGTH_SHORT).show();
+            return;
+        }
         Subtasks.toggle(this, parentId, sub.title, !done, dayStart);
         reload();
     }

@@ -14,33 +14,46 @@ final class Tasks {
         return ReminderSettings.moduleRules(context, ReminderSettings.MODULE_TASK);
     }
 
-    /** 今天该出现在清单里的任务：单次任务只在当天及以后到期前显示，每周任务只看星期。 */
+    /** 今天该出现在清单里的任务。 */
     static List<ReminderSettings.Rule> today(Context context) {
+        return forDay(context, System.currentTimeMillis());
+    }
+
+    /** 某一天该出现在清单里的任务：单次任务只算当天，每周任务看星期，每天/间隔任务天天有。 */
+    static List<ReminderSettings.Rule> forDay(Context context, long dayMillis) {
+        long dayStart = ReminderRecord.dayStart(dayMillis);
+        long dayEnd = dayStart + 24 * 60 * 60 * 1000L;
         List<ReminderSettings.Rule> result = new ArrayList<>();
-        long now = System.currentTimeMillis();
         for (ReminderSettings.Rule task : all(context)) {
-            if (isForToday(task, now)) result.add(task);
+            if (task.isOnceSchedule()) {
+                if (task.onceAt >= dayStart && task.onceAt < dayEnd) result.add(task);
+                continue;
+            }
+            if (task.isWeeklySchedule()) {
+                Calendar cal = Calendar.getInstance();
+                cal.setTimeInMillis(dayStart);
+                if (task.matchesWeekday(cal.get(Calendar.DAY_OF_WEEK))) result.add(task);
+                continue;
+            }
+            result.add(task);
         }
         return result;
     }
 
     static boolean isForToday(ReminderSettings.Rule task, long now) {
-        if (task.isOnceSchedule()) return task.onceAt <= endOfDay(now);
+        long dayStart = ReminderRecord.dayStart(now);
+        long dayEnd = dayStart + 24 * 60 * 60 * 1000L;
+        if (task.isOnceSchedule()) return task.onceAt >= dayStart && task.onceAt < dayEnd;
         if (task.isWeeklySchedule()) {
             Calendar cal = Calendar.getInstance();
-            cal.setTimeInMillis(now);
+            cal.setTimeInMillis(dayStart);
             return task.matchesWeekday(cal.get(Calendar.DAY_OF_WEEK));
         }
         return true;
     }
 
     static long endOfDay(long now) {
-        Calendar cal = Calendar.getInstance();
-        cal.setTimeInMillis(now);
-        cal.set(Calendar.HOUR_OF_DAY, 23);
-        cal.set(Calendar.MINUTE, 59);
-        cal.set(Calendar.SECOND, 59);
-        cal.set(Calendar.MILLISECOND, 999);
-        return cal.getTimeInMillis();
+        long dayStart = ReminderRecord.dayStart(now);
+        return dayStart + 24 * 60 * 60 * 1000L - 1;
     }
 }
