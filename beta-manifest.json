@@ -1,7 +1,7 @@
 {
-    "versionCode": 203,
-    "versionName": "0.3.0-beta187",
-    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta187/rest-bean.apk",
-    "sha256": "728f50ad7473a3ad2a0555d0e6d5c4c1673caae3c651ed77d6be7638bc7a5d7a",
-    "notes": "任务页 + 新建的任务都落在当前选中日期：今天建的只算今天，未来建的只算那一天，不再每天重复或往后拖"
+    "versionCode": 204,
+    "versionName": "0.3.0-beta188",
+    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta188/rest-bean.apk",
+    "sha256": "469c48dd2d3ca651c21055f3787e9e144b78665fd2c857dd173e4263713e4363",
+    "notes": "修复任务完成后第二天还显示：单次任务过了当天且已完成就不再出现，旧版每天 9 点的快速任务完成后也按单次收起"
 }
