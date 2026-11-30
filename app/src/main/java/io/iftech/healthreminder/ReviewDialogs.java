@@ -114,10 +114,10 @@ final class ReviewDialogs {
 
     /** 只复制今天那几条（复盘页、悬浮窗的「复制」用）。 */
     static void copyToday(Context context) {
-        String text = ReviewStore.read(context).trim();
-        String done = ReviewStore.includeDoneInCopy(context)
-                ? ReviewStore.doneTodayAsText(context) : "";
-        if (!done.isEmpty()) text = text.isEmpty() ? done : text + "\n\n" + done;
+        boolean includeDone = ReviewStore.includeDoneInCopy(context);
+        String text = includeDone
+                ? ReviewStore.timelineAsText(context, true)
+                : ReviewStore.read(context).trim();
         if (text.isEmpty()) {
             Toast.makeText(context, "今天还没写", Toast.LENGTH_SHORT).show();
             return;
@@ -127,16 +127,18 @@ final class ReviewDialogs {
         if (clipboard == null) return;
         clipboard.setPrimaryClip(ClipData.newPlainText("复盘", text));
         Toast.makeText(context,
-                done.isEmpty() ? "已复制今天的复盘" : "已复制今天的复盘（含完成记录）",
+                includeDone && ReviewStore.hasDoneToday(context)
+                        ? "已复制今天的复盘（含完成记录）" : "已复制今天的复盘",
                 Toast.LENGTH_SHORT).show();
     }
 
     /** 复制某一天那几条（统计页用）。 */
     static void copyDay(Context context, String dayKey) {
-        String text = ReviewStore.read(context, dayKey).trim();
-        String done = dayKey.equals(ReviewStore.dayKey()) && ReviewStore.includeDoneInCopy(context)
-                ? ReviewStore.doneTodayAsText(context) : "";
-        if (!done.isEmpty()) text = text.isEmpty() ? done : text + "\n\n" + done;
+        boolean includeDone = dayKey.equals(ReviewStore.dayKey())
+                && ReviewStore.includeDoneInCopy(context);
+        String text = includeDone
+                ? ReviewStore.timelineAsText(context, true)
+                : ReviewStore.read(context, dayKey).trim();
         if (text.isEmpty()) {
             Toast.makeText(context, "这一天还没写", Toast.LENGTH_SHORT).show();
             return;

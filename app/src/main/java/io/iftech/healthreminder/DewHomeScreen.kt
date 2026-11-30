@@ -2,7 +2,6 @@ package io.iftech.healthreminder
 
 import android.content.Context
 import android.content.Intent
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.Spring
@@ -78,7 +77,6 @@ fun DewHomeScreen(
     var tick by remember { mutableIntStateOf(0) }
 
     val quests = remember(tick) { DailyQuest.quests() }
-    val questDone = remember(tick) { DailyQuest.doneQuestCount(context) }
     val habitDone = remember(tick) { DailyQuest.habitCount(context) }
     val taskDone = remember(tick) { DailyQuest.taskCount(context) }
     val streak = remember(tick) { GameProgress.getGlobalStreak(context) }
@@ -105,7 +103,6 @@ fun DewHomeScreen(
                 QuestCard(
                     context = context,
                     quests = quests,
-                    questDone = questDone,
                     habitDone = habitDone,
                     taskDone = taskDone,
                     totalDone = totalDone,
@@ -178,7 +175,6 @@ private fun Header(onOpenSettings: () -> Unit) {
 private fun QuestCard(
     context: Context,
     quests: List<DailyQuest.Quest>,
-    questDone: Int,
     habitDone: Int,
     taskDone: Int,
     totalDone: Int,
@@ -335,32 +331,6 @@ private fun QuestCard(
                 onRefresh = onRefresh
             )
             if (index != quests.lastIndex) Spacer(Modifier.height(12.dp))
-        }
-
-        Spacer(Modifier.height(16.dp))
-
-        // 宝箱进度
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .clip(Dew.ShapeCard)
-                .background(Dew.PastelBlush.copy(alpha = 0.85f))
-                .padding(horizontal = 10.dp, vertical = 9.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            ShakingGift(unlocked = questDone >= quests.size)
-            Spacer(Modifier.width(10.dp))
-            SegmentBar(
-                total = quests.size,
-                filled = questDone,
-                modifier = Modifier.weight(1f)
-            )
-            Spacer(Modifier.width(10.dp))
-            Text(
-                if (questDone >= quests.size) "可以领奖啦" else "还剩 ${quests.size - questDone} 个",
-                style = MaterialTheme.typography.bodySmall,
-                color = if (questDone >= quests.size) Dew.Accent else Dew.InkFaint
-            )
         }
 
         if (bonusReady) {
@@ -834,25 +804,6 @@ private fun SegmentBar(total: Int, filled: Int, modifier: Modifier = Modifier) {
 }
 
 
-/** 宝箱：解锁时左右颤两下再回正，配合弹簧曲线。 */
-@Composable
-private fun ShakingGift(unlocked: Boolean) {
-    val shake = remember { Animatable(0f) }
-    LaunchedEffect(unlocked) {
-        if (unlocked) {
-            listOf(-2f, 2f, -2f, 2f, 0f).forEach { target ->
-                shake.animateTo(target, tween(45))
-            }
-        } else {
-            shake.snapTo(0f)
-        }
-    }
-    androidx.compose.foundation.layout.Box(
-        Modifier.graphicsLayer { rotationZ = shake.value * 2f }
-    ) {
-        ChestIcon(filled = unlocked)
-    }
-}
 
 /** 宝箱小图标：自绘，不用 emoji。 */
 @Composable
@@ -1141,7 +1092,6 @@ private fun SelfContainedQuest(
     DailyQuest.ensureDay(context)
 
     val quests = remember(tick) { DailyQuest.quests() }
-    val questDone = remember(tick) { DailyQuest.doneQuestCount(context) }
     val habitDone = remember(tick) { DailyQuest.habitCount(context) }
     val taskDone = remember(tick) { DailyQuest.taskCount(context) }
     val streak = remember(tick) { GameProgress.getGlobalStreak(context) }
@@ -1152,7 +1102,6 @@ private fun SelfContainedQuest(
     QuestCard(
         context = context,
         quests = quests,
-        questDone = questDone,
         habitDone = habitDone,
         taskDone = taskDone,
         totalDone = habitDone + taskDone,

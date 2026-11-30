@@ -30,7 +30,6 @@ public final class ReviewReminderActivity extends Activity {
     private TextView headerTitle;
     private TextView headerHint;
     private LinearLayout notesBox;
-    private TextView donePreview;
     private LinearLayout phraseRow;
     private List<ReviewStore.Entry> entries = new ArrayList<>();
 
@@ -66,22 +65,22 @@ public final class ReviewReminderActivity extends Activity {
         topRow.setGravity(Gravity.CENTER_VERTICAL);
         topRow.addView(text("复盘", 12, UiPalette.MUTED, true),
                 new LinearLayout.LayoutParams(0, -2, 1f));
-        // 「带上完成」：开了以后复制今天复盘时，自动把今天完成的任务 / 微习惯和完成时间带上
-        final TextView doneToggle = text("带上完成", 12,
+        // 「完成」小胶囊：打开后，今天勾掉的任务/微习惯按时间插进下面的复盘时间线
+        final TextView doneToggle = text("完成", 10,
                 ReviewStore.includeDoneInCopy(this) ? UiPalette.ACCENT : UiPalette.MUTED, true);
-        doneToggle.setPadding(dp(9), dp(4), dp(9), dp(4));
-        doneToggle.setContentDescription("复制时带上今天完成的任务和微习惯");
-        doneToggle.setBackground(FormKit.round(this,
-                ReviewStore.includeDoneInCopy(this) ? UiPalette.SOFT : Color.TRANSPARENT, 12));
+        doneToggle.setGravity(Gravity.CENTER);
+        doneToggle.setPadding(dp(11), dp(3), dp(11), dp(3));
+        doneToggle.setContentDescription("在复盘时间线里显示今天完成的任务和微习惯");
+        doneToggle.setBackground(donePill(ReviewStore.includeDoneInCopy(this)));
         doneToggle.setOnClickListener(v -> {
             boolean on = !ReviewStore.includeDoneInCopy(this);
             ReviewStore.setIncludeDoneInCopy(this, on);
             doneToggle.setTextColor(on ? UiPalette.ACCENT : UiPalette.MUTED);
-            doneToggle.setBackground(FormKit.round(this, on ? UiPalette.SOFT : Color.TRANSPARENT, 12));
-            renderDonePreview();
+            doneToggle.setBackground(donePill(on));
+            reloadEntries();
             Toast.makeText(this, on
-                    ? "复制时会带上今天完成的任务和微习惯"
-                    : "复制时不再带完成记录", Toast.LENGTH_SHORT).show();
+                    ? "完成的条目会按时间插进复盘里"
+                    : "只显示复盘记录", Toast.LENGTH_SHORT).show();
         });
         LinearLayout.LayoutParams toggleParams = new LinearLayout.LayoutParams(-2, -2);
         toggleParams.rightMargin = dp(2);
@@ -118,16 +117,6 @@ public final class ReviewReminderActivity extends Activity {
         notesParams.bottomMargin = dp(6);
         body.addView(notesBox, notesParams);
         renderEntries();
-
-        // 「带上完成」打开时，把今天完成的任务 / 微习惯也列在这里，复制时一起带走
-        donePreview = text("", 13, UiPalette.MUTED, false);
-        donePreview.setPadding(dp(14), dp(10), dp(14), dp(11));
-        donePreview.setBackground(FormKit.round(this, UiPalette.PALE, 14));
-        donePreview.setLineSpacing(dp(3), 1f);
-        LinearLayout.LayoutParams doneParams = new LinearLayout.LayoutParams(-1, -2);
-        doneParams.bottomMargin = dp(10);
-        body.addView(donePreview, doneParams);
-        renderDonePreview();
 
         // 常用的话：点一下就填进输入框，长按删掉
         phraseRow = new LinearLayout(this);
@@ -180,46 +169,70 @@ public final class ReviewReminderActivity extends Activity {
         input.post(() -> FormKit.focus(input));
     }
 
-    /** 把今天记过的一条条画出来；长按某条单独改。 */
+    /** 把今天的时间线画出来：复盘记录 +（开关打开时）完成项，按时间穿插。 */
     private void renderEntries() {
         if (notesBox == null) return;
         notesBox.removeAllViews();
-        notesBox.setVisibility(entries.isEmpty() ? View.GONE : View.VISIBLE);
-        for (int i = 0; i < entries.size(); i++) {
-            final int index = i;
-            final ReviewStore.Entry entry = entries.get(i);
-            LinearLayout block = new LinearLayout(this);
-            block.setOrientation(LinearLayout.VERTICAL);
-            block.setPadding(dp(14), dp(10), dp(14), dp(11));
-            block.setBackground(FormKit.round(this, UiPalette.PALE, 14));
-            block.setContentDescription("复盘记录，长按编辑");
-
-            if (entry.at > 0) {
-                block.addView(text(ReviewStore.clock(entry.at), 11, UiPalette.MUTED, true));
-            }
-            TextView line = text(entry.text, 15, UiPalette.INK, false);
-            line.setLineSpacing(dp(4), 1f);
-            if (entry.at > 0) line.setPadding(0, dp(3), 0, 0);
-            block.addView(line);
-
-            block.setOnLongClickListener(v -> {
-                ReviewDialogs.editEntry(this, ReviewStore.dayKey(), index, entry.text,
-                        this::reloadEntries);
-                return true;
-            });
+        List<ReviewStore.TimelineItem> items = ReviewStore.timeline(this,
+                ReviewStore.includeDoneInCopy(this));
+        notesBox.setVisibility(items.isEmpty() ? View.GONE : View.VISIBLE);
+        for (ReviewStore.TimelineItem item : items) {
+            LinearLayout block = item.completion ? completionRow(item) : entryBlock(item);
             LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
             params.bottomMargin = dp(8);
             notesBox.addView(block, params);
         }
     }
 
-    /** 开关打开且今天有完成记录时才显示；关掉就整块藏起来。 */
-    private void renderDonePreview() {
-        if (donePreview == null) return;
-        String done = ReviewStore.includeDoneInCopy(this)
-                ? ReviewStore.doneTodayAsText(this) : "";
-        donePreview.setText(done);
-        donePreview.setVisibility(done.isEmpty() ? View.GONE : View.VISIBLE);
+    /** 一条复盘记录：带时间，长按可改。 */
+    private LinearLayout entryBlock(ReviewStore.TimelineItem item) {
+        final int index = item.entryIndex;
+        LinearLayout block = new LinearLayout(this);
+        block.setOrientation(LinearLayout.VERTICAL);
+        block.setPadding(dp(14), dp(10), dp(14), dp(11));
+        block.setBackground(FormKit.round(this, UiPalette.PALE, 14));
+        block.setContentDescription("复盘记录，长按编辑");
+
+        if (item.at > 0) {
+            block.addView(text(ReviewStore.clock(item.at), 11, UiPalette.MUTED, true));
+        }
+        TextView line = text(item.text, 15, UiPalette.INK, false);
+        line.setLineSpacing(dp(4), 1f);
+        if (item.at > 0) line.setPadding(0, dp(3), 0, 0);
+        block.addView(line);
+
+        block.setOnLongClickListener(v -> {
+            ReviewDialogs.editEntry(this, ReviewStore.dayKey(), index, item.text,
+                    this::reloadEntries);
+            return true;
+        });
+        return block;
+    }
+
+    /** 一条完成记录：同一根时间线上的一行，不可编辑。 */
+    private LinearLayout completionRow(ReviewStore.TimelineItem item) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(14), dp(9), dp(14), dp(9));
+        row.setBackground(FormKit.round(this, UiPalette.SOFT, 12));
+        row.setContentDescription("完成记录");
+
+        row.addView(text(ReviewStore.clock(item.at), 11, UiPalette.MUTED, true));
+        TextView mark = text("✓", 12, UiPalette.ACCENT, true);
+        mark.setPadding(dp(8), 0, dp(6), 0);
+        row.addView(mark);
+        row.addView(text(item.text, 14, UiPalette.INK, false),
+                new LinearLayout.LayoutParams(0, -2, 1f));
+        return row;
+    }
+
+    /** 「完成」胶囊：开着是淡色实心 + 描边，关着只剩描边。 */
+    private GradientDrawable donePill(boolean on) {
+        GradientDrawable pill = FormKit.round(this,
+                on ? UiPalette.SOFT : Color.TRANSPARENT, 20);
+        pill.setStroke(dp(1), on ? UiPalette.ACCENT : UiPalette.BORDER);
+        return pill;
     }
 
     private void reloadEntries() {

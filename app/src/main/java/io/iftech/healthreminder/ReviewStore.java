@@ -235,8 +235,24 @@ final class ReviewStore {
         prefs(context).edit().putBoolean(KEY_INCLUDE_DONE, on).apply();
     }
 
-    /** 今天完成的任务和微习惯，按完成时间排好；一条都没有返回空串。 */
-    static String doneTodayAsText(Context context) {
+    /** 时间线上的一项：复盘记录，或今天完成的任务/微习惯。 */
+    static final class TimelineItem {
+        final long at;
+        final String text;
+        final boolean completion;
+        /** 复盘记录在当天 entries 里的下标；完成项是 -1。 */
+        final int entryIndex;
+
+        TimelineItem(long at, String text, boolean completion, int entryIndex) {
+            this.at = at;
+            this.text = text;
+            this.completion = completion;
+            this.entryIndex = entryIndex;
+        }
+    }
+
+    /** 今天完成的任务和微习惯，带完成时间。 */
+    static List<Map.Entry<Long, String>> doneToday(Context context) {
         long dayStart = ReminderRecord.dayStart(System.currentTimeMillis());
         long dayEnd = dayStart + 24 * 60 * 60 * 1000L;
         List<Map.Entry<Long, String>> items = new ArrayList<>();
@@ -252,11 +268,44 @@ final class ReviewStore {
                 items.add(new AbstractMap.SimpleEntry<>(at, habit.title));
             }
         }
-        if (items.isEmpty()) return "";
         items.sort((a, b) -> Long.compare(a.getKey(), b.getKey()));
-        StringBuilder sb = new StringBuilder("今日完成：");
-        for (Map.Entry<Long, String> item : items) {
-            sb.append('\n').append(clock(item.getKey())).append(" ✅ ").append(item.getValue());
+        return items;
+    }
+
+    static boolean hasDoneToday(Context context) {
+        return !doneToday(context).isEmpty();
+    }
+
+    /** 今天的时间线：复盘记录和完成项按时间穿插在一起。 */
+    static List<TimelineItem> timeline(Context context, boolean includeDone) {
+        List<TimelineItem> result = new ArrayList<>();
+        List<Entry> entries = today(context);
+        for (int i = 0; i < entries.size(); i++) {
+            Entry entry = entries.get(i);
+            result.add(new TimelineItem(entry.at, entry.text, false, i));
+        }
+        if (includeDone) {
+            for (Map.Entry<Long, String> item : doneToday(context)) {
+                result.add(new TimelineItem(item.getKey(), item.getValue(), true, -1));
+            }
+        }
+        result.sort((a, b) -> {
+            if (a.at == 0 && b.at == 0) return 0;
+            if (a.at == 0) return -1;
+            if (b.at == 0) return 1;
+            return Long.compare(a.at, b.at);
+        });
+        return result;
+    }
+
+    /** 复制用的文本，顺序和页面上看到的时间线一致。 */
+    static String timelineAsText(Context context, boolean includeDone) {
+        StringBuilder sb = new StringBuilder();
+        for (TimelineItem item : timeline(context, includeDone)) {
+            if (sb.length() > 0) sb.append('\n');
+            if (item.at > 0) sb.append(clock(item.at)).append(' ');
+            if (item.completion) sb.append("✅ ");
+            sb.append(item.text);
         }
         return sb.toString();
     }
