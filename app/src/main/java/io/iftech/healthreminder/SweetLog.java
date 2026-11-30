@@ -81,6 +81,48 @@ final class SweetLog {
         prefs(context).edit().putString(key, kept.toString()).apply();
     }
 
+    /** 改某一条吃了什么。 */
+    static void update(Context context, Calendar day, Entry target, String text) {
+        String value = text == null ? "" : text.trim();
+        if (value.isEmpty()) return;
+        String key = dayKey(day);
+        JSONArray list = readArray(prefs(context).getString(key, null));
+        JSONArray kept = new JSONArray();
+        boolean replaced = false;
+        for (int i = 0; i < list.length(); i++) {
+            JSONObject item = list.optJSONObject(i);
+            if (item == null) continue;
+            if (!replaced && item.optLong("at", 0L) == target.at
+                    && target.text.equals(item.optString("text", ""))) {
+                try {
+                    item.put("text", value);
+                } catch (Exception ignored) { }
+                replaced = true;
+            }
+            kept.put(item);
+        }
+        prefs(context).edit().putString(key, kept.toString()).apply();
+    }
+
+    /** 删掉某一条。 */
+    static void remove(Context context, Calendar day, Entry target) {
+        String key = dayKey(day);
+        JSONArray list = readArray(prefs(context).getString(key, null));
+        JSONArray kept = new JSONArray();
+        boolean removed = false;
+        for (int i = 0; i < list.length(); i++) {
+            JSONObject item = list.optJSONObject(i);
+            if (item == null) continue;
+            if (!removed && item.optLong("at", 0L) == target.at
+                    && target.text.equals(item.optString("text", ""))) {
+                removed = true;
+                continue;
+            }
+            kept.put(item);
+        }
+        prefs(context).edit().putString(key, kept.toString()).apply();
+    }
+
     static List<Entry> today(Context context) {
         return entries(context, Calendar.getInstance());
     }

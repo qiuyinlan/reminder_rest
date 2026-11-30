@@ -13,20 +13,17 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * 喝水记录：按天存每一次喝的量（10–500ml，10 的倍数）。
+ * 喝水记录：按天存每一次喝的量（0–1000ml，10 的倍数）。
  * 默认开启，设置里可以整体关掉显示和记录。
  */
 final class WaterLog {
-    static final int MIN_ML = 10;
-    static final int MAX_ML = 500;
+    static final int MIN_ML = 0;
+    static final int MAX_ML = 1000;
     static final int STEP_ML = 10;
-    /** 第一次用默认 200ml。 */
-    private static final int DEFAULT_ML = 200;
     private static final int MAX_ENTRIES_PER_DAY = 60;
 
     private static final String PREFS = "water_log";
     private static final String KEY_ENABLED = "enabled";
-    private static final String KEY_LAST = "last_ml";
 
     /** 一次喝水记录。at<=0 表示是补记的，没有具体时间。 */
     static final class Entry {
@@ -47,11 +44,6 @@ final class WaterLog {
 
     static void setEnabled(Context context, boolean on) {
         prefs(context).edit().putBoolean(KEY_ENABLED, on).apply();
-    }
-
-    /** 上次滚轮停在哪，下次点开默认还是这个位置。 */
-    static int lastAmount(Context context) {
-        return clamp(prefs(context).getInt(KEY_LAST, DEFAULT_ML));
     }
 
     static void add(Context context, int ml) {
@@ -78,7 +70,48 @@ final class WaterLog {
             JSONObject entry = list.optJSONObject(i);
             if (entry != null) kept.put(entry);
         }
-        prefs(context).edit().putString(key, kept.toString()).putInt(KEY_LAST, amount).apply();
+        prefs(context).edit().putString(key, kept.toString()).apply();
+    }
+
+    /** 改某一次喝了多少。 */
+    static void update(Context context, Calendar day, Entry target, int ml) {
+        int amount = clamp(ml);
+        String key = dayKey(day);
+        JSONArray list = readArray(prefs(context), key);
+        JSONArray kept = new JSONArray();
+        boolean replaced = false;
+        for (int i = 0; i < list.length(); i++) {
+            JSONObject item = list.optJSONObject(i);
+            if (item == null) continue;
+            if (!replaced && item.optLong("at", 0L) == target.at
+                    && item.optInt("ml", 0) == target.ml) {
+                try {
+                    item.put("ml", amount);
+                } catch (Exception ignored) { }
+                replaced = true;
+            }
+            kept.put(item);
+        }
+        prefs(context).edit().putString(key, kept.toString()).apply();
+    }
+
+    /** 删掉某一次喝水。 */
+    static void remove(Context context, Calendar day, Entry target) {
+        String key = dayKey(day);
+        JSONArray list = readArray(prefs(context), key);
+        JSONArray kept = new JSONArray();
+        boolean removed = false;
+        for (int i = 0; i < list.length(); i++) {
+            JSONObject item = list.optJSONObject(i);
+            if (item == null) continue;
+            if (!removed && item.optLong("at", 0L) == target.at
+                    && item.optInt("ml", 0) == target.ml) {
+                removed = true;
+                continue;
+            }
+            kept.put(item);
+        }
+        prefs(context).edit().putString(key, kept.toString()).apply();
     }
 
     static int total(Context context, Calendar day) {

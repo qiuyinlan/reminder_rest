@@ -68,4 +68,40 @@ final class SweetDialogs {
                 }));
         FormKit.showStyled(activity, dialog);
     }
+
+    /** 统计页点某一条：改文字，也可以删掉。 */
+    static void edit(final Activity activity, final Calendar day, final SweetLog.Entry entry,
+                     final OnSaved onSaved) {
+        final EditText input = FormKit.textInput(activity, "吃了什么甜的", entry.text);
+        LinearLayout box = new LinearLayout(activity);
+        box.setPadding(FormKit.dp(activity, 20), FormKit.dp(activity, 6),
+                FormKit.dp(activity, 20), 0);
+        box.addView(input, new LinearLayout.LayoutParams(-1, -2));
+
+        final AlertDialog dialog = new AlertDialog.Builder(activity)
+                .setTitle("改一下这条甜的")
+                .setView(box)
+                .setNegativeButton("取消", null)
+                .setNeutralButton("删除", null)
+                .setPositiveButton("保存", null)
+                .create();
+        dialog.setOnShowListener(ignored -> {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+                String value = input.getText() == null ? "" : input.getText().toString().trim();
+                if (value.isEmpty()) {
+                    Toast.makeText(activity, "写一句吃了什么", Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                SweetLog.update(activity, day, entry, value);
+                dialog.dismiss();
+                if (onSaved != null) onSaved.onSaved();
+            });
+            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> {
+                SweetLog.remove(activity, day, entry);
+                dialog.dismiss();
+                if (onSaved != null) onSaved.onSaved();
+            });
+        });
+        FormKit.showStyled(activity, dialog);
+    }
 }

@@ -211,7 +211,6 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
         // 小蛋糕：点一下记今天吃的甜食；记过以后按钮变成暖色，表示今天吃甜了
         Calendar bodyDay = Calendar.getInstance();
         boolean sweet = SweetLog.hasOn(this, bodyDay);
-        int sweetCount = SweetLog.countOn(this, bodyDay);
         LinearLayout sweetBtn = new LinearLayout(this);
         sweetBtn.setGravity(Gravity.CENTER_VERTICAL);
         sweetBtn.setPadding(dp(9), dp(6), dp(9), dp(6));
@@ -221,8 +220,9 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
         sweetBtn.setContentDescription(sweet
                 ? "今天已经记了甜食，点一下继续记"
                 : "记一下今天吃的甜的");
-        sweetBtn.addView(label("\uD83C\uDF70", 13, INK, false));
-        if (sweet) sweetBtn.addView(label(" " + sweetCount, 11, UiPalette.WARN, false));
+        sweetBtn.addView(label("\uD83C\uDF70", 14, INK, false));
+        // 吃过就点亮，没吃就压暗；不显示次数
+        sweetBtn.setAlpha(sweet ? 1f : 0.45f);
         sweetBtn.setOnClickListener(v -> SweetDialogs.showToday(this, this::render));
         LinearLayout.LayoutParams sweetParams = new LinearLayout.LayoutParams(-2, -2);
         sweetParams.rightMargin = dp(8);

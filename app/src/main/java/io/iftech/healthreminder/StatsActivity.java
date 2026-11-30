@@ -205,6 +205,13 @@ public final class StatsActivity extends Activity {
                         row.addView(text(time, 11, MUTED, false),
                                 new LinearLayout.LayoutParams(0, -2, 1f));
                         row.addView(text(entry.ml + " ml", 13, INK, true));
+                        TextView waterArrow = text("›", 13, MUTED, false);
+                        LinearLayout.LayoutParams waterArrowParams =
+                                new LinearLayout.LayoutParams(-2, -2);
+                        waterArrowParams.leftMargin = dp(6);
+                        row.addView(waterArrow, waterArrowParams);
+                        row.setContentDescription("修改这条喝水记录");
+                        row.setOnClickListener(v -> WaterDialogs.edit(this, selected, entry, this::render));
                         card.addView(row);
                     }
                 }
@@ -242,6 +249,13 @@ public final class StatsActivity extends Activity {
                     LinearLayout.LayoutParams whatParams = new LinearLayout.LayoutParams(0, -2, 1f);
                     whatParams.leftMargin = dp(8);
                     row.addView(what, whatParams);
+                    TextView sweetArrow = text("›", 13, MUTED, false);
+                    LinearLayout.LayoutParams sweetArrowParams =
+                            new LinearLayout.LayoutParams(-2, -2);
+                    sweetArrowParams.leftMargin = dp(4);
+                    row.addView(sweetArrow, sweetArrowParams);
+                    row.setContentDescription("修改这条甜食记录");
+                    row.setOnClickListener(v -> SweetDialogs.edit(this, selected, entry, this::render));
                     card.addView(row);
                 }
             }
@@ -892,17 +906,9 @@ public final class StatsActivity extends Activity {
                 TextView cell = text(String.valueOf(cellDate.get(Calendar.DAY_OF_MONTH)), 13,
                         numberColor, false);
                 cell.setGravity(Gravity.CENTER);
+                cell.setLayoutParams(new FrameLayout.LayoutParams(dp(34), dp(34), Gravity.CENTER));
                 boolean today = sameDay(cellDate, Calendar.getInstance());
                 boolean isSelected = sameDay(cellDate, selected);
-                if (today || isSelected) {
-                    GradientDrawable marker = new GradientDrawable();
-                    marker.setShape(GradientDrawable.OVAL);
-                    marker.setColor(isSelected ? (rangeKey != null ? PERIOD_STRONG : MINT) : Color.TRANSPARENT);
-                    if (!isSelected && today) marker.setStroke(dp(1), MINT);
-                    cell.setBackground(marker);
-                    if (isSelected) cell.setTextColor(Color.WHITE);
-                }
-                cell.setLayoutParams(new FrameLayout.LayoutParams(dp(34), dp(34), Gravity.CENTER));
 
                 FrameLayout wrapper = new FrameLayout(this);
                 if (rangeKey != null && inMonth) {
@@ -927,17 +933,26 @@ public final class StatsActivity extends Activity {
                         CrashLog.save(this, error);
                     }
                 }
-                // 吃过甜食的日子，日期格里浮一个小蛋糕
-                if (inMonth && SweetLog.hasOn(this, cellDate)) {
-                    TextView cake = text("\uD83C\uDF70", 9, INK, false);
-                    cake.setAlpha(0.85f);
-                    cake.setGravity(Gravity.CENTER);
-                    FrameLayout.LayoutParams cakeParams = new FrameLayout.LayoutParams(
-                            dp(15), dp(15), Gravity.TOP | Gravity.END);
-                    cakeParams.topMargin = dp(1);
-                    cakeParams.rightMargin = dp(1);
-                    wrapper.addView(cake, cakeParams);
+                if (today || isSelected) {
+                    View marker = new View(this);
+                    GradientDrawable markerBg = new GradientDrawable();
+                    markerBg.setShape(GradientDrawable.OVAL);
+                    markerBg.setColor(isSelected
+                            ? (rangeKey != null ? PERIOD_STRONG : MINT) : Color.TRANSPARENT);
+                    if (!isSelected && today) markerBg.setStroke(dp(1), MINT);
+                    marker.setBackground(markerBg);
+                    wrapper.addView(marker, new FrameLayout.LayoutParams(
+                            dp(30), dp(30), Gravity.CENTER));
                 }
+                // 吃过甜食的日子：整个日期格后面浮一个大的蛋糕，日期数字压在上面
+                if (inMonth && SweetLog.hasOn(this, cellDate)) {
+                    TextView cake = text("\uD83C\uDF70", 20, INK, false);
+                    cake.setAlpha(0.38f);
+                    cake.setGravity(Gravity.CENTER);
+                    wrapper.addView(cake, new FrameLayout.LayoutParams(
+                            dp(32), dp(32), Gravity.CENTER));
+                }
+                if (isSelected) cell.setTextColor(Color.WHITE);
                 wrapper.addView(cell);
                 wrapper.setOnClickListener(v -> { selected = cellDate; render(); });
                 row.addView(wrapper, new LinearLayout.LayoutParams(0, dp(40), 1));
