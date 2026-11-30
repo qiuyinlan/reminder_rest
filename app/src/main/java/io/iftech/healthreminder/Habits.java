@@ -191,6 +191,19 @@ final class Habits {
         } catch (JSONException ignored) { }
     }
 
+    /** 某天勾上的时间；没勾返回 0。 */
+    static long completedAt(Context context, int habitId, long dayStart) {
+        SharedPreferences prefs = context.getSharedPreferences(PREFS, 0);
+        String key = KEY_COMPLETIONS + "_" + habitId;
+        String json = prefs.getString(key, "{}");
+        try {
+            JSONObject obj = new JSONObject(json);
+            return obj.optLong(String.valueOf(dayStart), 0L);
+        } catch (JSONException e) {
+            return 0L;
+        }
+    }
+
     static boolean isCompletedToday(Context context, int habitId, long dayStart) {
         SharedPreferences prefs = context.getSharedPreferences(PREFS, 0);
         String key = KEY_COMPLETIONS + "_" + habitId;

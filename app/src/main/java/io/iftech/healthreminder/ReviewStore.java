@@ -39,6 +39,8 @@ final class ReviewStore {
 
     /** 复盘里常用的几句，点一下直接填进输入框。 */
     private static final String KEY_PHRASES = "phrases";
+    /** 复制今天的复盘时，是否带上今天完成的任务和微习惯。 */
+    private static final String KEY_INCLUDE_DONE = "include_done_in_copy";
 
     private ReviewStore() { }
 
@@ -223,6 +225,40 @@ final class ReviewStore {
     static void markDone(Context context, int ruleId) {
         ReminderSettings.markCompleted(context, ruleId, 1);
         ReminderScheduler.update(context);
+    }
+
+    static boolean includeDoneInCopy(Context context) {
+        return prefs(context).getBoolean(KEY_INCLUDE_DONE, false);
+    }
+
+    static void setIncludeDoneInCopy(Context context, boolean on) {
+        prefs(context).edit().putBoolean(KEY_INCLUDE_DONE, on).apply();
+    }
+
+    /** 今天完成的任务和微习惯，按完成时间排好；一条都没有返回空串。 */
+    static String doneTodayAsText(Context context) {
+        long dayStart = ReminderRecord.dayStart(System.currentTimeMillis());
+        long dayEnd = dayStart + 24 * 60 * 60 * 1000L;
+        List<Map.Entry<Long, String>> items = new ArrayList<>();
+        for (ReminderSettings.Rule task : Tasks.all(context)) {
+            long at = ReminderSettings.completedAt(context, task.id, dayStart);
+            if (at >= dayStart && at < dayEnd) {
+                items.add(new AbstractMap.SimpleEntry<>(at, task.title));
+            }
+        }
+        for (Habits.Habit habit : Habits.all(context)) {
+            long at = Habits.completedAt(context, habit.id, dayStart);
+            if (at >= dayStart && at < dayEnd) {
+                items.add(new AbstractMap.SimpleEntry<>(at, habit.title));
+            }
+        }
+        if (items.isEmpty()) return "";
+        items.sort((a, b) -> Long.compare(a.getKey(), b.getKey()));
+        StringBuilder sb = new StringBuilder("今日完成：");
+        for (Map.Entry<Long, String> item : items) {
+            sb.append('\n').append(clock(item.getKey())).append(" ✅ ").append(item.getValue());
+        }
+        return sb.toString();
     }
 
     /** 复盘提醒是否显示（设置里可关，关了就不出现在提醒事项里）。 */

@@ -65,6 +65,25 @@ public final class ReviewReminderActivity extends Activity {
         topRow.setGravity(Gravity.CENTER_VERTICAL);
         topRow.addView(text("复盘", 12, UiPalette.MUTED, true),
                 new LinearLayout.LayoutParams(0, -2, 1f));
+        // 「带上完成」：开了以后复制今天复盘时，自动把今天完成的任务 / 微习惯和完成时间带上
+        final TextView doneToggle = text("带上完成", 12,
+                ReviewStore.includeDoneInCopy(this) ? UiPalette.ACCENT : UiPalette.MUTED, true);
+        doneToggle.setPadding(dp(9), dp(4), dp(9), dp(4));
+        doneToggle.setContentDescription("复制时带上今天完成的任务和微习惯");
+        doneToggle.setBackground(FormKit.round(this,
+                ReviewStore.includeDoneInCopy(this) ? UiPalette.SOFT : Color.TRANSPARENT, 12));
+        doneToggle.setOnClickListener(v -> {
+            boolean on = !ReviewStore.includeDoneInCopy(this);
+            ReviewStore.setIncludeDoneInCopy(this, on);
+            doneToggle.setTextColor(on ? UiPalette.ACCENT : UiPalette.MUTED);
+            doneToggle.setBackground(FormKit.round(this, on ? UiPalette.SOFT : Color.TRANSPARENT, 12));
+            Toast.makeText(this, on
+                    ? "复制时会带上今天完成的任务和微习惯"
+                    : "复制时不再带完成记录", Toast.LENGTH_SHORT).show();
+        });
+        LinearLayout.LayoutParams toggleParams = new LinearLayout.LayoutParams(-2, -2);
+        toggleParams.rightMargin = dp(2);
+        topRow.addView(doneToggle, toggleParams);
         TextView copy = text("复制", 12, UiPalette.ACCENT, true);
         copy.setPadding(dp(10), dp(4), dp(2), dp(4));
         copy.setContentDescription("复制今天的复盘");

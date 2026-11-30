@@ -617,22 +617,47 @@ final class ReminderSettings {
         return "歇一歇";
     }
 
+    private static String dayStamp(long timeMillis) {
+        return new java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US)
+                .format(new java.util.Date(timeMillis));
+    }
+
+    /** 某个任务/习惯达标的时间存在这里；没有记录返回 0。 */
+    private static String doneAtKey(int ruleId, long timeMillis) {
+        return "doneat_" + dayStamp(timeMillis) + "_" + ruleId;
+    }
+
     static int completedToday(Context context, int ruleId) {
-        String key = "done_" + new java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US).format(new java.util.Date()) + "_" + ruleId;
+        String key = "done_" + dayStamp(System.currentTimeMillis()) + "_" + ruleId;
         return prefs(context).getInt(key, 0);
+    }
+
+    /** 某规则在 dayStart 当天达标的时间；没完成返回 0。 */
+    static long completedAt(Context context, int ruleId, long dayStart) {
+        return prefs(context).getLong(doneAtKey(ruleId, dayStart), 0L);
     }
 
     /** 取消一次完成计数（勾错了要能撤）。 */
     static void unmarkCompleted(Context context, int ruleId) {
-        String key = "done_" + new java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US).format(new java.util.Date()) + "_" + ruleId;
+        long now = System.currentTimeMillis();
+        String key = "done_" + dayStamp(now) + "_" + ruleId;
         int count = Math.max(0, prefs(context).getInt(key, 0) - 1);
-        prefs(context).edit().putInt(key, count).apply();
+        SharedPreferences.Editor editor = prefs(context).edit().putInt(key, count);
+        Rule rule = ruleById(context, ruleId);
+        int target = Math.max(1, rule == null ? 1 : rule.dailyTarget);
+        // 掉回未达标，完成时间也跟着撤掉，不然复盘里会显示一条假的完成
+        if (count < target) editor.remove(doneAtKey(ruleId, now));
+        editor.apply();
     }
 
     static boolean markCompleted(Context context, int ruleId, int target) {
-        String key = "done_" + new java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US).format(new java.util.Date()) + "_" + ruleId;
+        long now = System.currentTimeMillis();
+        String key = "done_" + dayStamp(now) + "_" + ruleId;
         int count = prefs(context).getInt(key, 0) + 1;
-        prefs(context).edit().putInt(key, count).apply();
+        SharedPreferences.Editor editor = prefs(context).edit().putInt(key, count);
+        // 达标那一刻记下时间，复盘复制时用
+        if (count >= Math.max(1, target)) editor.putLong(doneAtKey(ruleId, now), now);
+        editor.apply();
         // 游戏化：任意一项完成就记一笔「今天有坚持」
         if (GameSettings.isEnabled(context)) {
             GameProgress.markGlobalComplete(context, GameProgress.dayStart(System.currentTimeMillis()));
