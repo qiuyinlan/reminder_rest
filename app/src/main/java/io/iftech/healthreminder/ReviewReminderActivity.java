@@ -30,6 +30,7 @@ public final class ReviewReminderActivity extends Activity {
     private TextView headerTitle;
     private TextView headerHint;
     private LinearLayout notesBox;
+    private TextView donePreview;
     private LinearLayout phraseRow;
     private List<ReviewStore.Entry> entries = new ArrayList<>();
 
@@ -77,6 +78,7 @@ public final class ReviewReminderActivity extends Activity {
             ReviewStore.setIncludeDoneInCopy(this, on);
             doneToggle.setTextColor(on ? UiPalette.ACCENT : UiPalette.MUTED);
             doneToggle.setBackground(FormKit.round(this, on ? UiPalette.SOFT : Color.TRANSPARENT, 12));
+            renderDonePreview();
             Toast.makeText(this, on
                     ? "复制时会带上今天完成的任务和微习惯"
                     : "复制时不再带完成记录", Toast.LENGTH_SHORT).show();
@@ -116,6 +118,16 @@ public final class ReviewReminderActivity extends Activity {
         notesParams.bottomMargin = dp(6);
         body.addView(notesBox, notesParams);
         renderEntries();
+
+        // 「带上完成」打开时，把今天完成的任务 / 微习惯也列在这里，复制时一起带走
+        donePreview = text("", 13, UiPalette.MUTED, false);
+        donePreview.setPadding(dp(14), dp(10), dp(14), dp(11));
+        donePreview.setBackground(FormKit.round(this, UiPalette.PALE, 14));
+        donePreview.setLineSpacing(dp(3), 1f);
+        LinearLayout.LayoutParams doneParams = new LinearLayout.LayoutParams(-1, -2);
+        doneParams.bottomMargin = dp(10);
+        body.addView(donePreview, doneParams);
+        renderDonePreview();
 
         // 常用的话：点一下就填进输入框，长按删掉
         phraseRow = new LinearLayout(this);
@@ -199,6 +211,15 @@ public final class ReviewReminderActivity extends Activity {
             params.bottomMargin = dp(8);
             notesBox.addView(block, params);
         }
+    }
+
+    /** 开关打开且今天有完成记录时才显示；关掉就整块藏起来。 */
+    private void renderDonePreview() {
+        if (donePreview == null) return;
+        String done = ReviewStore.includeDoneInCopy(this)
+                ? ReviewStore.doneTodayAsText(this) : "";
+        donePreview.setText(done);
+        donePreview.setVisibility(done.isEmpty() ? View.GONE : View.VISIBLE);
     }
 
     private void reloadEntries() {
