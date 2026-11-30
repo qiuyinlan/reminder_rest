@@ -228,16 +228,14 @@ public final class TaskActivity extends Activity {
                     .withCategory(categoryId[0]);
             if (ReminderSettings.MODULE_BOARD.equals(module)) {
                 rule = rule.withDeck(boardDayKey(), false);
-            } else if (!sameCalendarDay(quickDay, Calendar.getInstance())) {
-                // 不是今天：做成那一天的单独任务，不再每天往后拖
+            } else {
+                // 任务都落在选中的那一天：今天就是今天的一条，未来就是未来的一条，不再每天往后拖
                 Calendar once = (Calendar) quickDay.clone();
                 once.set(Calendar.HOUR_OF_DAY, 9);
                 once.set(Calendar.MINUTE, 0);
                 once.set(Calendar.SECOND, 0);
                 once.set(Calendar.MILLISECOND, 0);
                 rule = rule.withSchedule(true, points, 0, once.getTimeInMillis());
-            }
-            if (!ReminderSettings.MODULE_BOARD.equals(module)) {
                 // 存完就停在这一天，方便接着添加/查看
                 selectedDay = (Calendar) quickDay.clone();
             }
