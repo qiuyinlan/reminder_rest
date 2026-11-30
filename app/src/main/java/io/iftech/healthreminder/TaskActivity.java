@@ -631,8 +631,10 @@ public final class TaskActivity extends Activity {
             else if (which == 1) showOverviewEditor();
             else if (which == 2) confirmDisableAllTaskReminders();
             else if (which == 3) {
+                boolean next = !otherOn;
                 getSharedPreferences(PREFS_UI, MODE_PRIVATE).edit()
-                        .putBoolean("show_other_dates", !otherOn).apply();
+                        .putBoolean("show_other_dates", next).apply();
+                if (next) futureExpanded = true;
                 reload();
             } else if (which == 4) confirmResetToday();
             else confirmClearAll();

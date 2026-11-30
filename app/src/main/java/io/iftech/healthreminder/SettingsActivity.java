@@ -764,7 +764,7 @@ public final class SettingsActivity extends Activity {
             targetChip.setPadding(dp(11), dp(6), dp(11), dp(6));
             targetChip.setBackground(round(UiPalette.PALE, 12));
             targetChip.setOnClickListener(v -> {
-                String[] labels = new String[10];
+                String[] labels = new String[20];
                 for (int n = 0; n < labels.length; n++) labels[n] = String.valueOf(n + 1) + " 个";
                 FormKit.options(this, "第 " + (index + 1) + " 件完成几个",
                         labels, -1, picked -> {
