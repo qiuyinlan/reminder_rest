@@ -1,7 +1,7 @@
 {
-    "versionCode": 196,
-    "versionName": "0.3.0-beta180",
-    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta180/rest-bean.apk",
-    "sha256": "a0488d2f823ceaa33d64c4478135106f73a66b35891a7b220115d7c3e4b784f1",
-    "notes": "去掉首页今日任务卡底部那行「宝箱 · 还剩 N 个」进度条"
+    "versionCode": 197,
+    "versionName": "0.3.0-beta181",
+    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta181/rest-bean.apk",
+    "sha256": "2df3ff20e20fb7804675cd9d033bed1173528e7e59c8cbde174278b474a6a765",
+    "notes": "复盘页新增「带上完成」开关：打开后复制今天的复盘，会自动附上今天完成的任务、微习惯和完成时间"
 }
