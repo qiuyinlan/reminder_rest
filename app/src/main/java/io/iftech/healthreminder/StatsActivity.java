@@ -468,6 +468,15 @@ public final class StatsActivity extends Activity {
         head.addView(monthLabel, new LinearLayout.LayoutParams(0, -2, 1));
         head.addView(next, new LinearLayout.LayoutParams(dp(42), dp(40)));
         calendar.addView(head);
+        LinearLayout boardRow = new LinearLayout(this);
+        boardRow.setGravity(Gravity.CENTER_VERTICAL);
+        boardRow.setPadding(0, dp(2), 0, 0);
+        boardRow.addView(boardChip("甜品", BodyChips.BOARD_SWEET),
+                new LinearLayout.LayoutParams(-2, -2));
+        LinearLayout.LayoutParams sleepChipParams = new LinearLayout.LayoutParams(-2, -2);
+        sleepChipParams.leftMargin = dp(8);
+        boardRow.addView(boardChip("睡眠", BodyChips.BOARD_SLEEP), sleepChipParams);
+        calendar.addView(boardRow, new LinearLayout.LayoutParams(-1, -2));
         String[] week = {"日", "一", "二", "三", "四", "五", "六"};
         LinearLayout weekRow = new LinearLayout(this);
         for (String day : week) {
@@ -885,6 +894,24 @@ public final class StatsActivity extends Activity {
 
     private void shiftMonth(int amount) { month.add(Calendar.MONTH, amount); render(); }
 
+    /** 日历顶上切换看甜品还是看睡眠。 */
+    private TextView boardChip(String name, final int mode) {
+        boolean on = BodyChips.boardMode(this) == mode;
+        TextView chip = text(name, 12, on ? Color.WHITE : MUTED, true);
+        chip.setGravity(Gravity.CENTER);
+        chip.setPadding(dp(12), dp(5), dp(12), dp(5));
+        GradientDrawable background = new GradientDrawable();
+        background.setCornerRadius(dp(11));
+        background.setColor(on ? MINT : MINT_PALE);
+        chip.setBackground(background);
+        chip.setOnClickListener(v -> {
+            if (BodyChips.boardMode(StatsActivity.this) == mode) return;
+            BodyChips.setBoardMode(StatsActivity.this, mode);
+            render();
+        });
+        return chip;
+    }
+
     private void buildDays(LinearLayout calendar) {
         monthLabel.setText(new SimpleDateFormat("yyyy年 M月", Locale.CHINA).format(month.getTime()));
         Calendar cursor = (Calendar) month.clone();
@@ -944,13 +971,25 @@ public final class StatsActivity extends Activity {
                     wrapper.addView(marker, new FrameLayout.LayoutParams(
                             dp(30), dp(30), Gravity.CENTER));
                 }
-                // 吃过甜食的日子：整个日期格后面浮一个大的蛋糕，日期数字压在上面
-                if (inMonth && SweetLog.hasOn(this, cellDate)) {
-                    TextView cake = text("\uD83C\uDF70", 20, INK, false);
-                    cake.setAlpha(0.38f);
-                    cake.setGravity(Gravity.CENTER);
-                    wrapper.addView(cake, new FrameLayout.LayoutParams(
-                            dp(32), dp(32), Gravity.CENTER));
+                // 日历上用图标标一下当天：甜品看有没有吃，睡眠看几分的深浅
+                if (inMonth) {
+                    if (BodyChips.boardMode(this) == BodyChips.BOARD_SLEEP) {
+                        int score = SleepLog.score(this, cellDate);
+                        if (score > 0) {
+                            TextView moon = text("\uD83C\uDF19", 20, INK, false);
+                            // 1 分很淡，5 分最深
+                            moon.setAlpha(0.15f + (score - 1) * 0.18f);
+                            moon.setGravity(Gravity.CENTER);
+                            wrapper.addView(moon, new FrameLayout.LayoutParams(
+                                    dp(32), dp(32), Gravity.CENTER));
+                        }
+                    } else if (SweetLog.hasOn(this, cellDate)) {
+                        TextView cake = text("\uD83C\uDF70", 20, INK, false);
+                        cake.setAlpha(0.38f);
+                        cake.setGravity(Gravity.CENTER);
+                        wrapper.addView(cake, new FrameLayout.LayoutParams(
+                                dp(32), dp(32), Gravity.CENTER));
+                    }
                 }
                 if (isSelected) cell.setTextColor(Color.WHITE);
                 wrapper.addView(cell);
