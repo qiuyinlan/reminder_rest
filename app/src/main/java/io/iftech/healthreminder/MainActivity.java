@@ -242,7 +242,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
             sleepBtn.setContentDescription(sleepScore > 0
                     ? "今天的睡眠 " + sleepScore + " 分，点一下改"
                     : "记一下今天的睡眠");
-            sleepBtn.addView(label("\uD83C\uDF19", 14, INK, false));
+            sleepBtn.addView(label("\u263E", 19, UiPalette.SLEEP_BLUE, false));
             if (sleepScore > 0) {
                 sleepBtn.addView(label(" " + sleepScore + "分", 11, MUTED, false));
             } else {
@@ -367,20 +367,20 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
                 .setNegativeButton("完成", null)
                 .create();
 
-        list.addView(chipRow(BodyChips.SLEEP, "\uD83C\uDF19", "睡眠"),
+        list.addView(chipRow(BodyChips.SLEEP, "\u263E", "睡眠", UiPalette.SLEEP_BLUE),
                 new LinearLayout.LayoutParams(-1, -2));
-        list.addView(chipRow(BodyChips.SWEET, "\uD83C\uDF70", "蛋糕"),
+        list.addView(chipRow(BodyChips.SWEET, "\uD83C\uDF70", "蛋糕", INK),
                 new LinearLayout.LayoutParams(-1, -2));
 
         dialog.setOnDismissListener(d -> render());
         FormKit.showStyled(this, dialog);
     }
 
-    private LinearLayout chipRow(final String chip, String icon, String name) {
+    private LinearLayout chipRow(final String chip, String icon, String name, int iconColor) {
         LinearLayout line = row();
         line.setGravity(Gravity.CENTER_VERTICAL);
         line.setPadding(dp(4), dp(10), dp(4), dp(10));
-        line.addView(label(icon, 16, INK, false));
+        line.addView(label(icon, 17, iconColor, false));
         TextView title = label(name, 14, INK, false);
         LinearLayout.LayoutParams titleParams = new LinearLayout.LayoutParams(0, -2, 1);
         titleParams.leftMargin = dp(10);

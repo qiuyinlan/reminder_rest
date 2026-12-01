@@ -259,6 +259,35 @@ public final class StatsActivity extends Activity {
                     card.addView(row);
                 }
             }
+
+            // 睡眠：那天的分数和顺手记的一句
+            addBodySectionDivider(card);
+            int sleepScore = SleepLog.score(this, selected);
+            String sleepNote = SleepLog.note(this, selected);
+            LinearLayout sleepHead = new LinearLayout(this);
+            sleepHead.setGravity(Gravity.CENTER_VERTICAL);
+            sleepHead.setPadding(0, dp(8), 0, 0);
+            sleepHead.addView(text("睡眠", 14, INK, true),
+                    new LinearLayout.LayoutParams(0, -2, 1f));
+            TextView sleepScoreView = text(sleepScore > 0 ? sleepScore + " 分" : "没记",
+                    12, sleepScore > 0 ? UiPalette.SLEEP_BLUE : MUTED, true);
+            sleepScoreView.setContentDescription("记一下这天的睡眠");
+            sleepHead.addView(sleepScoreView);
+            TextView sleepArrow = text("›", 13, MUTED, false);
+            LinearLayout.LayoutParams sleepArrowParams = new LinearLayout.LayoutParams(-2, -2);
+            sleepArrowParams.leftMargin = dp(4);
+            sleepHead.addView(sleepArrow, sleepArrowParams);
+            sleepHead.setOnClickListener(v -> SleepDialogs.showScore(this, selected, this::render));
+            card.addView(sleepHead);
+
+            TextView sleepNoteView = text(sleepNote.trim().isEmpty()
+                    ? (sleepScore > 0 ? "点一下补一句" : "点一下记这天的睡眠")
+                    : sleepNote,
+                    12, sleepNote.trim().isEmpty() ? MUTED : INK, false);
+            sleepNoteView.setPadding(0, dp(5), 0, 0);
+            sleepNoteView.setOnClickListener(v ->
+                    SleepDialogs.showScore(this, selected, this::render));
+            card.addView(sleepNoteView);
         }
 
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
@@ -976,9 +1005,9 @@ public final class StatsActivity extends Activity {
                     if (BodyChips.boardMode(this) == BodyChips.BOARD_SLEEP) {
                         int score = SleepLog.score(this, cellDate);
                         if (score > 0) {
-                            TextView moon = text("\uD83C\uDF19", 20, INK, false);
+                            TextView moon = text("\u263E", 22, UiPalette.SLEEP_BLUE, false);
                             // 1 分很淡，5 分最深
-                            moon.setAlpha(0.15f + (score - 1) * 0.18f);
+                            moon.setAlpha(0.2f + (score - 1) * 0.2f);
                             moon.setGravity(Gravity.CENTER);
                             wrapper.addView(moon, new FrameLayout.LayoutParams(
                                     dp(32), dp(32), Gravity.CENTER));

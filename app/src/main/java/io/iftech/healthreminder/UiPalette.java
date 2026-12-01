@@ -29,6 +29,8 @@ final class UiPalette {
     static int BORDER = 0xffcfe9da;
     static int DISABLED = 0xffbcd3c7;
     static int WARN = 0xffa4672a;
+    /** 睡眠专用蓝：月亮和分数都用它。 */
+    static final int SLEEP_BLUE = 0xff4f8fd8;
     static int WARN_SOFT = 0xfffff2e2;
     static int WARN_BORDER = 0xffeccba2;
     /** 陪伴类目色（统计页汇总、时间线）。 */
