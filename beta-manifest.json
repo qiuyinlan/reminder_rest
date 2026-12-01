@@ -1,7 +1,7 @@
 {
-    "versionCode": 212,
-    "versionName": "0.3.0-beta196",
-    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta196/rest-bean.apk",
-    "sha256": "7cd1c10c18d90b42cb2e6bce59c88530181c4c9005f66518bbf4b15ceb7b4948",
-    "notes": "复盘时间线里，普通复盘记录的文字和完成项的勾勾左对齐"
+    "versionCode": 213,
+    "versionName": "0.3.0-beta197",
+    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta197/rest-bean.apk",
+    "sha256": "2f4df5785252765bb67f464e8ccb84bd6062fc9ef14a990feacf56f39e68d3c0",
+    "notes": "首页身体卡新增「⋯」：蛋糕和睡眠图标默认收在里面，用小眼睛控制是否显示在水滴左边；新增睡眠打分（滚轮 1-5 分），统计页日历可在甜品/睡眠之间切换，睡眠按分数深浅显示"
 }
