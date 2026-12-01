@@ -1,7 +1,7 @@
 {
-    "versionCode": 214,
-    "versionName": "0.3.0-beta198",
-    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta198/rest-bean.apk",
-    "sha256": "95e1e068d3ed37953c21dd168381c993714b6ff69adae60943080c426e2c07d6",
-    "notes": "睡眠图标改成蓝色月亮，分数越高颜色越深；记完睡眠分数可以顺手补一句（可跳过），统计页身体卡会显示这天的分数和那句话"
+    "versionCode": 215,
+    "versionName": "0.3.0-beta199",
+    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta199/rest-bean.apk",
+    "sha256": "fa1c030d55dfe527a3dcfc2b0b30016288a0953a1514f2ce8e09f4e62744db88",
+    "notes": "睡眠的月亮改成实心蓝色月牙（自己画的形状），日历上仍然按分数深浅变化"
 }
