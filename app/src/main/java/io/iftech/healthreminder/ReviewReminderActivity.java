@@ -198,6 +198,12 @@ public final class ReviewReminderActivity extends Activity {
             LinearLayout.LayoutParams timeParams = new LinearLayout.LayoutParams(dp(44), -2);
             timeParams.rightMargin = dp(10);
             row.addView(time, timeParams);
+        } else {
+            // 没时间的旧记录也占住时间列，文字才会和下面几条对齐
+            View gap = new View(this);
+            LinearLayout.LayoutParams gapParams = new LinearLayout.LayoutParams(dp(44), dp(1));
+            gapParams.rightMargin = dp(10);
+            row.addView(gap, gapParams);
         }
         TextView line = text(item.text, 15, UiPalette.INK, false);
         line.setLineSpacing(dp(4), 1f);
@@ -211,17 +217,21 @@ public final class ReviewReminderActivity extends Activity {
         return row;
     }
 
-    /** 一条完成记录：同一根时间线上的一行，不可编辑。 */
+    /** 一条完成记录：时间列和复盘记录一样宽，勾勾正好落在复盘文字的起始位置。 */
     private LinearLayout completionRow(ReviewStore.TimelineItem item) {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setGravity(Gravity.TOP);
         row.setPadding(0, dp(7), 0, dp(7));
         row.setContentDescription("完成记录");
 
-        row.addView(text(ReviewStore.clock(item.at), 11, UiPalette.MUTED, true));
+        TextView time = text(ReviewStore.clock(item.at), 11, UiPalette.MUTED, true);
+        LinearLayout.LayoutParams timeParams = new LinearLayout.LayoutParams(dp(44), -2);
+        timeParams.rightMargin = dp(10);
+        row.addView(time, timeParams);
+
         TextView mark = text("✓", 12, UiPalette.ACCENT, true);
-        mark.setPadding(dp(8), 0, dp(6), 0);
+        mark.setPadding(0, dp(2), dp(6), 0);
         row.addView(mark);
         row.addView(text(item.text, 14, UiPalette.INK, false),
                 new LinearLayout.LayoutParams(0, -2, 1f));
