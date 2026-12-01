@@ -1,7 +1,7 @@
 {
-    "versionCode": 210,
-    "versionName": "0.3.0-beta194",
-    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta194/rest-bean.apk",
-    "sha256": "c2d4fb3184e900787afd66e3fa47db48c51017692e9d841094eb3f1e9960a764",
-    "notes": "修复任务行点击和长按没反应的问题；长按拖动排序恢复正常"
+    "versionCode": 211,
+    "versionName": "0.3.0-beta195",
+    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta195/rest-bean.apk",
+    "sha256": "10cb2fd1d092c330bd958f0a039deb6609bd29901f89fc93328f81a4d7ef57ab",
+    "notes": "长按任务直接进入拖动，拖动时放大并浮到最上层、实时与上下行换位；任务选项改到行尾「⋯」；任务颜色改成整行底色，去掉多余的小圆点"
 }
