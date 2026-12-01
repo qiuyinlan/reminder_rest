@@ -3,32 +3,36 @@ package io.iftech.healthreminder;
 import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewGroup;
 
 /**
- * 竖向拖动排序：长按行进入拖动，往上/下拖到目标位置松手。
- * 长按但没拖动 = 打开长按菜单；轻点 = 正常点击。
- * 行在 ScrollView 里，所以长按后要先禁止父容器拦截触摸。
+ * 竖向拖动排序：长按行进入拖动（略微放大 + 抬到最上层），
+ * 拖动过程中实时和上下相邻的行换位置，松手后把移动的格数交给页面保存。
+ *
+ * 容器里只允许放可排序的行（不要夹分隔线），否则换位会算错。
  */
 final class VerticalDragSort implements View.OnTouchListener {
+
+    /** 标记哪一行参与排序。 */
+    static final Object TAG_ROW = new Object();
 
     interface Target {
         /** 轻点。 */
         void onTap();
 
-        /** 长按但没拖动。 */
-        void onHoldMenu();
-
         /** 拖动结束，steps 负数是往上、正数是往下。 */
         void onDragEnd(int steps);
     }
 
-    private static final long HOLD_DELAY = 380L;
+    private static final long HOLD_DELAY = 320L;
 
     private final Target target;
     private final float density;
     private final int slop;
 
-    private float downY;
+    private float downRawY;
+    private float startTop;
+    private int startIndex;
     private boolean moved;
     private boolean dragging;
     private Runnable hold;
@@ -43,28 +47,20 @@ final class VerticalDragSort implements View.OnTouchListener {
     public boolean onTouch(final View view, MotionEvent event) {
         switch (event.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
-                downY = event.getY();
+                downRawY = event.getRawY();
                 moved = false;
-                dragging = false;
                 cancelHold(view);
-                hold = () -> {
-                    dragging = true;
-                    view.getParent().requestDisallowInterceptTouchEvent(true);
-                    view.animate().scaleX(1.02f).scaleY(1.02f).setDuration(90).start();
-                    view.setAlpha(0.9f);
-                    view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
-                };
+                hold = () -> beginDrag(view);
                 view.postDelayed(hold, HOLD_DELAY);
-                // 从按下开始接管整段手势，否则 View 不会把后续长按/抬起事件继续交回来。
+                // 从按下就接管整段手势，否则后续长按、抬起事件不会回到这里
                 return true;
 
             case MotionEvent.ACTION_MOVE:
-                float dy = event.getY() - downY;
                 if (dragging) {
-                    view.setTranslationY(dy);
+                    follow(view, event.getRawY());
                     return true;
                 }
-                if (Math.abs(dy) > slop) {
+                if (Math.abs(event.getRawY() - downRawY) > slop) {
                     moved = true;
                     cancelHold(view);
                 }
@@ -72,17 +68,14 @@ final class VerticalDragSort implements View.OnTouchListener {
 
             case MotionEvent.ACTION_UP:
                 cancelHold(view);
-                float total = event.getY() - downY;
                 boolean wasDragging = dragging;
-                settle(view);
+                boolean tapped = !moved && !wasDragging;
+                int steps = endDrag(view);
                 if (wasDragging) {
-                    int rowHeight = view.getHeight() > 0 ? view.getHeight() : (int) (54 * density);
-                    int steps = Math.round(total / Math.max(1, rowHeight));
                     if (steps != 0) target.onDragEnd(steps);
-                    else target.onHoldMenu();
                     return true;
                 }
-                if (!moved) {
+                if (tapped) {
                     target.onTap();
                     return true;
                 }
@@ -90,7 +83,7 @@ final class VerticalDragSort implements View.OnTouchListener {
 
             case MotionEvent.ACTION_CANCEL:
                 cancelHold(view);
-                settle(view);
+                endDrag(view);
                 return false;
 
             default:
@@ -98,11 +91,82 @@ final class VerticalDragSort implements View.OnTouchListener {
         }
     }
 
+    private void beginDrag(View view) {
+        ViewGroup parent = parentOf(view);
+        if (parent == null) return;
+        dragging = true;
+        startTop = view.getTop();
+        startIndex = parent.indexOfChild(view);
+        parent.requestDisallowInterceptTouchEvent(true);
+        view.animate().scaleX(1.03f).scaleY(1.03f).setDuration(90).start();
+        // 抬到最上层，拖动时不会被下面几行盖住
+        view.setTranslationZ(24f * density);
+        view.setAlpha(0.96f);
+        view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+    }
+
+    /** 跟随手指，并跨过相邻行中线时立刻换位。 */
+    private void follow(View view, float rawY) {
+        dragOffset = rawY - downRawY;
+        view.setTranslationY(startTop + dragOffset - view.getTop());
+        swapIfCrossed(view);
+    }
+
+    /** 当前手指相对按下点的位移，换位后靠它重算位置。 */
+    private float dragOffset;
+
+    private void swapIfCrossed(View view) {
+        ViewGroup parent = parentOf(view);
+        if (parent == null) return;
+        int index = parent.indexOfChild(view);
+        float center = view.getTop() + view.getTranslationY() + view.getHeight() / 2f;
+
+        View below = rowAt(parent, index + 1);
+        if (below != null && center > below.getTop() + below.getHeight() / 2f) {
+            moveToIndex(parent, view, parent.indexOfChild(below));
+            return;
+        }
+        View above = rowAt(parent, index - 1);
+        if (above != null && center < above.getTop() + above.getHeight() / 2f) {
+            moveToIndex(parent, view, parent.indexOfChild(above));
+        }
+    }
+
+    /** 换位后要按新的布局位置重算位移，行才不会跳。 */
+    private void moveToIndex(ViewGroup parent, View view, int targetIndex) {
+        int index = parent.indexOfChild(view);
+        if (index < 0 || targetIndex < 0 || index == targetIndex) return;
+        parent.removeViewAt(index);
+        parent.addView(view, targetIndex);
+        view.setTranslationY(startTop + dragOffset - view.getTop());
+    }
+
+    private View rowAt(ViewGroup parent, int index) {
+        if (index < 0 || index >= parent.getChildCount()) return null;
+        View child = parent.getChildAt(index);
+        return child.getTag() == TAG_ROW ? child : null;
+    }
+
+    /** 结束拖动，返回相对拖动开始时移动了几行。 */
+    private int endDrag(View view) {
+        boolean wasDragging = dragging;
+        settle(view);
+        if (!wasDragging) return 0;
+        ViewGroup parent = parentOf(view);
+        if (parent == null) return 0;
+        return parent.indexOfChild(view) - startIndex;
+    }
+
     private void settle(View view) {
         view.setTranslationY(0f);
         view.animate().scaleX(1f).scaleY(1f).setDuration(90).start();
         view.setAlpha(1f);
+        view.setTranslationZ(0f);
         dragging = false;
+    }
+
+    private ViewGroup parentOf(View view) {
+        return view.getParent() instanceof ViewGroup ? (ViewGroup) view.getParent() : null;
     }
 
     private void cancelHold(View view) {

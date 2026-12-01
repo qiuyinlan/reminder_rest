@@ -852,8 +852,8 @@ public final class TaskActivity extends Activity {
             if (!showHeaders || cat.expanded) {
                 LinearLayout card = groupCard();
                 for (int i = 0; i < pending.size(); i++) {
-                    if (i > 0) addDivider(card);
-                    card.addView(buildRow(pending.get(i), dayStart, categoryIds(pending)));
+                    card.addView(buildRow(pending.get(i), dayStart, categoryIds(pending),
+                            i < pending.size() - 1));
                 }
                 listContainer.addView(card);
             }
@@ -1280,8 +1280,8 @@ public final class TaskActivity extends Activity {
         if (completedExpanded) {
             LinearLayout card = groupCard();
             for (int i = 0; i < finished.size(); i++) {
-                if (i > 0) addDivider(card);
-                card.addView(buildRow(finished.get(i), dayStart, null));
+                card.addView(buildRow(finished.get(i), dayStart, null,
+                        i < finished.size() - 1));
             }
             section.addView(card);
         }
@@ -1454,7 +1454,8 @@ public final class TaskActivity extends Activity {
         return ids;
     }
 
-    private View buildRow(ReminderSettings.Rule task, long dayStart, final List<Integer> dragScope) {
+    private View buildRow(ReminderSettings.Rule task, long dayStart, final List<Integer> dragScope,
+                          boolean showDivider) {
         boolean done = ReminderRecord.completedOn(this, module, task.title, dayStart);
         List<ReminderSettings.Rule> subtasks = Subtasks.of(this, task.id);
         boolean allSubDone = subtasks.isEmpty() ? false : Subtasks.allCompleted(this, task.id, dayStart);
@@ -1479,57 +1480,84 @@ public final class TaskActivity extends Activity {
         });
         row.addView(box, TaskRowKit.checkParams(this));
 
+        // 选了颜色的任务：勾选框和整行底色都换成那个颜色
         if (task.color >= 0) {
             int kind = UiPalette.colorKind(task.color, task.title);
-            // 勾选框跟着换成那个颜色：未完成是彩色描边，完成是彩色实心
             GradientDrawable circle = new GradientDrawable();
             circle.setShape(GradientDrawable.OVAL);
             circle.setColor(done ? UiPalette.categoryFill(kind) : Color.TRANSPARENT);
             circle.setStroke(dp(2), done ? UiPalette.categoryFill(kind) : UiPalette.categoryStroke(kind));
             box.setBackground(circle);
 
-            // 勾选框和标题之间再放一个小色点，扫一眼就能认出是哪条
-            View dot = new View(this);
-            GradientDrawable dotBg = new GradientDrawable();
-            dotBg.setShape(GradientDrawable.OVAL);
-            dotBg.setColor(UiPalette.categoryFill(kind));
-            dot.setBackground(dotBg);
-            LinearLayout.LayoutParams dotParams = new LinearLayout.LayoutParams(dp(9), dp(9));
-            dotParams.leftMargin = dp(10);
-            row.addView(dot, dotParams);
+            GradientDrawable rowBg = new GradientDrawable();
+            rowBg.setCornerRadius(dp(12));
+            rowBg.setColor(mixWithSurface(UiPalette.categoryFill(kind), 0.16f));
+            row.setBackground(rowBg);
         }
 
         TextView title = TaskRowKit.title(this,
                 task.title.isEmpty() ? "未命名任务" : task.title, done);
-        LinearLayout.LayoutParams titleParams = TaskRowKit.titleParams(this);
-        if (task.color >= 0) titleParams.leftMargin = dp(8);
-        row.addView(title, titleParams);
+        row.addView(title, TaskRowKit.titleParams(this));
 
-        // 长按拖动排序；长按不动是菜单，轻点是子任务
-        row.setOnTouchListener(new VerticalDragSort(row, new VerticalDragSort.Target() {
-            @Override public void onTap() { openSubtasks(task); }
-
-            @Override public void onHoldMenu() { showTaskMenu(task); }
-
-            @Override public void onDragEnd(int steps) {
-                if (dragScope == null) return;
-                TaskOrder.move(TaskActivity.this, module, dragScope, task.id, steps);
-                reload();
-            }
-        }));
         if (!subtasks.isEmpty()) {
             TextView chevron = text("›", 18, UiPalette.DISABLED, true);
             LinearLayout.LayoutParams chevronParams = new LinearLayout.LayoutParams(-2, -2);
             chevronParams.leftMargin = dp(8);
             row.addView(chevron, chevronParams);
         }
+
+        // 行尾「⋯」：改名字 / 分类 / 颜色 / 提醒开关 / 删除 都收在这里
+        TextView more = text("⋯", 18, UiPalette.MUTED, true);
+        more.setGravity(Gravity.CENTER);
+        more.setPadding(dp(10), dp(4), dp(4), dp(4));
+        more.setContentDescription("任务选项");
+        more.setOnClickListener(v -> showTaskMenu(task));
+        row.addView(more);
+
         wrapper.addView(row);
 
         // 子任务流程视图（横向）
         if (!subtasks.isEmpty()) {
             wrapper.addView(buildSubtaskFlow(task.id, subtasks, dayStart));
         }
+
+        // 行间细线放在行内，排序换位时不用管分隔线
+        if (showDivider) {
+            View line = new View(this);
+            line.setBackgroundColor(UiPalette.hairline());
+            LinearLayout.LayoutParams lineParams = new LinearLayout.LayoutParams(-1, dp(1));
+            lineParams.leftMargin = dp(50);
+            wrapper.addView(line, lineParams);
+        }
+
+        if (dragScope != null) {
+            // 长按进入拖动；轻点还是进子任务
+            wrapper.setTag(VerticalDragSort.TAG_ROW);
+            wrapper.setOnTouchListener(new VerticalDragSort(wrapper, new VerticalDragSort.Target() {
+                @Override public void onTap() { openSubtasks(task); }
+
+                @Override public void onDragEnd(int steps) {
+                    TaskOrder.move(TaskActivity.this, module, dragScope, task.id, steps);
+                    reload();
+                }
+            }));
+        } else {
+            wrapper.setOnClickListener(v -> openSubtasks(task));
+            wrapper.setOnLongClickListener(v -> {
+                showTaskMenu(task);
+                return true;
+            });
+        }
         return wrapper;
+    }
+
+    /** 把颜色混一点到卡片底色里，作为整行底色（深色主题也能看）。 */
+    private int mixWithSurface(int color, float ratio) {
+        int surface = UiPalette.SURFACE;
+        int r = (int) (Color.red(color) * ratio + Color.red(surface) * (1 - ratio));
+        int g = (int) (Color.green(color) * ratio + Color.green(surface) * (1 - ratio));
+        int b = (int) (Color.blue(color) * ratio + Color.blue(surface) * (1 - ratio));
+        return Color.rgb(r, g, b);
     }
 
     /** 横向流程式子任务：☐ 步骤 1 → ☐ 步骤 2 → ☐ 步骤 3（可横向滚动） */
