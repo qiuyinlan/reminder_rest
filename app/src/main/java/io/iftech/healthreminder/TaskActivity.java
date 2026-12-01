@@ -804,6 +804,22 @@ public final class TaskActivity extends Activity {
                 if (list != null) list.add(task);
             }
         }
+
+        // 用户拖动过的顺序优先，没拖过的按原来的先后排在后面
+        for (TaskCategories.Category cat : cats) {
+            List<ReminderSettings.Rule> pendingList = byCat.get(cat.id);
+            if (pendingList != null && !pendingList.isEmpty()) {
+                List<ReminderSettings.Rule> sorted = TaskOrder.sort(this, module, pendingList);
+                pendingList.clear();
+                pendingList.addAll(sorted);
+            }
+            List<ReminderSettings.Rule> doneList = doneByCat.get(cat.id);
+            if (doneList != null && !doneList.isEmpty()) {
+                List<ReminderSettings.Rule> sorted = TaskOrder.sort(this, module, doneList);
+                doneList.clear();
+                doneList.addAll(sorted);
+            }
+        }
         
         int doneToday = 0;
         for (ReminderSettings.Rule task : tasks) {
@@ -837,7 +853,7 @@ public final class TaskActivity extends Activity {
                 LinearLayout card = groupCard();
                 for (int i = 0; i < pending.size(); i++) {
                     if (i > 0) addDivider(card);
-                    card.addView(buildRow(pending.get(i), dayStart));
+                    card.addView(buildRow(pending.get(i), dayStart, categoryIds(pending)));
                 }
                 listContainer.addView(card);
             }
@@ -1265,7 +1281,7 @@ public final class TaskActivity extends Activity {
             LinearLayout card = groupCard();
             for (int i = 0; i < finished.size(); i++) {
                 if (i > 0) addDivider(card);
-                card.addView(buildRow(finished.get(i), dayStart));
+                card.addView(buildRow(finished.get(i), dayStart, null));
             }
             section.addView(card);
         }
@@ -1430,7 +1446,15 @@ public final class TaskActivity extends Activity {
         return rest == 0 ? hours + " 小时" : hours + " 小时 " + rest + " 分钟";
     }
 
-    private View buildRow(ReminderSettings.Rule task, long dayStart) {
+    /** 拖动排序需要知道同组任务的先后，所以把可见顺序的 id 一并传进来。 */
+    private List<Integer> categoryIds(List<ReminderSettings.Rule> list) {
+        List<Integer> ids = new ArrayList<>();
+        if (list == null) return ids;
+        for (ReminderSettings.Rule rule : list) ids.add(rule.id);
+        return ids;
+    }
+
+    private View buildRow(ReminderSettings.Rule task, long dayStart, final List<Integer> dragScope) {
         boolean done = ReminderRecord.completedOn(this, module, task.title, dayStart);
         List<ReminderSettings.Rule> subtasks = Subtasks.of(this, task.id);
         boolean allSubDone = subtasks.isEmpty() ? false : Subtasks.allCompleted(this, task.id, dayStart);
@@ -1455,15 +1479,44 @@ public final class TaskActivity extends Activity {
         });
         row.addView(box, TaskRowKit.checkParams(this));
 
+        if (task.color >= 0) {
+            int kind = UiPalette.colorKind(task.color, task.title);
+            // 勾选框跟着换成那个颜色：未完成是彩色描边，完成是彩色实心
+            GradientDrawable circle = new GradientDrawable();
+            circle.setShape(GradientDrawable.OVAL);
+            circle.setColor(done ? UiPalette.categoryFill(kind) : Color.TRANSPARENT);
+            circle.setStroke(dp(2), done ? UiPalette.categoryFill(kind) : UiPalette.categoryStroke(kind));
+            box.setBackground(circle);
+
+            // 勾选框和标题之间再放一个小色点，扫一眼就能认出是哪条
+            View dot = new View(this);
+            GradientDrawable dotBg = new GradientDrawable();
+            dotBg.setShape(GradientDrawable.OVAL);
+            dotBg.setColor(UiPalette.categoryFill(kind));
+            dot.setBackground(dotBg);
+            LinearLayout.LayoutParams dotParams = new LinearLayout.LayoutParams(dp(9), dp(9));
+            dotParams.leftMargin = dp(10);
+            row.addView(dot, dotParams);
+        }
+
         TextView title = TaskRowKit.title(this,
                 task.title.isEmpty() ? "未命名任务" : task.title, done);
-        row.addView(title, TaskRowKit.titleParams(this));
+        LinearLayout.LayoutParams titleParams = TaskRowKit.titleParams(this);
+        if (task.color >= 0) titleParams.leftMargin = dp(8);
+        row.addView(title, titleParams);
 
-        row.setOnClickListener(v -> openSubtasks(task));
-        row.setOnLongClickListener(v -> {
-            showTaskMenu(task);
-            return true;
-        });
+        // 长按拖动排序；长按不动是菜单，轻点是子任务
+        row.setOnTouchListener(new VerticalDragSort(row, new VerticalDragSort.Target() {
+            @Override public void onTap() { openSubtasks(task); }
+
+            @Override public void onHoldMenu() { showTaskMenu(task); }
+
+            @Override public void onDragEnd(int steps) {
+                if (dragScope == null) return;
+                TaskOrder.move(TaskActivity.this, module, dragScope, task.id, steps);
+                reload();
+            }
+        }));
         if (!subtasks.isEmpty()) {
             TextView chevron = text("›", 18, UiPalette.DISABLED, true);
             LinearLayout.LayoutParams chevronParams = new LinearLayout.LayoutParams(-2, -2);
@@ -1715,15 +1768,25 @@ public final class TaskActivity extends Activity {
     private void showTaskMenu(final ReminderSettings.Rule task) {
         String toggleLabel = task.enabled ? "关闭单独提醒" : "开启单独提醒";
         FormKit.options(this, task.title.isEmpty() ? "未命名任务" : task.title,
-                new String[]{"改名字", "分类 · " + getCategoryName(task.categoryId), toggleLabel, "删除任务"},
-                3, which -> {
+                new String[]{"改名字", "分类 · " + getCategoryName(task.categoryId),
+                        "颜色 · " + ItemColorPicker.describe(task.color), toggleLabel, "删除任务"},
+                4, which -> {
                     if (which == 0) renameTask(task);
                     else if (which == 1) changeCategory(task);
-                    else if (which == 2) {
+                    else if (which == 2) pickTaskColor(task);
+                    else if (which == 3) {
                         ReminderSettings.upsertRule(this, task.withEnabled(!task.enabled));
                         reload();
                     } else confirmDelete(task);
                 });
+    }
+
+    private void pickTaskColor(final ReminderSettings.Rule task) {
+        AlertDialog picker = ItemColorPicker.build(this, task.color, picked -> {
+            ReminderSettings.upsertRule(this, task.withColor(picked));
+            reload();
+        });
+        FormKit.showStyled(this, picker);
     }
 
     /** 长按菜单改名字：只改规则标题，其他属性原样保留。 */
