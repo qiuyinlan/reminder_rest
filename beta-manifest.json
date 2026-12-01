@@ -1,7 +1,7 @@
 {
-    "versionCode": 207,
-    "versionName": "0.3.0-beta191",
-    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta191/rest-bean.apk",
-    "sha256": "e453ab40f2e7d142b0290fdb4febe180792074d1e067b153c3581e68a11f5cf4",
-    "notes": "修复删除提醒后旧闹钟、延后提醒和霸屏界面仍持续触发；复盘记录改为时间在左、文字在右的时间线布局"
+    "versionCode": 208,
+    "versionName": "0.3.0-beta192",
+    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta192/rest-bean.apk",
+    "sha256": "c9f1ae6598c379caa337baa922224b03c28db9019738eb4ad3c6fe831ee2e333",
+    "notes": "修复子任务完成记录没有进入复盘时间线的问题；复盘直接读取当天的子任务完成记录并按完成时间显示"
 }
