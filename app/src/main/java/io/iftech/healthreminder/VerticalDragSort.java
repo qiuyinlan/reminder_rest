@@ -55,7 +55,8 @@ final class VerticalDragSort implements View.OnTouchListener {
                     view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
                 };
                 view.postDelayed(hold, HOLD_DELAY);
-                return false;
+                // 从按下开始接管整段手势，否则 View 不会把后续长按/抬起事件继续交回来。
+                return true;
 
             case MotionEvent.ACTION_MOVE:
                 float dy = event.getY() - downY;
@@ -67,7 +68,7 @@ final class VerticalDragSort implements View.OnTouchListener {
                     moved = true;
                     cancelHold(view);
                 }
-                return false;
+                return true;
 
             case MotionEvent.ACTION_UP:
                 cancelHold(view);
