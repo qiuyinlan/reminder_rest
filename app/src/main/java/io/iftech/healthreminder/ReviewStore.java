@@ -268,6 +268,21 @@ final class ReviewStore {
                 items.add(new AbstractMap.SimpleEntry<>(at, habit.title));
             }
         }
+        // 子任务直接从完成记录读取，不依赖父任务当前是否还在列表里。
+        // 否则父任务被归档/日期过滤后，已经完成的子任务会从复盘时间线消失。
+        for (ReminderRecord record : ReminderRecord.all(context)) {
+            if (!ReminderSettings.MODULE_SUBTASK.equals(record.module)) continue;
+            if (!ReminderRecord.KIND_DONE.equals(record.kind)) continue;
+            if (record.endedAt < dayStart || record.endedAt >= dayEnd) continue;
+            String title = record.action;
+            int separator = title.indexOf(':');
+            if (separator >= 0 && separator + 1 < title.length()) {
+                title = title.substring(separator + 1);
+            }
+            if (!title.trim().isEmpty()) {
+                items.add(new AbstractMap.SimpleEntry<>(record.endedAt, title.trim()));
+            }
+        }
         items.sort((a, b) -> Long.compare(a.getKey(), b.getKey()));
         return items;
     }

@@ -62,8 +62,23 @@ final class Subtasks {
     }
 
     static boolean doneToday(Context context, int parentId, String title, long dayStart) {
-        return ReminderRecord.completedOn(context, ReminderSettings.MODULE_SUBTASK,
-                recordKey(parentId, title), dayStart);
+        return completedAt(context, parentId, title, dayStart) > 0;
+    }
+
+    /** 返回子任务当天最后一次完成时间，供复盘时间线使用。 */
+    static long completedAt(Context context, int parentId, String title, long dayStart) {
+        long dayEnd = dayStart + 24 * 60 * 60 * 1000L;
+        String key = recordKey(parentId, title);
+        long latest = 0L;
+        for (ReminderRecord record : ReminderRecord.all(context)) {
+            if (!ReminderSettings.MODULE_SUBTASK.equals(record.module)) continue;
+            if (!ReminderRecord.KIND_DONE.equals(record.kind)) continue;
+            if (!key.equals(record.action)) continue;
+            if (record.endedAt >= dayStart && record.endedAt < dayEnd) {
+                latest = Math.max(latest, record.endedAt);
+            }
+        }
+        return latest;
     }
 
     static void toggle(Context context, int parentId, String title, boolean done, long dayStart) {
