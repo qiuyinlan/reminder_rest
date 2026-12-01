@@ -1005,12 +1005,11 @@ public final class StatsActivity extends Activity {
                     if (BodyChips.boardMode(this) == BodyChips.BOARD_SLEEP) {
                         int score = SleepLog.score(this, cellDate);
                         if (score > 0) {
-                            TextView moon = text("\u263E", 22, UiPalette.SLEEP_BLUE, false);
+                            MoonView moon = new MoonView(this);
                             // 1 分很淡，5 分最深
                             moon.setAlpha(0.2f + (score - 1) * 0.2f);
-                            moon.setGravity(Gravity.CENTER);
                             wrapper.addView(moon, new FrameLayout.LayoutParams(
-                                    dp(32), dp(32), Gravity.CENTER));
+                                    dp(24), dp(24), Gravity.CENTER));
                         }
                     } else if (SweetLog.hasOn(this, cellDate)) {
                         TextView cake = text("\uD83C\uDF70", 20, INK, false);
