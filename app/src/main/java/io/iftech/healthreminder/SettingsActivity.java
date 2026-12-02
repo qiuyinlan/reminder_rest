@@ -188,7 +188,15 @@ public final class SettingsActivity extends Activity {
         lockScreenDetail.setPadding(0, dp(4), 0, 0);
         lockCopy.addView(lockScreenDetail);
         lockCard.addView(lockCopy, new LinearLayout.LayoutParams(0, -2, 1));
-        lockCard.addView(text("›", 23, GREEN, false));
+        TextView previewPill = text("预览", 13, GREEN, true);
+        previewPill.setGravity(Gravity.CENTER);
+        previewPill.setPadding(dp(12), dp(7), dp(12), dp(7));
+        previewPill.setBackground(round(MINT_PALE, 12));
+        previewPill.setOnClickListener(v -> {
+            LockScreenCardService.preview(this);
+            Toast.makeText(this, "已打开预览，8 秒后自动收", Toast.LENGTH_SHORT).show();
+        });
+        lockCard.addView(previewPill);
         updateLockScreenCardDetail();
 
         LinearLayout profileHeader = new LinearLayout(this);

@@ -68,6 +68,13 @@ public final class ReminderDiagnosticsActivity extends Activity {
     private void render() {
         content.removeAllViews();
         content.addView(card("状态", statusText()), margin());
+
+        TextView previewTop = button("预览锁屏任务卡（8 秒）", true);
+        previewTop.setOnClickListener(v -> {
+            LockScreenCardService.preview(this);
+            Toast.makeText(this, "已打开预览，8 秒后自动收", Toast.LENGTH_SHORT).show();
+        });
+        content.addView(previewTop, topMargin(12));
         content.addView(card("规则的下一闹钟", rulesText()), margin());
         content.addView(card("锁屏任务卡", LockScreenCardService.status(this)), margin());
         content.addView(card("最近闹钟记录", debugText()), margin());
@@ -88,18 +95,6 @@ public final class ReminderDiagnosticsActivity extends Activity {
         LinearLayout.LayoutParams clearParams = new LinearLayout.LayoutParams(0, -2, 1f);
         clearParams.leftMargin = dp(9);
         logActions.addView(clearLog, clearParams);
-
-        TextView previewCard = button("预览锁屏任务卡（8 秒）", false);
-        previewCard.setOnClickListener(v -> {
-            if (!Settings.canDrawOverlays(this)) {
-                Toast.makeText(this, "先给悬浮窗权限", Toast.LENGTH_SHORT).show();
-                return;
-            }
-            LockScreenCardService.preview(this);
-            Toast.makeText(this, "已尝试显示，看屏幕上方", Toast.LENGTH_SHORT).show();
-            content.postDelayed(this::render, 1200);
-        });
-        content.addView(previewCard, topMargin(12));
 
         TextView overlaySettings = button("打开悬浮窗权限设置", false);
         overlaySettings.setOnClickListener(v -> {
