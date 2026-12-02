@@ -9,6 +9,7 @@ import android.content.pm.ServiceInfo;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.net.Uri;
 import android.os.Bundle;
 import android.provider.Settings;
 import android.view.Gravity;
@@ -30,10 +31,19 @@ public final class SettingsActivity extends Activity {
     private int LINE = UiPalette.BORDER;
     /** 设置页根容器，各个 addXxxSection() 共用一个。 */
     private LinearLayout page;
+    /** 从「去开启悬浮窗」离开设置页，回来后自动打开锁屏任务卡。 */
+    private boolean pendingLockScreenEnable;
+    private TextView lockScreenDetail;
 
     @Override protected void onResume() {
         super.onResume();
         AppUpdateManager.resumePendingInstall(this);
+        if (pendingLockScreenEnable && Settings.canDrawOverlays(this)) {
+            pendingLockScreenEnable = false;
+            LockScreenCardService.setEnabled(this, true);
+            updateLockScreenCardDetail();
+            Toast.makeText(this, "已开启：锁屏亮起时会显示今天的任务", Toast.LENGTH_LONG).show();
+        }
     }
 
     @Override protected void onCreate(Bundle state) {
@@ -140,6 +150,30 @@ public final class SettingsActivity extends Activity {
         updateCopy.addView(updateDetail);
         update.addView(updateCopy, new LinearLayout.LayoutParams(0, -2, 1));
         update.addView(text("›", 23, GREEN, false));
+
+        LinearLayout lockCard = new LinearLayout(this);
+        lockCard.setGravity(Gravity.CENTER_VERTICAL);
+        lockCard.setPadding(dp(16), dp(12), dp(16), dp(12));
+        lockCard.setBackground(round(Color.WHITE, 14));
+        lockCard.setOnClickListener(v -> toggleLockScreenCard());
+        LinearLayout.LayoutParams lockParams = new LinearLayout.LayoutParams(-1, -2);
+        lockParams.topMargin = dp(9);
+        page.addView(lockCard, lockParams);
+        TextView lockMark = text("锁", 17, GREEN, true);
+        lockMark.setGravity(Gravity.CENTER);
+        lockMark.setBackground(round(MINT_PALE, 12));
+        LinearLayout.LayoutParams lockMarkParams = new LinearLayout.LayoutParams(dp(42), dp(42));
+        lockMarkParams.rightMargin = dp(12);
+        lockCard.addView(lockMark, lockMarkParams);
+        LinearLayout lockCopy = new LinearLayout(this);
+        lockCopy.setOrientation(LinearLayout.VERTICAL);
+        lockCopy.addView(text("锁屏任务卡", 15, INK, true));
+        lockScreenDetail = text("", 12, MUTED, false);
+        lockScreenDetail.setPadding(0, dp(4), 0, 0);
+        lockCopy.addView(lockScreenDetail);
+        lockCard.addView(lockCopy, new LinearLayout.LayoutParams(0, -2, 1));
+        lockCard.addView(text("›", 23, GREEN, false));
+        updateLockScreenCardDetail();
 
         LinearLayout profileHeader = new LinearLayout(this);
         profileHeader.setGravity(Gravity.CENTER_VERTICAL);
@@ -696,6 +730,46 @@ public final class SettingsActivity extends Activity {
             finish();
         });
         return view;
+    }
+
+    /** 锁屏任务卡的状态文案：开关在任务页 ⋯ 里，这里显示当前状态。 */
+    private void updateLockScreenCardDetail() {
+        if (lockScreenDetail == null) return;
+        lockScreenDetail.setText(LockScreenCardService.isEnabled(this)
+                ? "已开启 · 锁屏亮起时显示今天的任务"
+                : "在锁屏上直接勾选今天的任务");
+    }
+
+    private void toggleLockScreenCard() {
+        if (LockScreenCardService.isEnabled(this)) {
+            LockScreenCardService.setEnabled(this, false);
+            updateLockScreenCardDetail();
+            Toast.makeText(this, "已关闭锁屏任务卡", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        if (!Settings.canDrawOverlays(this)) {
+            pendingLockScreenEnable = true;
+            AlertDialog dialog = new AlertDialog.Builder(this)
+                    .setTitle("先开悬浮窗权限")
+                    .setMessage("锁屏任务卡要画在锁屏上，需要「悬浮窗」权限。\n\niQOO / vivo 还要在应用信息 → 权限里打开「锁屏显示」，否则锁屏上不会出现卡片。")
+                    .setNegativeButton("取消", (d, w) -> pendingLockScreenEnable = false)
+                    .setPositiveButton("去开启", (d, w) -> {
+                        Intent intent = new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                Uri.parse("package:" + getPackageName()));
+                        try {
+                            startActivity(intent);
+                        } catch (RuntimeException error) {
+                            startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                    Uri.parse("package:" + getPackageName())));
+                        }
+                    })
+                    .create();
+            FormKit.showStyled(this, dialog);
+            return;
+        }
+        LockScreenCardService.setEnabled(this, true);
+        updateLockScreenCardDetail();
+        Toast.makeText(this, "已开启：锁屏亮起时会显示今天的任务", Toast.LENGTH_LONG).show();
     }
 
     /** 分区小标签：与首页一致（12sp 淡色 + 字距）。 */

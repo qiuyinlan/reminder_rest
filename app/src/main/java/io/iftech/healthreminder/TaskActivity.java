@@ -629,25 +629,25 @@ public final class TaskActivity extends Activity {
         final boolean overviewOn = overview != null && overview.enabled;
         final boolean otherOn = showOtherDates();
         String[] labels = {
+                LockScreenCardService.isEnabled(this) ? "锁屏任务卡 · 已开" : "锁屏任务卡 · 已关",
                 overviewOn ? "总览提醒 · 已开" : "总览提醒 · 已关",
                 "总览提醒设置",
                 "关闭全部单独提醒",
                 otherOn ? "隐藏其他日期任务" : "显示其他日期任务",
                 "重置今日",
-                LockScreenCardService.isEnabled(this) ? "锁屏任务卡 · 已开" : "锁屏任务卡 · 已关",
                 "清空全部任务"};
         FormKit.options(this, null, labels, 6, which -> {
-            if (which == 0) setOverviewEnabled(!overviewOn);
-            else if (which == 1) showOverviewEditor();
-            else if (which == 2) confirmDisableAllTaskReminders();
-            else if (which == 3) {
+            if (which == 0) toggleLockScreenCard();
+            else if (which == 1) setOverviewEnabled(!overviewOn);
+            else if (which == 2) showOverviewEditor();
+            else if (which == 3) confirmDisableAllTaskReminders();
+            else if (which == 4) {
                 boolean next = !otherOn;
                 getSharedPreferences(PREFS_UI, MODE_PRIVATE).edit()
                         .putBoolean("show_other_dates", next).apply();
                 if (next) futureExpanded = true;
                 reload();
-            } else if (which == 4) confirmResetToday();
-            else if (which == 5) toggleLockScreenCard();
+            } else if (which == 5) confirmResetToday();
             else confirmClearAll();
         });
     }
