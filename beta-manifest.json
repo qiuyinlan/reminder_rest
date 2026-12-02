@@ -1,7 +1,7 @@
 {
-    "versionCode": 218,
-    "versionName": "0.3.0-beta202",
-    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta202/rest-bean.apk",
-    "sha256": "e90325ae9e9df583ac77a5b424e6ed284a32c534222953864e25323e8089060a",
-    "notes": "锁屏任务卡改为「通知」实现："
+    "versionCode": 219,
+    "versionName": "0.3.0-beta203",
+    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta203/rest-bean.apk",
+    "sha256": "fc7cb6856bb3d2f3de7751a679dc414369e871873ff99d71c211e314e546ecf4",
+    "notes": "提醒日志 + 一个可能的“幽灵提醒”根因："
 }
