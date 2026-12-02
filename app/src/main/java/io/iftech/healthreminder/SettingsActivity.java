@@ -21,6 +21,8 @@ import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import androidx.core.app.NotificationManagerCompat;
+
 public final class SettingsActivity extends Activity {
     private int GREEN = UiPalette.ACCENT;
     private int MINT_LIGHT = UiPalette.SOFT;
@@ -38,12 +40,13 @@ public final class SettingsActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         AppUpdateManager.resumePendingInstall(this);
-        if (pendingLockScreenEnable && Settings.canDrawOverlays(this)) {
+        if (pendingLockScreenEnable && NotificationManagerCompat.from(this).areNotificationsEnabled()) {
             pendingLockScreenEnable = false;
-            LockScreenCardService.setEnabled(this, true);
+            LockCardNotification.setEnabled(this, true);
             updateLockScreenCardDetail();
-            Toast.makeText(this, "已开启：锁屏亮起时会显示今天的任务", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, "已开启：锁屏任务卡已打开", Toast.LENGTH_LONG).show();
         }
+        if (LockCardNotification.isEnabled(this)) LockCardNotification.refresh(this);
     }
 
     @Override protected void onCreate(Bundle state) {
@@ -735,27 +738,27 @@ public final class SettingsActivity extends Activity {
     /** 锁屏任务卡的状态文案：开关在任务页 ⋯ 里，这里显示当前状态。 */
     private void updateLockScreenCardDetail() {
         if (lockScreenDetail == null) return;
-        lockScreenDetail.setText(LockScreenCardService.isEnabled(this)
-                ? "已开启 · 锁屏亮起时显示今天的任务"
-                : "在锁屏上直接勾选今天的任务");
+        lockScreenDetail.setText(LockCardNotification.isEnabled(this)
+                ? "已开启 · 锁屏通知里展开就能勾选"
+                : "在锁屏通知里直接勾选今天的任务");
     }
 
     private void toggleLockScreenCard() {
-        if (LockScreenCardService.isEnabled(this)) {
-            LockScreenCardService.setEnabled(this, false);
+        if (LockCardNotification.isEnabled(this)) {
+            LockCardNotification.setEnabled(this, false);
             updateLockScreenCardDetail();
             Toast.makeText(this, "已关闭锁屏任务卡", Toast.LENGTH_SHORT).show();
             return;
         }
-        if (!Settings.canDrawOverlays(this)) {
+        if (!NotificationManagerCompat.from(this).areNotificationsEnabled()) {
             pendingLockScreenEnable = true;
             AlertDialog dialog = new AlertDialog.Builder(this)
-                    .setTitle("先开悬浮窗权限")
-                    .setMessage("锁屏任务卡要画在锁屏上，需要「悬浮窗」权限。\n\niQOO / vivo 还要在应用信息 → 权限里打开「锁屏显示」，否则锁屏上不会出现卡片。")
+                    .setTitle("先允许通知")
+                    .setMessage("锁屏任务卡靠一条常驻通知显示在锁屏上。\n\n允许通知后回到这里会自动打开。如果锁屏上还是看不到，去 设置 → 通知与状态栏 → 锁屏通知 里确认允许显示通知内容。")
                     .setNegativeButton("取消", (d, w) -> pendingLockScreenEnable = false)
                     .setPositiveButton("去开启", (d, w) -> {
-                        Intent intent = new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                                Uri.parse("package:" + getPackageName()));
+                        Intent intent = new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                                .putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName());
                         try {
                             startActivity(intent);
                         } catch (RuntimeException error) {
@@ -767,9 +770,9 @@ public final class SettingsActivity extends Activity {
             FormKit.showStyled(this, dialog);
             return;
         }
-        LockScreenCardService.setEnabled(this, true);
+        LockCardNotification.setEnabled(this, true);
         updateLockScreenCardDetail();
-        Toast.makeText(this, "已开启：锁屏亮起时会显示今天的任务", Toast.LENGTH_LONG).show();
+        Toast.makeText(this, "已开启：锁屏通知展开就能勾选", Toast.LENGTH_LONG).show();
     }
 
     /** 分区小标签：与首页一致（12sp 淡色 + 字距）。 */

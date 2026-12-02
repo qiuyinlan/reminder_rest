@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:paddingLeft="14dp"
+    android:paddingRight="14dp"
+    android:paddingTop="10dp"
+    android:paddingBottom="10dp">
+
+    <TextView
+        android:id="@+id/lock_card_title"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:maxLines="1"
+        android:ellipsize="end"
+        android:textColor="#FF133226"
+        android:textSize="15sp"
+        android:textStyle="bold"
+        android:text="今天 · 还剩 3 件" />
+
+    <TextView
+        android:id="@+id/lock_card_count"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:paddingTop="3dp"
+        android:maxLines="1"
+        android:ellipsize="end"
+        android:textColor="#FF5C7C6E"
+        android:textSize="12sp"
+        android:text="展开通知可以直接勾选" />
+</LinearLayout>

@@ -163,14 +163,6 @@
                 android:value="floating_reminder_bar" />
         </service>
         <service
-            android:name=".LockScreenCardService"
-            android:exported="false"
-            android:foregroundServiceType="specialUse">
-            <property
-                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="lock_screen_task_card" />
-        </service>
-        <service
             android:name=".CompanionAudioService"
             android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
@@ -191,6 +183,11 @@
                 android:resource="@xml/wellness_wallpaper" />
         </service>
         <receiver android:name=".ReminderReceiver" android:exported="false" />
+        <receiver android:name=".LockCardActionReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="io.iftech.healthreminder.action.LOCK_CARD_TOGGLE" />
+            </intent-filter>
+        </receiver>
         <receiver android:name=".ScreenUnlockReceiver" android:enabled="true" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.USER_PRESENT" />
