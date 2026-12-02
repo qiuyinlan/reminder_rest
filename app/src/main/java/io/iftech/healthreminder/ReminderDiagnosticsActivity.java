@@ -2,6 +2,9 @@ package io.iftech.healthreminder;
 
 import android.app.Activity;
 import android.app.AlarmManager;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.Context;
 import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.Typeface;
@@ -67,6 +70,23 @@ public final class ReminderDiagnosticsActivity extends Activity {
         content.addView(card("状态", statusText()), margin());
         content.addView(card("规则的下一闹钟", rulesText()), margin());
         content.addView(card("最近闹钟记录", debugText()), margin());
+
+        LinearLayout logActions = new LinearLayout(this);
+        logActions.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams logParams = margin();
+        content.addView(logActions, logParams);
+        TextView copyLog = button("复制全部日志", true);
+        copyLog.setOnClickListener(v -> copyLog());
+        logActions.addView(copyLog, new LinearLayout.LayoutParams(0, -2, 1f));
+        TextView clearLog = button("清空", false);
+        clearLog.setOnClickListener(v -> {
+            ReminderDebug.clear(this);
+            render();
+            Toast.makeText(this, "日志已清空", Toast.LENGTH_SHORT).show();
+        });
+        LinearLayout.LayoutParams clearParams = new LinearLayout.LayoutParams(0, -2, 1f);
+        clearParams.leftMargin = dp(9);
+        logActions.addView(clearLog, clearParams);
 
         TextView reschedule = button("重新安排全部提醒", true);
         reschedule.setOnClickListener(v -> {
@@ -136,6 +156,22 @@ public final class ReminderDiagnosticsActivity extends Activity {
     private String debugText() {
         String log = ReminderDebug.all(this);
         return log.isEmpty() ? "还没有闹钟触发记录。" : log;
+    }
+
+    /** 把日志复制到剪贴板，用户直接粘贴给开发者。 */
+    private void copyLog() {
+        String log = ReminderDebug.all(this);
+        if (log.isEmpty()) {
+            Toast.makeText(this, "还没有日志", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        ClipboardManager clipboard = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+        if (clipboard == null) {
+            Toast.makeText(this, "剪贴板不可用", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        clipboard.setPrimaryClip(ClipData.newPlainText("提醒日志", log));
+        Toast.makeText(this, "已复制 " + log.length() + " 个字符", Toast.LENGTH_SHORT).show();
     }
 
     private LinearLayout card(String title, String body) {

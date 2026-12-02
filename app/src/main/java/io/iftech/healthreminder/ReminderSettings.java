@@ -495,20 +495,30 @@ final class ReminderSettings {
 
     static void deleteRule(Context context, int ruleId) {
         List<Rule> all = new ArrayList<>(rules(context));
+        String title = "";
         for (int i = all.size() - 1; i >= 0; i--) {
-            if (all.get(i).id == ruleId) all.remove(i);
+            if (all.get(i).id == ruleId) {
+                title = all.get(i).title;
+                all.remove(i);
+            }
         }
         ReminderScheduler.cancelRule(context, ruleId);
+        ReminderDebug.note(context, "删除规则 id=" + ruleId + " title=" + title + "，已取消闹钟");
         saveRules(context, all);
     }
 
     static void clearModule(Context context, String module) {
         List<Rule> all = new ArrayList<>(rules(context));
+        int removed = 0;
         for (int i = all.size() - 1; i >= 0; i--) {
             if (all.get(i).module.equals(module)) {
                 ReminderScheduler.cancelRule(context, all.get(i).id);
                 all.remove(i);
+                removed++;
             }
+        }
+        if (removed > 0) {
+            ReminderDebug.note(context, "清空模块 " + module + "，删除 " + removed + " 条规则并取消闹钟");
         }
         saveRules(context, all);
     }
@@ -590,7 +600,12 @@ final class ReminderSettings {
     static int nextRuleId(Context context) {
         int max = 0;
         for (Rule rule : rules(context)) max = Math.max(max, rule.id);
-        return max + 1;
+        // 删除过的 id 不再回收：老闹钟还挂着这个 id，回收后会“变成”新规则，
+        // 典型症状是删掉很久的提醒又在旧时间弹出来。
+        int last = prefs(context).getInt("last_rule_id", 0);
+        int next = Math.max(max, last) + 1;
+        prefs(context).edit().putInt("last_rule_id", next).apply();
+        return next;
     }
 
     static boolean isWithinWindow(Context context, long timeMillis) {

@@ -42,10 +42,22 @@ public final class ReminderReceiver extends BroadcastReceiver {
         boolean keyguardLocked = keyguard != null && keyguard.isKeyguardLocked();
         boolean screenWasOff = ReminderScheduler.screenWasOffForAlarm(context);
         ReminderDebug.note(context, "收到闹钟 rule=" + receivedRuleId + " snooze=" + snooze
+                + " action=" + (intent == null ? "" : intent.getStringExtra("action"))
                 + " enabled=" + ReminderSettings.enabled(context)
                 + " screenOffAlarm=" + ReminderSettings.screenOffAlarm(context)
                 + " interactive=" + (power == null || power.isInteractive())
                 + " keyguard=" + keyguardLocked);
+        if (intent != null && intent.getExtras() != null) {
+            StringBuilder extras = new StringBuilder();
+            for (String key : intent.getExtras().keySet()) {
+                if ("rule_id".equals(key) || "action".equals(key) || "snooze".equals(key)) continue;
+                Object value = intent.getExtras().get(key);
+                if (value == null || value instanceof android.os.Bundle) continue;
+                if (extras.length() > 0) extras.append(' ');
+                extras.append(key).append('=').append(value);
+            }
+            if (extras.length() > 0) ReminderDebug.note(context, "  闹钟参数 " + extras);
+        }
         Log.i(TAG, "received snooze=" + snooze + " rule=" + receivedRuleId
                 + " enabled=" + ReminderSettings.enabled(context)
                 + " screenOffAlarm=" + ReminderSettings.screenOffAlarm(context)
@@ -76,6 +88,8 @@ public final class ReminderReceiver extends BroadcastReceiver {
         }
         if (rule == null) {
             Log.w(TAG, "ignored alarm with no enabled rule=" + ruleId);
+            ReminderDebug.note(context, "忽略闹钟：rule=" + ruleId + " 已删除或已关闭，action="
+                    + (intent == null ? "" : intent.getStringExtra("action")));
             return;
         }
         if (shouldSkipWhileScreenOff(context)) {
@@ -149,8 +163,16 @@ public final class ReminderReceiver extends BroadcastReceiver {
         }
         if (currentRule == null) {
             Log.i(TAG, "skip post for removed or disabled rule=" + ruleId);
+            ReminderDebug.note(context, "跳过提醒：rule=" + ruleId + " 已删除或已关闭，action=" + action);
             ReminderScheduler.cancelRule(context, ruleId);
             return;
+        }
+        // 闹钟里带的标题可能来自很早以前的规则（删除后 id 被回收/单次闹钟残留），
+        // 以当前规则为准，避免弹出已经删掉的任务名。
+        if (action != null && !action.equals(currentRule.title)) {
+            ReminderDebug.note(context, "标题不一致 rule=" + ruleId + " 闹钟里=" + action
+                    + " 当前规则=" + currentRule.title + "，以当前规则为准");
+            action = currentRule.title;
         }
         PowerManager power = (PowerManager) context.getSystemService(Context.POWER_SERVICE);
         KeyguardManager keyguard = (KeyguardManager) context.getSystemService(Context.KEYGUARD_SERVICE);
@@ -191,7 +213,8 @@ public final class ReminderReceiver extends BroadcastReceiver {
         // 复盘不走悬浮页：它要直接弹整页要求写一句，少点一层。
         boolean covered = (rule != null && rule.isReviewModule())
                 ? false : ReminderOverlayWindow.show(context, action, ruleId);
-        ReminderDebug.note(context, "post rule=" + ruleId + " target=" + target.getSimpleName()
+        ReminderDebug.note(context, "post rule=" + ruleId + " title=" + action
+                + " target=" + target.getSimpleName()
                 + " alarmMode=" + alarmMode + " overlay=" + covered
                 + " notify=" + notificationsEnabled + " exact="
                 + (Build.VERSION.SDK_INT < 31 || ((AlarmManager) context.getSystemService(Context.ALARM_SERVICE)).canScheduleExactAlarms()));

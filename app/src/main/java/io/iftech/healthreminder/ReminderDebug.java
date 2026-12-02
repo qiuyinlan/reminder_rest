@@ -11,7 +11,7 @@ import java.util.Locale;
 final class ReminderDebug {
     private static final String PREFS = "reminder_debug";
     private static final String KEY = "last";
-    private static final int MAX_CHARS = 6000;
+    private static final int MAX_CHARS = 30000;
 
     private ReminderDebug() { }
 
