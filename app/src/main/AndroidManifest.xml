@@ -163,6 +163,14 @@
                 android:value="floating_reminder_bar" />
         </service>
         <service
+            android:name=".LockScreenCardService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="lock_screen_task_card" />
+        </service>
+        <service
             android:name=".CompanionAudioService"
             android:exported="false"
             android:foregroundServiceType="mediaPlayback" />

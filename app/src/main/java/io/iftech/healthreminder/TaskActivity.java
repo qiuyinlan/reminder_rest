@@ -7,7 +7,9 @@ import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.net.Uri;
 import android.os.Bundle;
+import android.provider.Settings;
 import android.text.InputType;
 import android.text.TextUtils;
 import android.view.Gravity;
@@ -59,6 +61,8 @@ public final class TaskActivity extends Activity {
     private int lastScrollY;
     private static final String PREFS_SCROLL = "task_scroll_memory";
     private static final String PREFS_UI = "task_ui";
+    /** 用户从「去开启悬浮窗」离开页面，回来后自动把锁屏任务卡打开。 */
+    private boolean pendingLockScreenEnable;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -285,6 +289,11 @@ public final class TaskActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        if (pendingLockScreenEnable && Settings.canDrawOverlays(this)) {
+            pendingLockScreenEnable = false;
+            LockScreenCardService.setEnabled(this, true);
+            Toast.makeText(this, "已开启：锁屏亮起时会显示今天的任务", Toast.LENGTH_LONG).show();
+        }
         // 白板页每次进入都要清掉昨天的条目，避免隔天还看到旧任务
         if (ReminderSettings.MODULE_BOARD.equals(module)) purgeStaleBoard();
         reload();
@@ -625,8 +634,9 @@ public final class TaskActivity extends Activity {
                 "关闭全部单独提醒",
                 otherOn ? "隐藏其他日期任务" : "显示其他日期任务",
                 "重置今日",
+                LockScreenCardService.isEnabled(this) ? "锁屏任务卡 · 已开" : "锁屏任务卡 · 已关",
                 "清空全部任务"};
-        FormKit.options(this, null, labels, 5, which -> {
+        FormKit.options(this, null, labels, 6, which -> {
             if (which == 0) setOverviewEnabled(!overviewOn);
             else if (which == 1) showOverviewEditor();
             else if (which == 2) confirmDisableAllTaskReminders();
@@ -637,8 +647,40 @@ public final class TaskActivity extends Activity {
                 if (next) futureExpanded = true;
                 reload();
             } else if (which == 4) confirmResetToday();
+            else if (which == 5) toggleLockScreenCard();
             else confirmClearAll();
         });
+    }
+
+    /** 锁屏任务卡开关：先过悬浮窗权限，再提示 iQOO 的锁屏显示。 */
+    private void toggleLockScreenCard() {
+        if (LockScreenCardService.isEnabled(this)) {
+            LockScreenCardService.setEnabled(this, false);
+            Toast.makeText(this, "已关闭锁屏任务卡", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        if (!Settings.canDrawOverlays(this)) {
+            pendingLockScreenEnable = true;
+            AlertDialog dialog = new AlertDialog.Builder(this)
+                    .setTitle("先开悬浮窗权限")
+                    .setMessage("锁屏任务卡要画在锁屏上，需要「悬浮窗」权限。\n\niQOO / vivo 还要在 应用信息 → 权限 里打开「锁屏显示」，否则锁屏上不会出现卡片。")
+                    .setNegativeButton("取消", (d, w) -> pendingLockScreenEnable = false)
+                    .setPositiveButton("去开启", (d, w) -> {
+                        Intent intent = new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                Uri.parse("package:" + getPackageName()));
+                        try {
+                            startActivity(intent);
+                        } catch (RuntimeException error) {
+                            startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                    Uri.parse("package:" + getPackageName())));
+                        }
+                    })
+                    .create();
+            FormKit.showStyled(this, dialog);
+            return;
+        }
+        LockScreenCardService.setEnabled(this, true);
+        Toast.makeText(this, "已开启：锁屏亮起时会显示今天的任务", Toast.LENGTH_LONG).show();
     }
 
     private boolean showOtherDates() {
