@@ -49,6 +49,15 @@
             android:exported="false"
             android:screenOrientation="portrait" />
         <activity
+            android:name=".LockScreenTaskActivity"
+            android:exported="false"
+            android:showWhenLocked="true"
+            android:turnScreenOn="true"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTop"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar"
+            android:screenOrientation="portrait" />
+        <activity
             android:name=".HabitEditor"
             android:exported="false"
             android:screenOrientation="portrait" />
