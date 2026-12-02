@@ -1,7 +1,7 @@
 {
-    "versionCode": 221,
-    "versionName": "0.3.0-beta205",
-    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta205/rest-bean.apk",
-    "sha256": "a8fe102f91e9d800e2a6826fc7cc5b52783f15e4cdd58dd7e75e54375e72f444",
-    "notes": "锁屏任务卡改用「全屏 Activity」（和霸屏提醒同一套机制）："
+    "versionCode": 222,
+    "versionName": "0.3.0-beta207",
+    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta207/rest-bean.apk",
+    "sha256": "1e1e7e524bd7de671042bfab43c6d0c2bfce600f1ff8df652a2821c1a5ee6c7b",
+    "notes": "锁屏任务卡：修掉开关没真正生效的问题"
 }
