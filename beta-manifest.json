@@ -1,7 +1,7 @@
 {
-    "versionCode": 220,
-    "versionName": "0.3.0-beta204",
-    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta204/rest-bean.apk",
-    "sha256": "10d2f1a586131319bc64c0a73d48a952c372616bbe41e30247f24975fc362ec9",
-    "notes": "锁屏任务卡改回「悬浮窗浮层」（按你说的第二种）："
+    "versionCode": 221,
+    "versionName": "0.3.0-beta205",
+    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta205/rest-bean.apk",
+    "sha256": "a8fe102f91e9d800e2a6826fc7cc5b52783f15e4cdd58dd7e75e54375e72f444",
+    "notes": "锁屏任务卡改用「全屏 Activity」（和霸屏提醒同一套机制）："
 }
