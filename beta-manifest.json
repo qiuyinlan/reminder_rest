@@ -1,7 +1,7 @@
 {
-    "versionCode": 216,
-    "versionName": "0.3.0-beta200",
-    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta200/rest-bean.apk",
-    "sha256": "59de45f8df045ae86dfbb060cde612021f455f149b0821e539df7110569c29a3",
-    "notes": "锁屏任务卡（试用）："
+    "versionCode": 217,
+    "versionName": "0.3.0-beta201",
+    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta201/rest-bean.apk",
+    "sha256": "2cfec60890f490e3c168c3d6e35219988455be6fac0cbe631b86ed11ab3d280f",
+    "notes": "锁屏任务卡入口调整："
 }
