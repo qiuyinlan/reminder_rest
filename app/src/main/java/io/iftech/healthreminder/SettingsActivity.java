@@ -21,7 +21,6 @@ import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 
-import androidx.core.app.NotificationManagerCompat;
 
 public final class SettingsActivity extends Activity {
     private int GREEN = UiPalette.ACCENT;
@@ -40,13 +39,18 @@ public final class SettingsActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         AppUpdateManager.resumePendingInstall(this);
-        if (pendingLockScreenEnable && NotificationManagerCompat.from(this).areNotificationsEnabled()) {
+        if (pendingLockScreenEnable && Settings.canDrawOverlays(this)) {
             pendingLockScreenEnable = false;
-            LockCardNotification.setEnabled(this, true);
+            LockCardNotification.cancel(this);
+            LockScreenCardService.setEnabled(this, true);
             updateLockScreenCardDetail();
-            Toast.makeText(this, "已开启：锁屏任务卡已打开", Toast.LENGTH_LONG).show();
+            showLockScreenGuide();
+        } else {
+            updateLockScreenCardDetail();
         }
-        if (LockCardNotification.isEnabled(this)) LockCardNotification.refresh(this);
+        if (LockScreenCardService.isEnabled(this) && !LockScreenCardService.RUNNING) {
+            LockScreenCardService.start(this);
+        }
     }
 
     @Override protected void onCreate(Bundle state) {
@@ -159,6 +163,15 @@ public final class SettingsActivity extends Activity {
         lockCard.setPadding(dp(16), dp(12), dp(16), dp(12));
         lockCard.setBackground(round(Color.WHITE, 14));
         lockCard.setOnClickListener(v -> toggleLockScreenCard());
+        lockCard.setOnLongClickListener(v -> {
+            if (!Settings.canDrawOverlays(this)) {
+                Toast.makeText(this, "先给悬浮窗权限", Toast.LENGTH_SHORT).show();
+                return true;
+            }
+            LockScreenCardService.preview(this);
+            Toast.makeText(this, "预览 8 秒（解锁状态也能看到）", Toast.LENGTH_SHORT).show();
+            return true;
+        });
         LinearLayout.LayoutParams lockParams = new LinearLayout.LayoutParams(-1, -2);
         lockParams.topMargin = dp(9);
         page.addView(lockCard, lockParams);
@@ -738,27 +751,47 @@ public final class SettingsActivity extends Activity {
     /** 锁屏任务卡的状态文案：开关在任务页 ⋯ 里，这里显示当前状态。 */
     private void updateLockScreenCardDetail() {
         if (lockScreenDetail == null) return;
-        lockScreenDetail.setText(LockCardNotification.isEnabled(this)
-                ? "已开启 · 锁屏通知里展开就能勾选"
-                : "在锁屏通知里直接勾选今天的任务");
+        if (!LockScreenCardService.isEnabled(this)) {
+            lockScreenDetail.setText("锁屏亮起时浮出今天的清单，长按预览");
+            return;
+        }
+        String overlay = Settings.canDrawOverlays(this) ? "悬浮窗已授权" : "缺悬浮窗权限";
+        String running = LockScreenCardService.RUNNING ? "服务运行中" : "服务未运行";
+        lockScreenDetail.setText("已开启 · " + running + " · " + overlay);
+    }
+
+    /** vivo / iQOO 的锁屏浮层还差一个厂商开关，开完提示用户去哪里点。 */
+    private void showLockScreenGuide() {
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle("锁屏任务卡已开")
+                .setMessage("iQOO / vivo 还要再开两个开关，卡片才会浮在锁屏上：\n\n1. i管家 → 权限管理 → 悬浮窗 → 休息豆芽 → 打开「锁屏显示」\n2. 设置 → 电池 → 后台高耗电 → 允许；自启动 → 允许\n\n开完后锁屏亮起就能看到，长按设置里的卡片可以预览 8 秒。")
+                .setNegativeButton("知道了", null)
+                .setPositiveButton("去应用信息", (d, w) -> {
+                    try {
+                        startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                Uri.parse("package:" + getPackageName())));
+                    } catch (RuntimeException ignored) { }
+                })
+                .create();
+        FormKit.showStyled(this, dialog);
     }
 
     private void toggleLockScreenCard() {
-        if (LockCardNotification.isEnabled(this)) {
-            LockCardNotification.setEnabled(this, false);
+        if (LockScreenCardService.isEnabled(this)) {
+            LockScreenCardService.setEnabled(this, false);
             updateLockScreenCardDetail();
             Toast.makeText(this, "已关闭锁屏任务卡", Toast.LENGTH_SHORT).show();
             return;
         }
-        if (!NotificationManagerCompat.from(this).areNotificationsEnabled()) {
+        if (!Settings.canDrawOverlays(this)) {
             pendingLockScreenEnable = true;
             AlertDialog dialog = new AlertDialog.Builder(this)
-                    .setTitle("先允许通知")
-                    .setMessage("锁屏任务卡靠一条常驻通知显示在锁屏上。\n\n允许通知后回到这里会自动打开。如果锁屏上还是看不到，去 设置 → 通知与状态栏 → 锁屏通知 里确认允许显示通知内容。")
+                    .setTitle("先开悬浮窗权限")
+                    .setMessage("锁屏任务卡要浮在锁屏上，需要「悬浮窗」权限。\n\n开完回来会自动打开。")
                     .setNegativeButton("取消", (d, w) -> pendingLockScreenEnable = false)
                     .setPositiveButton("去开启", (d, w) -> {
-                        Intent intent = new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                                .putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName());
+                        Intent intent = new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                Uri.parse("package:" + getPackageName()));
                         try {
                             startActivity(intent);
                         } catch (RuntimeException error) {
@@ -770,9 +803,10 @@ public final class SettingsActivity extends Activity {
             FormKit.showStyled(this, dialog);
             return;
         }
-        LockCardNotification.setEnabled(this, true);
+        LockCardNotification.cancel(this);
+        LockScreenCardService.setEnabled(this, true);
         updateLockScreenCardDetail();
-        Toast.makeText(this, "已开启：锁屏通知展开就能勾选", Toast.LENGTH_LONG).show();
+        showLockScreenGuide();
     }
 
     /** 分区小标签：与首页一致（12sp 淡色 + 字距）。 */

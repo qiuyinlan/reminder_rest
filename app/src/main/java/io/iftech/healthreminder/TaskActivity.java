@@ -23,7 +23,6 @@ import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 
-import androidx.core.app.NotificationManagerCompat;
 
 import java.util.ArrayList;
 import java.util.Calendar;
@@ -291,12 +290,15 @@ public final class TaskActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
-        if (pendingLockScreenEnable && NotificationManagerCompat.from(this).areNotificationsEnabled()) {
+        if (pendingLockScreenEnable && Settings.canDrawOverlays(this)) {
             pendingLockScreenEnable = false;
-            LockCardNotification.setEnabled(this, true);
-            Toast.makeText(this, "已开启：锁屏任务卡已打开", Toast.LENGTH_LONG).show();
+            LockCardNotification.cancel(this);
+            LockScreenCardService.setEnabled(this, true);
+            Toast.makeText(this, "已开启：锁屏亮起时会浮出任务卡", Toast.LENGTH_LONG).show();
         }
-        if (LockCardNotification.isEnabled(this)) LockCardNotification.refresh(this);
+        if (LockScreenCardService.isEnabled(this) && !LockScreenCardService.RUNNING) {
+            LockScreenCardService.start(this);
+        }
         // 白板页每次进入都要清掉昨天的条目，避免隔天还看到旧任务
         if (ReminderSettings.MODULE_BOARD.equals(module)) purgeStaleBoard();
         reload();
@@ -632,7 +634,7 @@ public final class TaskActivity extends Activity {
         final boolean overviewOn = overview != null && overview.enabled;
         final boolean otherOn = showOtherDates();
         String[] labels = {
-                LockCardNotification.isEnabled(this) ? "锁屏任务卡 · 已开" : "锁屏任务卡 · 已关",
+                LockScreenCardService.isEnabled(this) ? "锁屏任务卡 · 已开" : "锁屏任务卡 · 已关",
                 overviewOn ? "总览提醒 · 已开" : "总览提醒 · 已关",
                 "总览提醒设置",
                 "关闭全部单独提醒",
@@ -655,22 +657,22 @@ public final class TaskActivity extends Activity {
         });
     }
 
-    /** 锁屏任务卡开关：靠一条常驻通知上锁屏，先确认通知权限。 */
+    /** 锁屏任务卡开关：悬浮窗画在锁屏上，先过悬浮窗权限。 */
     private void toggleLockScreenCard() {
-        if (LockCardNotification.isEnabled(this)) {
-            LockCardNotification.setEnabled(this, false);
+        if (LockScreenCardService.isEnabled(this)) {
+            LockScreenCardService.setEnabled(this, false);
             Toast.makeText(this, "已关闭锁屏任务卡", Toast.LENGTH_SHORT).show();
             return;
         }
-        if (!NotificationManagerCompat.from(this).areNotificationsEnabled()) {
+        if (!Settings.canDrawOverlays(this)) {
             pendingLockScreenEnable = true;
             AlertDialog dialog = new AlertDialog.Builder(this)
-                    .setTitle("先允许通知")
-                    .setMessage("锁屏任务卡靠一条常驻通知显示在锁屏上。\n\n允许通知后回到这里会自动打开。如果锁屏上还是看不到，去 设置 → 通知与状态栏 → 锁屏通知 里确认允许显示通知内容。")
+                    .setTitle("先开悬浮窗权限")
+                    .setMessage("锁屏任务卡要浮在锁屏上，需要「悬浮窗」权限。\n\n开完回来会自动打开；iQOO / vivo 还要在 i管家 → 权限管理 → 悬浮窗 → 休息豆芽 里打开「锁屏显示」。")
                     .setNegativeButton("取消", (d, w) -> pendingLockScreenEnable = false)
                     .setPositiveButton("去开启", (d, w) -> {
-                        Intent intent = new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                                .putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName());
+                        Intent intent = new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                Uri.parse("package:" + getPackageName()));
                         try {
                             startActivity(intent);
                         } catch (RuntimeException error) {
@@ -682,8 +684,9 @@ public final class TaskActivity extends Activity {
             FormKit.showStyled(this, dialog);
             return;
         }
-        LockCardNotification.setEnabled(this, true);
-        Toast.makeText(this, "已开启：锁屏通知展开就能勾选", Toast.LENGTH_LONG).show();
+        LockCardNotification.cancel(this);
+        LockScreenCardService.setEnabled(this, true);
+        Toast.makeText(this, "已开启：锁屏亮起时会浮出任务卡", Toast.LENGTH_LONG).show();
     }
 
     private boolean showOtherDates() {

@@ -12,8 +12,8 @@ public final class BootReceiver extends BroadcastReceiver {
                 + (intent == null ? "unknown event" : intent.getAction()));
         ReminderScheduler.refreshSchedulesForClockChange(context);
         // 开机/更新后把锁屏任务卡恢复起来（用户开过才会启动）
-        if (LockCardNotification.isEnabled(context)) {
-            LockCardNotification.refresh(context);
+        if (LockScreenCardService.isEnabled(context)) {
+            LockScreenCardService.start(context);
         }
     }
 }
