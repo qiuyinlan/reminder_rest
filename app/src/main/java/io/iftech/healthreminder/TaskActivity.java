@@ -290,9 +290,8 @@ public final class TaskActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
-        if (pendingLockScreenEnable && Settings.canDrawOverlays(this)) {
+        if (pendingLockScreenEnable && LockScreenCardService.canUseFullScreen(this)) {
             pendingLockScreenEnable = false;
-            LockCardNotification.cancel(this);
             LockScreenCardService.setEnabled(this, true);
             Toast.makeText(this, "已开启：锁屏亮起时会浮出任务卡", Toast.LENGTH_LONG).show();
         }
@@ -659,21 +658,21 @@ public final class TaskActivity extends Activity {
         });
     }
 
-    /** 锁屏任务卡开关：悬浮窗画在锁屏上，先过悬浮窗权限。 */
+    /** 锁屏任务卡开关：靠全屏通知拉起卡片页。 */
     private void toggleLockScreenCard() {
         if (LockScreenCardService.isEnabled(this)) {
             LockScreenCardService.setEnabled(this, false);
             Toast.makeText(this, "已关闭锁屏任务卡", Toast.LENGTH_SHORT).show();
             return;
         }
-        if (!Settings.canDrawOverlays(this)) {
+        if (!LockScreenCardService.canUseFullScreen(this)) {
             pendingLockScreenEnable = true;
             AlertDialog dialog = new AlertDialog.Builder(this)
-                    .setTitle("先开悬浮窗权限")
-                    .setMessage("锁屏任务卡要浮在锁屏上，需要「悬浮窗」权限。\n\n开完回来会自动打开；iQOO / vivo 还要在 i管家 → 权限管理 → 悬浮窗 → 休息豆芽 里打开「锁屏显示」。")
+                    .setTitle("先允许全屏通知")
+                    .setMessage("锁屏任务卡要用「全屏通知」才能盖在锁屏上。\n\n开完回来会自动打开。")
                     .setNegativeButton("取消", (d, w) -> pendingLockScreenEnable = false)
                     .setPositiveButton("去开启", (d, w) -> {
-                        Intent intent = new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                        Intent intent = new Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT,
                                 Uri.parse("package:" + getPackageName()));
                         try {
                             startActivity(intent);

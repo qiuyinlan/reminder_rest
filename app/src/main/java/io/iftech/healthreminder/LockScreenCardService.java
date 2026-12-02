@@ -16,6 +16,7 @@ import android.os.Looper;
 import android.provider.Settings;
 
 import androidx.core.app.NotificationCompat;
+import androidx.core.app.NotificationManagerCompat;
 
 /**
  * 锁屏任务卡的后台服务：亮屏且没解锁时，用「全屏通知」把 LockScreenTaskActivity 拉到锁屏上。
@@ -82,12 +83,19 @@ public final class LockScreenCardService extends Service {
         } catch (RuntimeException ignored) { }
     }
 
+    /** Android 14 起全屏通知要单独授权，没有就退化成普通通知。 */
+    static boolean canUseFullScreen(Context context) {
+        if (android.os.Build.VERSION.SDK_INT < 34) return true;
+        NotificationManager manager = (NotificationManager) context.getSystemService(NOTIFICATION_SERVICE);
+        return manager != null && manager.canUseFullScreenIntent();
+    }
+
     static String status(Context context) {
         String running = RUNNING ? "运行中" : "未运行";
-        NotificationManager manager = (NotificationManager) context.getSystemService(NOTIFICATION_SERVICE);
-        boolean fullScreen = android.os.Build.VERSION.SDK_INT < 34
-                || (manager != null && manager.canUseFullScreenIntent());
+        boolean fullScreen = canUseFullScreen(context);
+        boolean notify = NotificationManagerCompat.from(context).areNotificationsEnabled();
         return "开关：" + (isEnabled(context) ? "开" : "关")
+                + "\n通知权限：" + (notify ? "有" : "没有")
                 + "\n服务：" + running
                 + "\n全屏通知权限：" + (fullScreen ? "有" : "没有（去系统设置打开）")
                 + "\n悬浮窗权限：" + (Settings.canDrawOverlays(context) ? "已授权" : "未授权（不影响卡片）")

@@ -39,14 +39,11 @@ public final class SettingsActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         AppUpdateManager.resumePendingInstall(this);
-        if (pendingLockScreenEnable && Settings.canDrawOverlays(this)) {
+        updateLockScreenCardDetail();
+        if (pendingLockScreenEnable && LockScreenCardService.canUseFullScreen(this)) {
             pendingLockScreenEnable = false;
-            LockCardNotification.cancel(this);
             LockScreenCardService.setEnabled(this, true);
-            updateLockScreenCardDetail();
             showLockScreenGuide();
-        } else {
-            updateLockScreenCardDetail();
         }
         if (LockScreenCardService.isEnabled(this) && !LockScreenCardService.RUNNING) {
             LockScreenCardService.start(this);
@@ -164,10 +161,6 @@ public final class SettingsActivity extends Activity {
         lockCard.setBackground(round(Color.WHITE, 14));
         lockCard.setOnClickListener(v -> toggleLockScreenCard());
         lockCard.setOnLongClickListener(v -> {
-            if (!Settings.canDrawOverlays(this)) {
-                Toast.makeText(this, "先给悬浮窗权限", Toast.LENGTH_SHORT).show();
-                return true;
-            }
             LockScreenCardService.preview(this);
             Toast.makeText(this, "预览 8 秒（解锁状态也能看到）", Toast.LENGTH_SHORT).show();
             return true;
@@ -763,16 +756,16 @@ public final class SettingsActivity extends Activity {
             lockScreenDetail.setText("锁屏亮起时浮出今天的清单，长按预览");
             return;
         }
-        String overlay = Settings.canDrawOverlays(this) ? "悬浮窗已授权" : "缺悬浮窗权限";
+        String fullScreen = LockScreenCardService.canUseFullScreen(this) ? "全屏通知可用" : "缺全屏通知权限";
         String running = LockScreenCardService.RUNNING ? "服务运行中" : "服务未运行";
-        lockScreenDetail.setText("已开启 · " + running + " · " + overlay);
+        lockScreenDetail.setText("已开启 · " + running + " · " + fullScreen);
     }
 
     /** vivo / iQOO 的锁屏浮层还差一个厂商开关，开完提示用户去哪里点。 */
     private void showLockScreenGuide() {
         AlertDialog dialog = new AlertDialog.Builder(this)
                 .setTitle("锁屏任务卡已开")
-                .setMessage("iQOO / vivo 还要再开两个开关，卡片才会浮在锁屏上：\n\n1. i管家 → 权限管理 → 悬浮窗 → 休息豆芽 → 打开「锁屏显示」\n2. 设置 → 电池 → 后台高耗电 → 允许；自启动 → 允许\n\n开完后锁屏亮起就能看到，长按设置里的卡片可以预览 8 秒。")
+                .setMessage("锁屏卡片靠「全屏通知」拉起，还需要两个开关：\n\n1. 设置 → 通知与状态栏 → 休息豆芽 → 允许「全屏通知」\n2. 设置 → 电池 → 后台高耗电 → 允许；自启动 → 允许\n\n开完后锁屏亮起就能看到；设置里点「预览」可以先看效果。")
                 .setNegativeButton("知道了", null)
                 .setPositiveButton("去应用信息", (d, w) -> {
                     try {
@@ -791,14 +784,14 @@ public final class SettingsActivity extends Activity {
             Toast.makeText(this, "已关闭锁屏任务卡", Toast.LENGTH_SHORT).show();
             return;
         }
-        if (!Settings.canDrawOverlays(this)) {
+        if (!LockScreenCardService.canUseFullScreen(this)) {
             pendingLockScreenEnable = true;
             AlertDialog dialog = new AlertDialog.Builder(this)
-                    .setTitle("先开悬浮窗权限")
-                    .setMessage("锁屏任务卡要浮在锁屏上，需要「悬浮窗」权限。\n\n开完回来会自动打开。")
+                    .setTitle("先允许全屏通知")
+                    .setMessage("锁屏任务卡要用「全屏通知」才能盖在锁屏上。\n\n开完回来会自动打开。")
                     .setNegativeButton("取消", (d, w) -> pendingLockScreenEnable = false)
                     .setPositiveButton("去开启", (d, w) -> {
-                        Intent intent = new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                        Intent intent = new Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT,
                                 Uri.parse("package:" + getPackageName()));
                         try {
                             startActivity(intent);

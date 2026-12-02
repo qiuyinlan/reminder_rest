@@ -57,6 +57,7 @@ public final class LockScreenTaskActivity extends Activity {
             if (manager != null) manager.cancel(LockScreenCardService.LAUNCH_NOTIFICATION_ID);
         } catch (RuntimeException ignored) { }
 
+        ReminderDebug.note(this, "锁屏卡片页已打开");
         buildLayout();
         registerUnlockReceiver();
     }
