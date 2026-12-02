@@ -1,7 +1,7 @@
 {
-    "versionCode": 219,
-    "versionName": "0.3.0-beta203",
-    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta203/rest-bean.apk",
-    "sha256": "fc7cb6856bb3d2f3de7751a679dc414369e871873ff99d71c211e314e546ecf4",
-    "notes": "提醒日志 + 一个可能的“幽灵提醒”根因："
+    "versionCode": 220,
+    "versionName": "0.3.0-beta204",
+    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta204/rest-bean.apk",
+    "sha256": "10d2f1a586131319bc64c0a73d48a952c372616bbe41e30247f24975fc362ec9",
+    "notes": "锁屏任务卡改回「悬浮窗浮层」（按你说的第二种）："
 }
