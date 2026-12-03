@@ -70,9 +70,19 @@ final class AppUpdateManager {
         return new UpdateInfo(versionCode, versionName, apkUrl, sha256, notes);
     }
 
+    /** beta 包必须读 beta 清单；旧版配置可能写成了正式清单，这里兜底纠正。 */
+    private static String manifestUrl() {
+        String primary = BuildConfig.UPDATE_MANIFEST_URL;
+        boolean betaBuild = BuildConfig.VERSION_NAME.toLowerCase(Locale.ROOT).contains("beta");
+        if (betaBuild && primary.contains("update-manifest.json")) {
+            return primary.replace("update-manifest.json", "beta-manifest.json");
+        }
+        return primary;
+    }
+
     /** 清单地址：官方 raw 在国内常被墙，依次试镜像。 */
     private static String[] manifestUrls() {
-        String primary = BuildConfig.UPDATE_MANIFEST_URL;
+        String primary = manifestUrl();
         // 清单更新后 CDN 可能继续返回旧内容，加时间戳强制回源。
         long stamp = System.currentTimeMillis();
         String primarySuffix = (primary.contains("?") ? "&" : "?") + "v=" + stamp;
@@ -87,7 +97,7 @@ final class AppUpdateManager {
     static void check(Activity activity, boolean manual) {
         String primary = BuildConfig.UPDATE_MANIFEST_URL;
         if (!isHttps(primary)) {
-            if (manual) showResult(activity, "尚未配置更新地址", false);
+            if (manual) showResult(activity, null, "尚未配置更新地址", false);
             return;
         }
         long now = System.currentTimeMillis();
@@ -97,11 +107,13 @@ final class AppUpdateManager {
         prefs.edit().putLong(LAST_CHECK, now).apply();
         new Thread(() -> {
             UpdateInfo update = null;
+            UpdateInfo remote = null;
             String failure = "检查更新失败，请检查网络后重试";
             for (String url : manifestUrls()) {
                 if (!isHttps(url)) continue;
                 try {
                     UpdateInfo parsed = parseManifest(requestText(url));
+                    remote = parsed;
                     update = parsed.versionCode > BuildConfig.VERSION_CODE ? parsed : null;
                     failure = null;
                     break;
@@ -110,18 +122,23 @@ final class AppUpdateManager {
                 }
             }
             UpdateInfo found = update;
+            UpdateInfo latest = remote;
             String error = failure;
             activity.runOnUiThread(() -> {
                 if (activity.isFinishing() || activity.isDestroyed()) return;
                 if (found != null) showAvailable(activity, found);
-                else if (manual) showResult(activity, error, error == null);
+                else if (manual) showResult(activity, latest, error, error == null);
             });
         }, "app-update-check").start();
     }
 
     /** 手动检查的结果页：一定给看得见的反馈，不再只闪一条 toast。 */
-    private static void showResult(Activity activity, String message, boolean upToDate) {
+    private static void showResult(Activity activity, UpdateInfo remote, String message, boolean upToDate) {
         String body = "当前 " + BuildConfig.VERSION_NAME + " (" + BuildConfig.VERSION_CODE + ")";
+        if (remote != null) {
+            body += "\n线上 " + remote.versionName + " (" + remote.versionCode + ")";
+            if (upToDate) body += "\n读取的是 " + (manifestUrl().contains("beta-manifest") ? "beta" : "正式") + " 清单";
+        }
         if (!upToDate && message != null && !message.isEmpty()) body += "\n\n" + message;
         AlertDialog dialog = new AlertDialog.Builder(activity)
                 .setTitle(upToDate ? "已是最新版本" : "没查到新版本")
