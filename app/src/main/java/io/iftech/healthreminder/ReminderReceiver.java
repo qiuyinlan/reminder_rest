@@ -92,6 +92,14 @@ public final class ReminderReceiver extends BroadcastReceiver {
                     + (intent == null ? "" : intent.getStringExtra("action")));
             return;
         }
+        if (!ReminderSettings.schedulesAlarm(rule)) {
+            // 遗留规则（如已删掉的卡片提醒）没有界面入口，不能再弹。
+            Log.i(TAG, "ignored alarm from legacy module=" + rule.module + " rule=" + ruleId);
+            ReminderDebug.note(context, "忽略闹钟：rule=" + ruleId + " title=" + rule.title
+                    + " module=" + rule.module + " 没有提醒入口，已取消");
+            ReminderSettings.deleteRule(context, ruleId);
+            return;
+        }
         if (shouldSkipWhileScreenOff(context)) {
             Log.i(TAG, "rule skipped while screen is off; pausing schedule rule=" + ruleId);
             ReminderScheduler.pauseForScreenOff(context);
@@ -167,6 +175,13 @@ public final class ReminderReceiver extends BroadcastReceiver {
             ReminderScheduler.cancelRule(context, ruleId);
             return;
         }
+        if (!ReminderSettings.schedulesAlarm(currentRule)) {
+            Log.i(TAG, "skip post for legacy module=" + currentRule.module + " rule=" + ruleId);
+            ReminderDebug.note(context, "跳过提醒：rule=" + ruleId + " module=" + currentRule.module
+                    + " 没有提醒入口，已删除规则");
+            ReminderSettings.deleteRule(context, ruleId);
+            return;
+        }
         // 闹钟里带的标题可能来自很早以前的规则（删除后 id 被回收/单次闹钟残留），
         // 以当前规则为准，避免弹出已经删掉的任务名。
         if (action != null && !action.equals(currentRule.title)) {
@@ -214,6 +229,7 @@ public final class ReminderReceiver extends BroadcastReceiver {
         boolean covered = (rule != null && rule.isReviewModule())
                 ? false : ReminderOverlayWindow.show(context, action, ruleId);
         ReminderDebug.note(context, "post rule=" + ruleId + " title=" + action
+                + " module=" + (rule == null ? "" : rule.module)
                 + " target=" + target.getSimpleName()
                 + " alarmMode=" + alarmMode + " overlay=" + covered
                 + " notify=" + notificationsEnabled + " exact="

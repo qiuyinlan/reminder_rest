@@ -23,6 +23,8 @@ final class ReminderScheduler {
     static void update(Context context) {
         AlarmManager alarms = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
         if (alarms == null) return;
+        // 先清掉没有界面入口的遗留规则（如已删掉的卡片提醒），否则它们还会一直排闹钟。
+        ReminderSettings.purgeLegacyRules(context);
         if (!ReminderSettings.enabled(context) || !ReminderSettings.screenOffAlarm(context)) {
             ReminderReceiver.stopAlarmVibration(context, "reminders or screen-off alarm disabled");
         }
@@ -59,6 +61,14 @@ final class ReminderScheduler {
         }
         for (ReminderSettings.Rule rule : rules) {
             if (rule.enabled) {
+                if (!ReminderSettings.schedulesAlarm(rule)) {
+                    // 白板 / 子任务 / 未知模块：不排闹钟，顺手把旧闹钟清掉。
+                    alarms.cancel(pendingIntent(context, rule.id, null));
+                    alarms.cancel(pendingIntent(context, rule.id, rule.title));
+                    cancelSnooze(context, rule.id);
+                    resetNext(context, rule.id);
+                    continue;
+                }
                 long next = scheduledAt(context, rule.id);
                 long now = System.currentTimeMillis();
                 if (next <= 0L) {
@@ -215,7 +225,7 @@ final class ReminderScheduler {
         android.content.SharedPreferences prefs = schedulePrefs(context);
         android.content.SharedPreferences.Editor editor = prefs.edit().putBoolean(KEY_SCREEN_OFF_PAUSED, false);
         for (ReminderSettings.Rule rule : ReminderSettings.scheduledRules(context)) {
-            if (!rule.enabled) {
+            if (!rule.enabled || !ReminderSettings.schedulesAlarm(rule)) {
                 editor.remove(remainingKey(rule.id)).remove(snoozeRemainingKey(rule.id));
                 continue;
             }
@@ -259,7 +269,7 @@ final class ReminderScheduler {
         if (alarms == null) return;
         long now = System.currentTimeMillis();
         for (ReminderSettings.Rule rule : ReminderSettings.scheduledRules(context)) {
-            if (!rule.enabled) continue;
+            if (!rule.enabled || !ReminderSettings.schedulesAlarm(rule)) continue;
             long next = scheduledAt(context, rule.id);
             if (next <= now) next = calculateNext(context, rule);
             setScheduledAt(context, rule.id, next);
@@ -279,7 +289,8 @@ final class ReminderScheduler {
 
     static void scheduleNext(Context context, int ruleId) {
         for (ReminderSettings.Rule rule : ReminderSettings.scheduledRules(context)) {
-            if (rule.id == ruleId && rule.enabled && ReminderSettings.enabled(context)) {
+            if (rule.id == ruleId && rule.enabled && ReminderSettings.enabled(context)
+                    && ReminderSettings.schedulesAlarm(rule)) {
                 scheduleNext(context, rule);
                 return;
             }

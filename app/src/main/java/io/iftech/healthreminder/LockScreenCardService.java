@@ -168,8 +168,12 @@ public final class LockScreenCardService extends Service {
 
     private void scheduleCheck() {
         if (handler == null) return;
+        // 亮屏广播到锁屏状态真正可用之间有时会有延迟，不能只检查一次。
+        // 尤其是部分厂商系统，700/1800ms 时 Keyguard 仍会暂时返回未锁定。
         handler.postDelayed(this::checkLocked, 700);
         handler.postDelayed(this::checkLocked, 1800);
+        handler.postDelayed(this::checkLocked, 3200);
+        handler.postDelayed(this::checkLocked, 5000);
     }
 
     private void checkLocked() {

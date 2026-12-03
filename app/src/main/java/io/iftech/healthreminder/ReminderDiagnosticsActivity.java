@@ -75,7 +75,7 @@ public final class ReminderDiagnosticsActivity extends Activity {
             Toast.makeText(this, "已打开预览，8 秒后自动收", Toast.LENGTH_SHORT).show();
         });
         content.addView(previewTop, topMargin(12));
-        content.addView(card("规则的下一闹钟", rulesText()), margin());
+        content.addView(rulesCard(), margin());
         content.addView(card("锁屏任务卡", LockScreenCardService.status(this)), margin());
         content.addView(card("最近闹钟记录", debugText()), margin());
 
@@ -123,6 +123,17 @@ public final class ReminderDiagnosticsActivity extends Activity {
         });
         content.addView(reschedule, topMargin(14));
 
+        TextView purge = button("清理没有入口的遗留提醒", false);
+        purge.setOnClickListener(v -> {
+            int removed = ReminderSettings.purgeLegacyRules(this);
+            ReminderScheduler.update(this);
+            ReminderDebug.note(this, "手动清理遗留提醒 " + removed + " 条");
+            Toast.makeText(this, removed > 0 ? "已清理 " + removed + " 条" : "没有遗留提醒",
+                    Toast.LENGTH_SHORT).show();
+            render();
+        });
+        content.addView(purge, topMargin(9));
+
         TextView testAlarm = button("测试霸屏页", false);
         testAlarm.setOnClickListener(v -> {
             startActivity(new Intent(this, ReminderActivity.class)
@@ -164,19 +175,77 @@ public final class ReminderDiagnosticsActivity extends Activity {
                 + "\n当前界面在前台：" + yesNo(ReminderApplication.isInForeground());
     }
 
-    private String rulesText() {
+    /** 每条规则一行，右侧可直接删除；没有界面入口的遗留规则会标出来。 */
+    private View rulesCard() {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setBackground(round(Color.WHITE, 18));
+        box.setPadding(dp(16), dp(14), dp(16), dp(10));
+        box.addView(text("规则的下一闹钟", 13, UiPalette.MUTED, true));
+
         List<ReminderSettings.Rule> rules = ReminderSettings.scheduledRules(this);
-        if (rules.isEmpty()) return "没有任何规则。";
-        StringBuilder text = new StringBuilder();
-        for (ReminderSettings.Rule rule : rules) {
-            String module = rule.isBodyModule() ? "身体" : rule.isTaskAllModule() ? "任务总览"
-                    : rule.isTaskModule() ? "任务" : "其他";
-            long next = ReminderScheduler.scheduledAt(this, rule.id);
-            text.append(module).append(" · ").append(rule.title)
-                    .append(rule.enabled ? "" : "（已关闭）").append("\n");
-            text.append("  下一闹钟：").append(next <= 0 ? "未安排" : time(next)).append("\n");
+        if (rules.isEmpty()) {
+            TextView empty = text("没有任何规则。", 13, UiPalette.MUTED, false);
+            empty.setPadding(0, dp(8), 0, dp(4));
+            box.addView(empty);
+            return box;
         }
-        return text.toString();
+        for (final ReminderSettings.Rule rule : rules) box.addView(ruleRow(rule));
+        return box;
+    }
+
+    private View ruleRow(final ReminderSettings.Rule rule) {
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(0, dp(7), 0, dp(7));
+
+        LinearLayout info = new LinearLayout(this);
+        info.setOrientation(LinearLayout.VERTICAL);
+        boolean legacy = !ReminderSettings.hasUiModule(rule.module);
+        String label = moduleLabel(rule) + " · " + rule.title
+                + (rule.enabled ? "" : "（已关闭）") + (legacy ? "（遗留，无入口）" : "");
+        info.addView(text(label, 14, UiPalette.INK, false));
+        long next = ReminderScheduler.scheduledAt(this, rule.id);
+        TextView meta = text("下一闹钟：" + (next <= 0 ? "未安排" : time(next)),
+                12, UiPalette.MUTED, false);
+        meta.setPadding(0, dp(3), 0, 0);
+        info.addView(meta);
+        row.addView(info, new LinearLayout.LayoutParams(0, -2, 1f));
+
+        // 起床 / 睡眠是内置常规提醒，不适合在这里删，只给其他规则删除入口。
+        if (rule.id < ReminderSettings.ROUTINE_WAKE_ID) {
+            TextView delete = text("删除", 13, UiPalette.ACCENT, true);
+            delete.setPadding(dp(12), dp(6), dp(4), dp(6));
+            delete.setOnClickListener(v -> confirmDeleteRule(rule));
+            row.addView(delete);
+        }
+        return row;
+    }
+
+    private void confirmDeleteRule(final ReminderSettings.Rule rule) {
+        new android.app.AlertDialog.Builder(this)
+                .setTitle("删掉这条提醒？")
+                .setMessage(moduleLabel(rule) + " · " + rule.title + "\n下一闹钟会一起取消。")
+                .setNegativeButton("取消", null)
+                .setPositiveButton("删除", (d, w) -> {
+                    ReminderSettings.deleteRule(this, rule.id);
+                    ReminderDebug.note(this, "手动删除规则 id=" + rule.id + " title=" + rule.title);
+                    Toast.makeText(this, "已删除", Toast.LENGTH_SHORT).show();
+                    render();
+                })
+                .show();
+    }
+
+    private String moduleLabel(ReminderSettings.Rule rule) {
+        if (rule.isReviewModule()) return "复盘";
+        if (rule.isTaskAllModule()) return "任务总览";
+        if (rule.isTaskModule()) return "任务";
+        if (rule.isBodyModule()) return "事项";
+        if (rule.isSubtaskModule()) return "子任务";
+        if (ReminderSettings.MODULE_BOARD.equals(rule.module)) return "宝箱";
+        if ("habit".equals(rule.module)) return "微习惯";
+        if (rule.id >= ReminderSettings.ROUTINE_WAKE_ID) return "常规";
+        return "遗留(" + rule.module + ")";
     }
 
     private String debugText() {

@@ -144,16 +144,28 @@ public final class LockScreenTaskActivity extends Activity {
             return;
         }
 
-        List<Item> ordered = new ArrayList<>();
-        for (Item item : items) if (!item.done) ordered.add(item);
-        for (Item item : items) if (item.done) ordered.add(item);
-        int shown = Math.min(ordered.size(), 8);
-        for (int i = 0; i < shown; i++) card.addView(row(ordered.get(i)));
-        if (ordered.size() > shown) {
-            TextView more = text("还有 " + (ordered.size() - shown) + " 件", 12, UiPalette.MUTED, false);
-            LinearLayout.LayoutParams moreParams = new LinearLayout.LayoutParams(-1, -2);
-            moreParams.topMargin = dp(4);
-            card.addView(more, moreParams);
+        // 未完成和已完成分开显示，已完成也保留在卡片里，点一下可以撤回。
+        List<Item> pendingItems = new ArrayList<>();
+        List<Item> doneItems = new ArrayList<>();
+        for (Item item : items) {
+            if (item.done) doneItems.add(item);
+            else pendingItems.add(item);
+        }
+        int shownPending = Math.min(pendingItems.size(), 8);
+        for (int i = 0; i < shownPending; i++) card.addView(row(pendingItems.get(i)));
+        if (pendingItems.size() > shownPending) {
+            addMoreText(pendingItems.size() - shownPending);
+        }
+        if (!doneItems.isEmpty()) {
+            TextView doneHeader = text("已完成 " + doneItems.size(), 12, UiPalette.MUTED, true);
+            LinearLayout.LayoutParams headerParams = new LinearLayout.LayoutParams(-1, -2);
+            headerParams.topMargin = dp(10);
+            card.addView(doneHeader, headerParams);
+            int shownDone = Math.min(doneItems.size(), 8);
+            for (int i = 0; i < shownDone; i++) card.addView(row(doneItems.get(i)));
+            if (doneItems.size() > shownDone) {
+                addMoreText(doneItems.size() - shownDone);
+            }
         }
     }
 
@@ -176,6 +188,13 @@ public final class LockScreenTaskActivity extends Activity {
             items.add(item);
         }
         return items;
+    }
+
+    private void addMoreText(int count) {
+        TextView more = text("还有 " + count + " 件", 12, UiPalette.MUTED, false);
+        LinearLayout.LayoutParams moreParams = new LinearLayout.LayoutParams(-1, -2);
+        moreParams.topMargin = dp(4);
+        card.addView(more, moreParams);
     }
 
     private View row(final Item item) {

@@ -22,6 +22,8 @@ public final class ReminderApplication extends Application {
         super.onCreate();
         UiPalette.load(this);
         CrashLog.install(this);
+        // 老版本删掉的模块（如卡片提醒）留下的规则没有界面入口，开机先清一次。
+        ReminderSettings.purgeLegacyRules(this);
 
         // 上次开着悬浮条就恢复它；没权限就顺手把开关关掉，避免状态对不上
         if (FocusBubbleService.isOn(this)) {

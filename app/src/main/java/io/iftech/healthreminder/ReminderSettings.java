@@ -358,6 +358,37 @@ final class ReminderSettings {
         return all;
     }
 
+    /** 还有界面入口的模块。老版本删掉的模块（如 card）留下的规则，用户在界面上改不到、也删不掉。 */
+    static boolean hasUiModule(String module) {
+        return MODULE_BODY.equals(module) || MODULE_TASK.equals(module)
+                || MODULE_TASK_ALL.equals(module) || MODULE_SUBTASK.equals(module)
+                || MODULE_BOARD.equals(module) || MODULE_REVIEW.equals(module)
+                || "habit".equals(module);
+    }
+
+    /** 只有这几个模块的规则要排闹钟；白板 / 子任务 / 微习惯不单独响。 */
+    static boolean schedulesAlarm(Rule rule) {
+        return rule.isBodyModule() || rule.isTaskModule()
+                || rule.isTaskAllModule() || rule.isReviewModule();
+    }
+
+    /** 清掉没有界面入口的遗留规则：典型是卡片模块删除后还挂着的每日 9 点提醒。 */
+    static int purgeLegacyRules(Context context) {
+        List<Rule> all = new ArrayList<>(rules(context));
+        int removed = 0;
+        for (int i = all.size() - 1; i >= 0; i--) {
+            Rule rule = all.get(i);
+            if (hasUiModule(rule.module)) continue;
+            ReminderScheduler.cancelRule(context, rule.id);
+            ReminderDebug.note(context, "清理遗留提醒 id=" + rule.id + " title=" + rule.title
+                    + " module=" + rule.module);
+            all.remove(i);
+            removed++;
+        }
+        if (removed > 0) writeRules(context, RULES_KEY, all);
+        return removed;
+    }
+
     static void saveRoutineRules(Context context, List<Rule> routines) {
         List<Rule> previous = routineRules(context);
         for (Rule rule : previous) {
