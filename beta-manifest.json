@@ -1,7 +1,7 @@
 {
-    "versionCode": 222,
-    "versionName": "0.3.0-beta207",
-    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta207/rest-bean.apk",
-    "sha256": "1e1e7e524bd7de671042bfab43c6d0c2bfce600f1ff8df652a2821c1a5ee6c7b",
-    "notes": "锁屏任务卡：修掉开关没真正生效的问题"
+    "versionCode": 223,
+    "versionName": "0.3.0-beta208",
+    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta208/rest-bean.apk",
+    "sha256": "e823c4511d2c1f454242d73f7f7ddf9dab566b8942998c423c8b6c7b34ae42db",
+    "notes": "修掉两个旧问题：每日 9 点的「幽灵提醒」，和锁屏任务卡看不到已完成。"
 }
