@@ -218,7 +218,7 @@ public final class LockScreenTaskActivity extends Activity {
                     if (task.categoryId == cat.id) totalCount++;
                 }
                 listContainer.addView(buildSectionHeader(cat.name,
-                        String.valueOf(totalCount), null, null));
+                        String.valueOf(totalCount), null, null, cat.colorKind()));
             }
             LinearLayout card = TaskRowKit.groupCard(this);
             for (int i = 0; i < pending.size(); i++) {
@@ -650,6 +650,11 @@ public final class LockScreenTaskActivity extends Activity {
     private View buildSectionHeader(String name, String count, String action,
                                     View.OnClickListener onAction) {
         return TaskRowKit.sectionHeader(this, name, count, action, onAction);
+    }
+
+    private View buildSectionHeader(String name, String count, String action,
+                                    View.OnClickListener onAction, int colorKind) {
+        return TaskRowKit.sectionHeader(this, name, count, action, onAction, colorKind);
     }
 
     /** 把颜色混一点到卡片底色里，作为整行底色（深色主题也能看）。 */

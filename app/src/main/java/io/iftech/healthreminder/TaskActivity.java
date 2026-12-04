@@ -187,7 +187,8 @@ public final class TaskActivity extends Activity {
         catRow.setPadding(0, dp(10), 0, 0);
         TextView catLabel = text("分类", 12, UiPalette.MUTED, false);
         catRow.addView(catLabel, new LinearLayout.LayoutParams(0, -2, 1f));
-        final TextView catBtn = CategoryPicker.chip(this, "默认");
+        final TextView catBtn = CategoryPicker.chip(this, "默认",
+                TaskCategories.defaultKindFor(0));
         catBtnRef[0] = catBtn;
         catBtn.setOnClickListener(v -> pickCategory(categoryId, catBtn));
         catRow.addView(catBtn);
@@ -283,7 +284,7 @@ public final class TaskActivity extends Activity {
     private void pickCategory(final int[] selectedId, final TextView display) {
         CategoryPicker.show(this, selectedId[0], cat -> {
             selectedId[0] = cat.id;
-            CategoryPicker.updateChip(display, cat.name);
+            CategoryPicker.updateChip(display, cat.name, cat.colorKind());
         });
     }
 
@@ -1014,6 +1015,11 @@ public final class TaskActivity extends Activity {
         return TaskRowKit.sectionHeader(this, name, count, action, onAction);
     }
 
+    private View buildSectionHeader(String name, String count, String action,
+                                    View.OnClickListener onAction, int colorKind) {
+        return TaskRowKit.sectionHeader(this, name, count, action, onAction, colorKind);
+    }
+
     // ------------------------------------------------------------ 微习惯
 
     private View buildHabitSection(long dayStart) {
@@ -1263,7 +1269,7 @@ public final class TaskActivity extends Activity {
 
     private View buildCategoryHeader(TaskCategories.Category cat, int totalCount) {
         View header = buildSectionHeader(cat.name, String.valueOf(totalCount),
-                cat.expanded ? "⌃" : "⌄", null);
+                cat.expanded ? "⌃" : "⌄", null, cat.colorKind());
         header.setOnClickListener(v -> {
             TaskCategories.toggleExpanded(this, cat.id);
             reload();
@@ -1929,6 +1935,7 @@ public final class TaskActivity extends Activity {
         return "默认";
     }
 
+
     private void quickAddSubtask(ReminderSettings.Rule task) {
         final EditText input = FormKit.textInput(this, "子任务名字", "");
         LinearLayout form = new LinearLayout(this);
@@ -2069,7 +2076,8 @@ public final class TaskActivity extends Activity {
         TextView catLabel = text("分类", 12, UiPalette.MUTED, false);
         catRow.addView(catLabel, new LinearLayout.LayoutParams(0, -2, 1f));
         final int[] categoryId = {existing == null ? 0 : existing.categoryId};
-        final TextView catBtn = CategoryPicker.chip(this, getCategoryName(categoryId[0]));
+        final TextView catBtn = CategoryPicker.chip(this, getCategoryName(categoryId[0]),
+                TaskCategories.colorKind(this, categoryId[0]));
         catBtn.setOnClickListener(v -> pickCategory(categoryId, catBtn));
         catRow.addView(catBtn);
         form.addView(catRow, new LinearLayout.LayoutParams(-1, -2));

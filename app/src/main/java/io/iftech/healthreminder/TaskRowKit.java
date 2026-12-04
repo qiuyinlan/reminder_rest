@@ -84,6 +84,13 @@ final class TaskRowKit {
     /** 分组头：色点 + 名字 + 计数胶囊 + 右侧虚线 + 可选动作文字。 */
     static LinearLayout sectionHeader(Context context, String name, String count,
                                       String action, View.OnClickListener onAction) {
+        return sectionHeader(context, name, count, action, onAction, UiPalette.CAT_WALK);
+    }
+
+    /** 带颜色的分组头：分类色点、名字和计数胶囊都跟着分类颜色走。 */
+    static LinearLayout sectionHeader(Context context, String name, String count,
+                                      String action, View.OnClickListener onAction,
+                                      int colorKind) {
         LinearLayout header = new LinearLayout(context);
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
@@ -93,7 +100,7 @@ final class TaskRowKit {
         View dot = new View(context);
         GradientDrawable dotBg = new GradientDrawable();
         dotBg.setShape(GradientDrawable.OVAL);
-        dotBg.setColor(UiPalette.ACCENT);
+        dotBg.setColor(UiPalette.categoryInk(colorKind));
         dot.setBackground(dotBg);
         LinearLayout.LayoutParams dotParams = new LinearLayout.LayoutParams(
                 FormKit.dp(context, 6), FormKit.dp(context, 6));
@@ -104,10 +111,11 @@ final class TaskRowKit {
                 new LinearLayout.LayoutParams(-2, -2));
 
         if (count != null && !count.isEmpty()) {
-            TextView countView = FormKit.text(context, count, 11, UiPalette.MUTED, true);
+            TextView countView = FormKit.text(context, count, 11,
+                    UiPalette.categoryInk(colorKind), true);
             GradientDrawable chipBg = new GradientDrawable();
             chipBg.setCornerRadius(FormKit.dp(context, 8));
-            chipBg.setColor(UiPalette.PALE);
+            chipBg.setColor(UiPalette.categoryFill(colorKind));
             countView.setBackground(chipBg);
             countView.setPadding(FormKit.dp(context, 7), FormKit.dp(context, 1),
                     FormKit.dp(context, 7), FormKit.dp(context, 1));
