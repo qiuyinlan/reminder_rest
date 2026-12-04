@@ -71,8 +71,13 @@ public final class ItemsActivity extends Activity {
         if (dialogMode) finishAfterEdit = true;
         if (!dialogMode) UiPalette.applyWindow(getWindow());
         if (dialogMode) {
-            // 这个 Activity 只当透明壳，真正的编辑器是它弹出的 AlertDialog。
-            getWindow().setLayout(1, 1);
+            // 全屏透明壳：透明区域能看到下面那一页，真正的编辑器是浮在上面的 AlertDialog。
+            // 不能缩成 1x1：部分机型会把没有窗口的区域补成黑色，看起来就是黑底弹出。
+            Window shell = getWindow();
+            shell.setFormat(android.graphics.PixelFormat.TRANSLUCENT);
+            shell.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+            shell.clearFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+            shell.setDimAmount(0f);
             setContentView(new View(this));
             openRequestedEditor();
             return;
