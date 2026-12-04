@@ -1,7 +1,7 @@
 {
-    "versionCode": 227,
-    "versionName": "0.3.0-beta212",
-    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta212/rest-bean.apk",
-    "sha256": "ba99b4c13712f1fc06fae2ffb2a0dc394c2bd15ecd98951f7da0f769bc4861da",
-    "notes": "锁屏任务页加上身体记录：直接写一句身体情况，水滴 / 蛋糕 / 月亮图标记喝水、甜食、睡眠，复盘也能点开就写。"
+    "versionCode": 228,
+    "versionName": "0.3.0-beta213",
+    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta213/rest-bean.apk",
+    "sha256": "28e9ba702c0765c7f67295fe5c7f1ef38a821737d0e99e732ae4a570f4255918",
+    "notes": "修提醒设置弹窗的黑底：改成全屏透明壳再弹出编辑窗，下面原来那一页会保持可见，不会再整片变黑。"
 }
