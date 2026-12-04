@@ -1,7 +1,7 @@
 {
-    "versionCode": 225,
-    "versionName": "0.3.0-beta210",
-    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta210/rest-bean.apk",
-    "sha256": "42c3ca98dd2af75e9d54c3726b4332983f5082fe448bfbee27160bd36bb67c2e",
-    "notes": "检查更新：beta 包固定读 beta 清单；「已是最新」时同时显示当前和线上版本号，方便定位为什么识别不到。"
+    "versionCode": 226,
+    "versionName": "0.3.0-beta211",
+    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta211/rest-bean.apk",
+    "sha256": "d1c3d63069c4c4a513db24f3dd9e05dc433093547052d132e423468f7e8785e7",
+    "notes": "锁屏任务页改成整页：版式和 App 任务页一致（日期、进度条、微习惯、分类分组、已完成），亮屏直接盖在锁屏上，不用再点通知。"
 }
