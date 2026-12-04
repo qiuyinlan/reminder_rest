@@ -1,6 +1,7 @@
 package io.iftech.healthreminder;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.app.NotificationManager;
 import android.content.BroadcastReceiver;
 import android.content.Context;
@@ -13,14 +14,18 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.text.InputType;
+import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
 import android.view.WindowManager;
+import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
 import java.util.ArrayList;
+import java.util.Calendar;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -28,8 +33,8 @@ import java.util.Map;
 
 /**
  * 锁屏任务页：带 showWhenLocked，亮屏没解锁时整页盖在锁屏上。
- * 版式跟 App 里的任务页一致：标题 + 日期 + 进度、微习惯、按分类分组的任务、已完成。
- * 这里只做「看 + 勾」，不提供新建/编辑，避免在锁屏上弹出键盘和弹窗。
+ * 版式跟 App 里的任务页一致：标题 + 日期 + 进度、身体记录、复盘、微习惯、按分类分组的任务、已完成。
+ * 除了看和勾，身体记录 / 喝水 / 甜食 / 睡眠 / 复盘都可以在这一页直接记，不用解锁进 App。
  */
 public final class LockScreenTaskActivity extends Activity {
 
@@ -45,6 +50,8 @@ public final class LockScreenTaskActivity extends Activity {
     private LinearLayout headerHost;
     private LinearLayout listContainer;
     private ScrollView scroll;
+
+    private final Runnable autoClose = this::finish;
 
     private long dayStart;
     private boolean habitExpanded = true;
@@ -97,11 +104,20 @@ public final class LockScreenTaskActivity extends Activity {
         super.onResume();
         SHOWING = true;
         LockScreenCardService.cancelLaunch(this);
+        // 从复盘页回来时刷新一下条目和完成状态
+        if (headerHost != null) render();
+        scheduleAutoClose();
     }
 
     @Override protected void onPause() {
         SHOWING = false;
+        handler.removeCallbacks(autoClose);
         super.onPause();
+    }
+
+    @Override public void onUserInteraction() {
+        super.onUserInteraction();
+        scheduleAutoClose();
     }
 
     @Override protected void onNewIntent(Intent intent) {
@@ -132,8 +148,13 @@ public final class LockScreenTaskActivity extends Activity {
         filter.addAction(Intent.ACTION_USER_PRESENT);
         filter.addAction(Intent.ACTION_SCREEN_OFF);
         registerReceiver(unlockReceiver, filter);
-        // 没人操作时自动收，别一直亮着屏。
-        handler.postDelayed(this::finish, 60_000);
+        // 没人操作时自动收，别一直亮着屏；点一下就重新计时。
+        scheduleAutoClose();
+    }
+
+    private void scheduleAutoClose() {
+        handler.removeCallbacks(autoClose);
+        handler.postDelayed(autoClose, 90_000);
     }
 
     // ---------------------------------------------------------------- 页面
@@ -149,6 +170,10 @@ public final class LockScreenTaskActivity extends Activity {
         headerHost.addView(buildHeader(done, tasks.size()));
 
         listContainer.removeAllViews();
+
+        // 身体记录和复盘先放最上面：锁屏亮起来就能顺手记一笔
+        listContainer.addView(buildBodyCard());
+        if (ReviewStore.visible(this)) listContainer.addView(buildReviewCard());
 
         // 微习惯和 App 任务页一样排在最前面
         View habits = buildHabitSection();
@@ -228,6 +253,164 @@ public final class LockScreenTaskActivity extends Activity {
                 listContainer.addView(card);
             }
         }
+    }
+
+    // ------------------------------------------------------------ 身体 / 复盘
+
+    /** 身体卡：一句身体记录 + 喝水 / 甜食 / 睡眠三个小图标，点开就能记。 */
+    private View buildBodyCard() {
+        final Calendar day = Calendar.getInstance();
+        String note = DailyBodyNote.read(this, day);
+        int water = WaterLog.enabled(this) ? WaterLog.todayTotal(this) : 0;
+        boolean sweet = SweetLog.hasOn(this, day);
+        int sleepScore = SleepLog.score(this, day);
+
+        LinearLayout card = TaskRowKit.groupCard(this);
+        card.setPadding(dp(16), dp(12), dp(16), dp(12));
+        LinearLayout.LayoutParams cardParams = new LinearLayout.LayoutParams(-1, -2);
+        cardParams.bottomMargin = dp(10);
+        card.setLayoutParams(cardParams);
+
+        LinearLayout head = new LinearLayout(this);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        head.addView(text("今天身体怎么样", 14, UiPalette.INK, true),
+                new LinearLayout.LayoutParams(0, -2, 1f));
+
+        if (WaterLog.enabled(this)) {
+            LinearLayout pill = bodyPill(true);
+            pill.addView(text(water > 0 ? "\uD83D\uDCA7 " + water + "ml" : "\uD83D\uDCA7",
+                    12, UiPalette.INK, false));
+            pill.setContentDescription(water > 0 ? "今天喝了 " + water + " 毫升，点一下继续记" : "记一次喝水");
+            pill.setOnClickListener(v -> WaterDialogs.showAmount(this, this::render));
+            head.addView(pill, bodyPillParams());
+        }
+
+        LinearLayout sweetPill = bodyPill(sweet);
+        sweetPill.addView(text("\uD83C\uDF70", 14, UiPalette.INK, false));
+        sweetPill.setContentDescription(sweet ? "今天记过甜食，点一下继续记" : "记一下今天吃的甜的");
+        sweetPill.setOnClickListener(v -> SweetDialogs.showToday(this, this::render));
+        head.addView(sweetPill, bodyPillParams());
+
+        LinearLayout sleepPill = bodyPill(sleepScore > 0);
+        sleepPill.addView(new MoonView(this), new LinearLayout.LayoutParams(dp(18), dp(18)));
+        if (sleepScore > 0) {
+            sleepPill.addView(text(" " + sleepScore + "分", 11, UiPalette.MUTED, false));
+        }
+        sleepPill.setContentDescription(sleepScore > 0
+                ? "今天的睡眠 " + sleepScore + " 分，点一下改" : "记一下今天的睡眠");
+        sleepPill.setOnClickListener(v -> SleepDialogs.showScore(this, this::render));
+        head.addView(sleepPill, bodyPillParams());
+
+        card.addView(head, new LinearLayout.LayoutParams(-1, -2));
+
+        LinearLayout noteRow = new LinearLayout(this);
+        noteRow.setGravity(Gravity.CENTER_VERTICAL);
+        noteRow.setPadding(0, dp(6), 0, 0);
+        noteRow.setContentDescription("记录今天身体怎么样");
+        TextView preview = text(note.isEmpty() ? "睡得好不好、精神、酸痛…随便写一句" : note,
+                13, note.isEmpty() ? UiPalette.MUTED : UiPalette.INK, false);
+        preview.setMaxLines(1);
+        preview.setEllipsize(TextUtils.TruncateAt.END);
+        noteRow.addView(preview, new LinearLayout.LayoutParams(0, -2, 1f));
+        TextView action = text(note.isEmpty() ? "记一句 ›" : "改一下 ›", 12, UiPalette.ACCENT, true);
+        action.setPadding(dp(8), dp(2), dp(2), dp(2));
+        noteRow.addView(action, new LinearLayout.LayoutParams(-2, -2));
+        noteRow.setOnClickListener(v -> editBodyNote());
+        action.setOnClickListener(v -> editBodyNote());
+        LinearLayout.LayoutParams noteParams = new LinearLayout.LayoutParams(-1, -2);
+        noteParams.topMargin = dp(8);
+        card.addView(noteRow, noteParams);
+
+        return card;
+    }
+
+    private LinearLayout bodyPill(boolean active) {
+        LinearLayout pill = new LinearLayout(this);
+        pill.setGravity(Gravity.CENTER_VERTICAL);
+        pill.setPadding(dp(9), dp(6), dp(9), dp(6));
+        pill.setBackground(FormKit.round(this, active ? UiPalette.SOFT : UiPalette.PALE, 12));
+        pill.setAlpha(active ? 1f : 0.5f);
+        return pill;
+    }
+
+    private LinearLayout.LayoutParams bodyPillParams() {
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-2, -2);
+        params.leftMargin = dp(6);
+        return params;
+    }
+
+    /** 锁屏上直接写一句身体记录；保存后留在原页，不出锁屏。 */
+    private void editBodyNote() {
+        handler.removeCallbacks(autoClose);
+        final Calendar day = Calendar.getInstance();
+        final EditText input = FormKit.textInput(this,
+                "睡得好不好、精神、酸痛…随便写一句", DailyBodyNote.read(this, day));
+        input.setInputType(InputType.TYPE_CLASS_TEXT
+                | InputType.TYPE_TEXT_FLAG_MULTI_LINE
+                | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        input.setGravity(Gravity.TOP | Gravity.LEFT);
+        input.setMinLines(3);
+        input.setMaxLines(6);
+
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(20), dp(4), dp(20), 0);
+        box.addView(input, new LinearLayout.LayoutParams(-1, -2));
+
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle("今天身体怎么样")
+                .setView(box)
+                .setNegativeButton("取消", null)
+                .setPositiveButton("保存", (d, which) -> {
+                    DailyBodyNote.save(this, day, input.getText().toString());
+                    render();
+                })
+                .create();
+        dialog.setOnDismissListener(d -> scheduleAutoClose());
+        FormKit.showStyled(this, dialog);
+    }
+
+    /** 复盘卡：显示今天记了几条，点一下进复盘页接着写。 */
+    private View buildReviewCard() {
+        List<ReviewStore.Entry> entries = ReviewStore.today(this);
+        LinearLayout card = TaskRowKit.groupCard(this);
+        card.setPadding(dp(16), dp(12), dp(16), dp(12));
+        LinearLayout.LayoutParams cardParams = new LinearLayout.LayoutParams(-1, -2);
+        cardParams.bottomMargin = dp(10);
+        card.setLayoutParams(cardParams);
+        card.setContentDescription("复盘，点一下记录今天");
+
+        LinearLayout head = new LinearLayout(this);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        head.addView(text("复盘", 14, UiPalette.INK, true),
+                new LinearLayout.LayoutParams(0, -2, 1f));
+        head.addView(text(entries.isEmpty() ? "写一句 ›" : "再记一条 ›",
+                12, UiPalette.ACCENT, true));
+        card.addView(head, new LinearLayout.LayoutParams(-1, -2));
+
+        String preview;
+        if (entries.isEmpty()) {
+            preview = "今天还没写，点一下记一句";
+        } else {
+            ReviewStore.Entry last = entries.get(entries.size() - 1);
+            preview = "今天 " + entries.size() + " 条 · "
+                    + (last.at > 0 ? ReviewStore.clock(last.at) + " " : "") + last.text;
+        }
+        TextView line = text(preview, 13, UiPalette.MUTED, false);
+        line.setMaxLines(1);
+        line.setEllipsize(TextUtils.TruncateAt.END);
+        LinearLayout.LayoutParams lineParams = new LinearLayout.LayoutParams(-1, -2);
+        lineParams.topMargin = dp(6);
+        card.addView(line, lineParams);
+
+        card.setOnClickListener(v -> openReview());
+        return card;
+    }
+
+    private void openReview() {
+        handler.removeCallbacks(autoClose);
+        startActivity(new Intent(this, ReviewReminderActivity.class)
+                .putExtra("rule_id", ReviewStore.RULE_ID));
     }
 
     private View buildHeader(int done, int total) {
