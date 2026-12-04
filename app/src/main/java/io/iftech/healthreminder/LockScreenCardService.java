@@ -13,6 +13,7 @@ import android.content.IntentFilter;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
+import android.os.PowerManager;
 import android.provider.Settings;
 
 import androidx.core.app.NotificationCompat;
@@ -40,6 +41,8 @@ public final class LockScreenCardService extends Service {
 
     private Handler handler;
     private BroadcastReceiver screenReceiver;
+    /** 本次亮屏已经拉起过页面，后面的延迟检查不再重复拉起。 */
+    private boolean launchedThisScreenOn;
 
     static boolean isEnabled(Context context) {
         return ReminderSettings.prefs(context).getBoolean(PREF_ENABLED, false);
@@ -83,6 +86,11 @@ public final class LockScreenCardService extends Service {
         } catch (RuntimeException ignored) { }
     }
 
+    /** 有没有绕过后台启动限制、直接拉起整页的条件（和霸屏页同一条路）。 */
+    static boolean canLaunchDirectly(Context context) {
+        return Settings.canDrawOverlays(context) || ReminderApplication.isInForeground();
+    }
+
     /** Android 14 起全屏通知要单独授权，没有就退化成普通通知。 */
     static boolean canUseFullScreen(Context context) {
         if (android.os.Build.VERSION.SDK_INT < 34) return true;
@@ -98,7 +106,8 @@ public final class LockScreenCardService extends Service {
                 + "\n通知权限：" + (notify ? "有" : "没有")
                 + "\n服务：" + running
                 + "\n全屏通知权限：" + (fullScreen ? "有" : "没有（去系统设置打开）")
-                + "\n悬浮窗权限：" + (Settings.canDrawOverlays(context) ? "已授权" : "未授权（不影响卡片）")
+                + "\n悬浮窗权限：" + (Settings.canDrawOverlays(context)
+                        ? "已授权（亮屏直接拉起）" : "未授权（只能靠通知）")
                 + "\n最近一次：" + lastStatus;
     }
 
@@ -124,8 +133,10 @@ public final class LockScreenCardService extends Service {
             @Override public void onReceive(Context context, Intent intent) {
                 String action = intent == null ? "" : intent.getAction();
                 if (Intent.ACTION_SCREEN_OFF.equals(action) || Intent.ACTION_USER_PRESENT.equals(action)) {
+                    launchedThisScreenOn = false;
                     cancelLaunch(LockScreenCardService.this);
                 } else if (Intent.ACTION_SCREEN_ON.equals(action)) {
+                    launchedThisScreenOn = false;
                     scheduleCheck();
                 }
             }
@@ -178,21 +189,52 @@ public final class LockScreenCardService extends Service {
 
     private void checkLocked() {
         if (!isEnabled(this)) return;
+        // 只在屏幕已经亮着时检查，避免服务启动/开机时把用户正在睡的屏幕点亮。
+        PowerManager power = (PowerManager) getSystemService(POWER_SERVICE);
+        if (power != null && !power.isInteractive()) return;
         KeyguardManager keyguard = (KeyguardManager) getSystemService(KEYGUARD_SERVICE);
         if (keyguard == null || !keyguard.isKeyguardLocked()) {
             setStatus("亮屏但没锁屏，不弹卡片");
             cancelLaunch(this);
             return;
         }
+        if (launchedThisScreenOn) return;
         launchCard();
     }
 
     private void launchCard() {
-        NotificationManager manager = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
-        if (manager == null) return;
         Intent open = new Intent(this, LockScreenTaskActivity.class)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP)
                 .putExtra("from_lock_card", true);
+
+        // 优先直接拉起整页：和霸屏页一样，不再等用户点通知。
+        // 有悬浮窗权限（或 App 在前台）时，系统允许后台启动 Activity。
+        if (canLaunchDirectly(this)) {
+            wakeScreen();
+            try {
+                startActivity(open);
+                launchedThisScreenOn = true;
+                cancelLaunch(this);
+                setStatus("锁屏中，已直接拉起任务页");
+                // 有些厂商系统会静默拦掉后台启动，1.2 秒后页面还没出现就退回全屏通知。
+                handler.postDelayed(() -> {
+                    if (!LockScreenTaskActivity.SHOWING) {
+                        ReminderDebug.note(this, "直接拉起没生效，退回全屏通知");
+                        postLaunchNotification(open);
+                    }
+                }, 1200L);
+                return;
+            } catch (RuntimeException error) {
+                ReminderDebug.note(this, "直接拉起失败：" + error.getClass().getSimpleName());
+            }
+        }
+        postLaunchNotification(open);
+    }
+
+    /** 兜底：发全屏通知，系统允许时自动弹出，不允许时用户点一下也能进。 */
+    private void postLaunchNotification(Intent open) {
+        NotificationManager manager = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+        if (manager == null) return;
         PendingIntent pending = PendingIntent.getActivity(this, 7301, open,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         boolean fullScreen = android.os.Build.VERSION.SDK_INT < 34 || manager.canUseFullScreenIntent();
@@ -211,10 +253,23 @@ public final class LockScreenCardService extends Service {
                 .setTimeoutAfter(8000L);
         try {
             manager.notify(LAUNCH_NOTIFICATION_ID, builder.build());
-            setStatus(fullScreen ? "锁屏中，已用全屏通知拉起卡片" : "锁屏中，但没有全屏通知权限，只发了一条通知");
+            setStatus(fullScreen ? "锁屏中，已用全屏通知拉起任务页" : "锁屏中，但没有全屏通知权限，只发了一条通知");
         } catch (SecurityException error) {
             setStatus("发通知被拒：" + error.getClass().getSimpleName());
         }
+    }
+
+    /** 先点亮屏幕再拉起页面，避免系统在息屏/打盹状态下把启动请求丢掉。 */
+    private void wakeScreen() {
+        try {
+            PowerManager power = (PowerManager) getSystemService(POWER_SERVICE);
+            if (power == null) return;
+            @SuppressWarnings("deprecation")
+            PowerManager.WakeLock lock = power.newWakeLock(
+                    PowerManager.SCREEN_BRIGHT_WAKE_LOCK | PowerManager.ACQUIRE_CAUSES_WAKEUP,
+                    "restbean:lock-card");
+            lock.acquire(3000L);
+        } catch (RuntimeException ignored) { }
     }
 
     /** 状态只在变化时写日志，避免每次亮屏都刷一行。 */

@@ -290,7 +290,8 @@ public final class TaskActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
-        if (pendingLockScreenEnable && LockScreenCardService.canUseFullScreen(this)) {
+        if (pendingLockScreenEnable && LockScreenCardService.canUseFullScreen(this)
+                && Settings.canDrawOverlays(this)) {
             pendingLockScreenEnable = false;
             LockScreenCardService.setEnabled(this, true);
             Toast.makeText(this, "已开启：锁屏亮起时会浮出任务卡", Toast.LENGTH_LONG).show();
@@ -663,6 +664,25 @@ public final class TaskActivity extends Activity {
         if (LockScreenCardService.isEnabled(this)) {
             LockScreenCardService.setEnabled(this, false);
             Toast.makeText(this, "已关闭锁屏任务卡", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        if (!Settings.canDrawOverlays(this)) {
+            pendingLockScreenEnable = true;
+            AlertDialog dialog = new AlertDialog.Builder(this)
+                    .setTitle("先允许悬浮窗")
+                    .setMessage("锁屏任务页要像霸屏提醒一样直接盖在锁屏上，需要悬浮窗权限。\n\n开完回来会自动打开。")
+                    .setNegativeButton("取消", (d, w) -> pendingLockScreenEnable = false)
+                    .setPositiveButton("去开启", (d, w) -> {
+                        try {
+                            startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                    Uri.parse("package:" + getPackageName())));
+                        } catch (RuntimeException error) {
+                            startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                    Uri.parse("package:" + getPackageName())));
+                        }
+                    })
+                    .create();
+            FormKit.showStyled(this, dialog);
             return;
         }
         if (!LockScreenCardService.canUseFullScreen(this)) {
