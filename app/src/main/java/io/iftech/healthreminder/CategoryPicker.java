@@ -265,7 +265,8 @@ final class CategoryPicker {
         for (TaskCategories.Category category : TaskCategories.all(activity)) {
             if (category.id >= nextId) nextId = category.id + 1;
         }
-        final int[] color = {TaskCategories.defaultKindFor(nextId)};
+        final int newCategoryId = nextId;
+        final int[] color = {TaskCategories.defaultKindFor(newCategoryId)};
         LinearLayout colorRow = new LinearLayout(activity);
         colorRow.setGravity(Gravity.CENTER_VERTICAL);
         colorRow.setPadding(0, FormKit.dp(activity, 12), 0, 0);
@@ -278,7 +279,7 @@ final class CategoryPicker {
         refreshSwatch.run();
         colorRow.setOnClickListener(v -> {
             AlertDialog picker = ItemColorPicker.build(activity, color[0], kind -> {
-                color[0] = kind >= 0 ? kind : TaskCategories.defaultKindFor(nextId);
+                color[0] = kind >= 0 ? kind : TaskCategories.defaultKindFor(newCategoryId);
                 refreshSwatch.run();
             });
             picker.show();
