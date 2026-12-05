@@ -1,7 +1,7 @@
 {
-    "versionCode": 240,
-    "versionName": "0.3.0-beta227",
-    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta227/rest-bean.apk",
-    "sha256": "2abe5f1137b6b7563e3bed7333b2ae3ecb9b24d311755b7069e41d407d6af308",
-    "notes": "分类卡片不再被薄荷白冲淡（八种颜色真正区分开）；子任务底带改用同一色号更深一档，色相不变；勾选框统一用深色类目色，不会再被卡片底色盖住；分类颜色弹窗第一格恢复「自动」（按分类轮换），不再是强行变绿。"
+    "versionCode": 241,
+    "versionName": "0.3.0-beta228",
+    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta228/rest-bean.apk",
+    "sha256": "09b50ab88080ba4cdcf271ecff4c794a22b2502c2607fdb5501ec54a1baa309e",
+    "notes": "任务卡绿色回到 beta225 的样子（就是你喜欢的那版），子任务带只比卡片深 12%，不再灰一阶；修好「默认」留下的脏数据：以前被强置成绿色的分类，升级后自动恢复正常轮换；切换「分类颜色·自动分配/全部绿色」会弹提示。"
 }
