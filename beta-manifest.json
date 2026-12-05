@@ -1,7 +1,7 @@
 {
-    "versionCode": 231,
-    "versionName": "0.3.0-beta216",
-    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta216/rest-bean.apk",
-    "sha256": "70661ccb70c04973a2cbd18f0ee1d907d800bad302a11cb7feb32c880362bd43",
-    "notes": "锁屏任务页的每条任务下面直接展开子任务：缩进显示、点一下就能勾，不用再点进 App。"
+    "versionCode": 232,
+    "versionName": "0.3.0-beta218",
+    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta218/rest-bean.apk",
+    "sha256": "30f813a143d49c0ed0b02ec885dde0a45b4bc15b77a2b5658c315dae3d94891e",
+    "notes": "任务页日期改成日历图标，点开月历左右切月份、点哪天就看那天；日历下面加了「总览 + 分类」导航，分类胶囊带分类色，点了只看那一类；单次任务过期没做才会顺延到今天的清单，做完就不再出现，也不会复制到后面每一天。"
 }
