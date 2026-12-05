@@ -1,7 +1,7 @@
 {
-    "versionCode": 235,
-    "versionName": "0.3.0-beta221",
-    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta221/rest-bean.apk",
-    "sha256": "d642093f3ef6725253e3303370d924127451339c86097f149bbfa7c83ef1e30a",
-    "notes": "悬浮窗「现在」标题不再加粗；音乐收成一个音符图标，点一下播放/再点暂停；想法输入默认只留一个加号，点了才展开。任务页子任务的横条和勾选框改成跟分类同色。分类色和微习惯色整体调亮，减少灰感。"
+    "versionCode": 236,
+    "versionName": "0.3.0-beta222",
+    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta222/rest-bean.apk",
+    "sha256": "03988e56f50c28fb4477a7db4363bdce768ab18d79ed613fac76dbc3a0c079e6",
+    "notes": "悬浮窗里的子任务改成和 App 一样的横排：一条条胶囊横向排开、可以左右滑，带分类色，点一下就能勾。"
 }
