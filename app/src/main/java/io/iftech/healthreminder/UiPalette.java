@@ -204,14 +204,23 @@ final class UiPalette {
         return kind < catFill.length ? catFill[kind] : catFill[CAT_OTHER];
     }
 
-    /** 分类分组卡片底色：卡片底色里混入分类色，保留卡片底色原本的透明度。 */
+    /** 分类分组卡片底色：用分类的中等粉彩，保证一眼能看出颜色。 */
     static int categoryCard(int kind) {
-        return tintSurface(categoryFill(kind), 0.8f);
+        return categoryStroke(kind);
+    }
+
+    /** 子任务底带：比卡片底色再深一点，保留原透明度。 */
+    static int deepen(int color, float amount) {
+        int a = (color >>> 24) & 0xff;
+        int r = Math.round(((color >> 16) & 0xff) * (1 - amount));
+        int g = Math.round(((color >> 8) & 0xff) * (1 - amount));
+        int b = Math.round((color & 0xff) * (1 - amount));
+        return (a << 24) | (r << 16) | (g << 8) | b;
     }
 
     /** 微习惯卡片底色：用偏亮的紫，跟所有分类色区分开。 */
     static int habitCard() {
-        return tintSurface(0xffa56bff, 0.20f);
+        return tintSurface(0xffa56bff, 0.26f);
     }
 
     /** 在卡片底色上混入一层颜色，保留卡片底色原本的透明度。 */

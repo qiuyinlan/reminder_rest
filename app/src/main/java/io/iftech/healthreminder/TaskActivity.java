@@ -1271,10 +1271,14 @@ public final class TaskActivity extends Activity {
         row.setPadding(dp(14), dp(12), dp(14), dp(12));
 
         // Checkbox：圆形，勾上变实心
+        final int habitKind = habit.color >= 0 ? habit.color : -1;
         GradientDrawable cbShape = new GradientDrawable();
         cbShape.setShape(GradientDrawable.OVAL);
-        cbShape.setColor(done ? UiPalette.ACCENT : Color.TRANSPARENT);
-        if (!done) cbShape.setStroke(dp(2), UiPalette.DISABLED);
+        cbShape.setColor(done
+                ? (habitKind >= 0 ? UiPalette.categoryInk(habitKind) : UiPalette.ACCENT)
+                : Color.TRANSPARENT);
+        if (!done) cbShape.setStroke(dp(2), habitKind >= 0
+                ? UiPalette.categoryStroke(habitKind) : UiPalette.DISABLED);
         TextView cb = text(done ? "✓" : "", 12, done ? Color.WHITE : UiPalette.DISABLED, true);
         cb.setGravity(Gravity.CENTER);
         cb.setBackground(cbShape);
@@ -1339,7 +1343,7 @@ public final class TaskActivity extends Activity {
         row.setOnClickListener(v -> openHabitSubtasks(habit));
         // 长按编辑名字 / 频率
         row.setOnLongClickListener(v -> {
-            openHabitEditor(habit);
+            showHabitMenu(habit);
             return true;
         });
 
@@ -1347,9 +1351,37 @@ public final class TaskActivity extends Activity {
         wrapper.setOrientation(LinearLayout.VERTICAL);
         wrapper.addView(row);
         if (!habitSubs.isEmpty()) {
-            wrapper.addView(buildSubtaskFlow(habitParentId, habitSubs, dayStart, -1));
+            wrapper.addView(buildSubtaskFlow(habitParentId, habitSubs, dayStart,
+                    habitKind >= 0 ? habitKind : -2));
         }
         return wrapper;
+    }
+
+    /** 微习惯长按菜单：改颜色 / 编辑 / 删除。 */
+    private void showHabitMenu(final Habits.Habit habit) {
+        FormKit.options(this, habit.title, new String[]{"颜色", "编辑", "删除"}, 2, which -> {
+            if (which == 0) {
+                AlertDialog picker = ItemColorPicker.build(this, habit.color, kind -> {
+                    habit.color = kind;
+                    Habits.update(this, habit);
+                    reload();
+                });
+                picker.show();
+            } else if (which == 1) {
+                openHabitEditor(habit);
+            } else {
+                new AlertDialog.Builder(this)
+                        .setTitle("删除微习惯？")
+                        .setMessage(habit.title)
+                        .setNegativeButton("留着", null)
+                        .setPositiveButton("删除", (d, w) -> {
+                            Habits.delete(this, habit.id);
+                            reload();
+                        })
+                        .create()
+                        .show();
+            }
+        });
     }
 
     private void openHabitEditor(Habits.Habit habit) {
@@ -1715,7 +1747,9 @@ public final class TaskActivity extends Activity {
 
         // 子任务流程视图（横向）
         if (!subtasks.isEmpty()) {
-            wrapper.addView(buildSubtaskFlow(task.id, subtasks, dayStart, colorKind));
+            int subtaskKind = task.color >= 0
+                ? UiPalette.colorKind(task.color, task.title) : colorKind;
+        wrapper.addView(buildSubtaskFlow(task.id, subtasks, dayStart, subtaskKind));
         }
 
         // 行间细线放在行内，排序换位时不用管分隔线
@@ -1890,9 +1924,14 @@ public final class TaskActivity extends Activity {
         wrap.setOrientation(LinearLayout.HORIZONTAL);
         GradientDrawable band = new GradientDrawable();
         band.setCornerRadius(dp(12));
-        band.setColor(colorKind >= 0
-                ? UiPalette.blend(UiPalette.SURFACE, UiPalette.categoryFill(colorKind), 0.85f)
-                : UiPalette.blend(UiPalette.SURFACE, UiPalette.ACCENT, 0.07f));
+        if (colorKind >= 0) {
+            band.setColor(UiPalette.deepen(UiPalette.categoryCard(colorKind), 0.12f));
+        } else if (colorKind == -2) {
+            // 微习惯：用紫卡再深一点，别在紫卡上铺一条绿带
+            band.setColor(UiPalette.deepen(UiPalette.habitCard(), 0.10f));
+        } else {
+            band.setColor(UiPalette.blend(UiPalette.SURFACE, UiPalette.ACCENT, 0.07f));
+        }
         wrap.setBackground(band);
         LinearLayout.LayoutParams wrapParams = new LinearLayout.LayoutParams(-1, -2);
         wrapParams.leftMargin = dp(38);
