@@ -555,6 +555,10 @@ public final class LockScreenTaskActivity extends Activity {
 
     private View buildTaskRow(final ReminderSettings.Rule task) {
         final boolean done = isTaskDone(task);
+
+        LinearLayout wrapper = new LinearLayout(this);
+        wrapper.setOrientation(LinearLayout.VERTICAL);
+
         LinearLayout row = TaskRowKit.mainRow(this);
         TextView box = TaskRowKit.circleCheck(this, done, v -> toggle(KIND_TASK, task.id));
         row.addView(box, TaskRowKit.checkParams(this));
@@ -579,11 +583,11 @@ public final class LockScreenTaskActivity extends Activity {
         row.addView(title, TaskRowKit.titleParams(this));
 
         List<ReminderSettings.Rule> subtasks = Subtasks.of(this, task.id);
+        int subDone = 0;
+        for (ReminderSettings.Rule sub : subtasks) {
+            if (Subtasks.doneToday(this, task.id, sub.title, dayStart)) subDone++;
+        }
         if (!subtasks.isEmpty()) {
-            int subDone = 0;
-            for (ReminderSettings.Rule sub : subtasks) {
-                if (Subtasks.doneToday(this, task.id, sub.title, dayStart)) subDone++;
-            }
             TextView badge = text(subDone + "/" + subtasks.size(), 11,
                     subDone >= subtasks.size() ? UiPalette.ACCENT : UiPalette.MUTED, true);
             badge.setPadding(dp(7), dp(2), dp(7), dp(2));
@@ -594,7 +598,57 @@ public final class LockScreenTaskActivity extends Activity {
         }
 
         row.setOnClickListener(v -> toggle(KIND_TASK, task.id));
-        return row;
+        wrapper.addView(row);
+
+        if (!subtasks.isEmpty()) {
+            wrapper.addView(buildSubtaskList(task, subtasks));
+        }
+        return wrapper;
+    }
+
+    /** 子任务清单：缩进挂在任务下面，点一下就能勾，和任务页的层级一致。 */
+    private View buildSubtaskList(final ReminderSettings.Rule task,
+                                  List<ReminderSettings.Rule> subtasks) {
+        LinearLayout list = new LinearLayout(this);
+        list.setOrientation(LinearLayout.VERTICAL);
+        list.setPadding(dp(50), 0, dp(14), dp(6));
+        for (ReminderSettings.Rule sub : subtasks) {
+            final boolean subDone = Subtasks.doneToday(this, task.id, sub.title, dayStart);
+
+            LinearLayout subRow = new LinearLayout(this);
+            subRow.setOrientation(LinearLayout.HORIZONTAL);
+            subRow.setGravity(Gravity.CENTER_VERTICAL);
+            subRow.setMinimumHeight(dp(30));
+            subRow.setPadding(0, dp(2), 0, dp(2));
+
+            GradientDrawable cbShape = new GradientDrawable();
+            cbShape.setCornerRadius(dp(3));
+            cbShape.setColor(subDone ? UiPalette.ACCENT : Color.TRANSPARENT);
+            cbShape.setStroke(dp(1), subDone ? Color.TRANSPARENT : UiPalette.DISABLED);
+            TextView cb = text(subDone ? "✓" : "", 9,
+                    subDone ? Color.WHITE : UiPalette.DISABLED, true);
+            cb.setGravity(Gravity.CENTER);
+            cb.setBackground(cbShape);
+            subRow.addView(cb, new LinearLayout.LayoutParams(dp(15), dp(15)));
+
+            TextView subTitle = text(sub.title, 13, subDone ? UiPalette.MUTED : UiPalette.INK, false);
+            subTitle.setMaxLines(1);
+            subTitle.setEllipsize(TextUtils.TruncateAt.END);
+            if (subDone) {
+                subTitle.setPaintFlags(subTitle.getPaintFlags()
+                        | android.graphics.Paint.STRIKE_THRU_TEXT_FLAG);
+            }
+            LinearLayout.LayoutParams subParams = new LinearLayout.LayoutParams(0, -2, 1f);
+            subParams.leftMargin = dp(8);
+            subRow.addView(subTitle, subParams);
+
+            subRow.setOnClickListener(v -> {
+                Subtasks.toggle(this, task.id, sub.title, subDone, dayStart);
+                render();
+            });
+            list.addView(subRow);
+        }
+        return list;
     }
 
     private View buildHabitRow(final Habits.Habit habit, boolean done) {
