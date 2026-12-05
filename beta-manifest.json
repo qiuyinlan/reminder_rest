@@ -1,7 +1,7 @@
 {
-    "versionCode": 229,
-    "versionName": "0.3.0-beta214",
-    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta214/rest-bean.apk",
-    "sha256": "df94a48b3d2075c3466ebcbc1866041b91901b6d3a3f8b56dc71b626b3909f3f",
-    "notes": "分类默认自动分配不同颜色；长按分类或分类选择器里的 ⋯ 可以改颜色，新建分类时也能直接选；分类头、计数胶囊和分类按钮都跟着变色。"
+    "versionCode": 230,
+    "versionName": "0.3.0-beta215",
+    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta215/rest-bean.apk",
+    "sha256": "718848204c3293ed429826967fa4f317ad57d032bb79d16c8184761cc4d3ba09",
+    "notes": "分类的任务框底色也跟着分类颜色走：任务页和锁屏页里，每个分类那一整张卡都换成对应的淡色底，不再是清一色白卡。"
 }
