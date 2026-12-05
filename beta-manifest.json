@@ -1,7 +1,7 @@
 {
-    "versionCode": 230,
-    "versionName": "0.3.0-beta215",
-    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta215/rest-bean.apk",
-    "sha256": "718848204c3293ed429826967fa4f317ad57d032bb79d16c8184761cc4d3ba09",
-    "notes": "分类的任务框底色也跟着分类颜色走：任务页和锁屏页里，每个分类那一整张卡都换成对应的淡色底，不再是清一色白卡。"
+    "versionCode": 231,
+    "versionName": "0.3.0-beta216",
+    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta216/rest-bean.apk",
+    "sha256": "70661ccb70c04973a2cbd18f0ee1d907d800bad302a11cb7feb32c880362bd43",
+    "notes": "锁屏任务页的每条任务下面直接展开子任务：缩进显示、点一下就能勾，不用再点进 App。"
 }
