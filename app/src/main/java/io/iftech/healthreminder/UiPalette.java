@@ -204,9 +204,16 @@ final class UiPalette {
         return kind < catFill.length ? catFill[kind] : catFill[CAT_OTHER];
     }
 
-    /** 分类分组卡片底色：用分类的中等粉彩，保证一眼能看出颜色。 */
+    /** 分类分组卡片底色：极淡的分类色 + 一点透明，做成毛玻璃感。 */
     static int categoryCard(int kind) {
-        return categoryStroke(kind);
+        int color = tintSurface(categoryFill(kind), 0.42f);
+        int alpha = darkTheme ? 0xD0 : 0xE6;
+        return (alpha << 24) | (color & 0xffffff);
+    }
+
+    /** 分类标签/胶囊的极淡底色，比卡片再轻一点。 */
+    static int categoryTint(int kind) {
+        return tintSurface(categoryFill(kind), 0.45f);
     }
 
     /** 子任务底带：比卡片底色再深一点，保留原透明度。 */
@@ -218,9 +225,11 @@ final class UiPalette {
         return (a << 24) | (r << 16) | (g << 8) | b;
     }
 
-    /** 微习惯卡片底色：用偏亮的紫，跟所有分类色区分开。 */
+    /** 微习惯卡片底色：极淡的紫，同样带一点透明。 */
     static int habitCard() {
-        return tintSurface(0xffa56bff, 0.26f);
+        int color = tintSurface(0xffa56bff, 0.12f);
+        int alpha = darkTheme ? 0xD0 : 0xE6;
+        return (alpha << 24) | (color & 0xffffff);
     }
 
     /** 在卡片底色上混入一层颜色，保留卡片底色原本的透明度。 */

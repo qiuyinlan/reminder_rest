@@ -1246,7 +1246,7 @@ public final class FocusBubbleService extends Service {
         for (TaskCategories.Category cat : cats) {
             int kind = cat.colorKind();
             row.addView(buildTaskCategoryChip(cat.name, cat.id,
-                    UiPalette.categoryInk(kind), UiPalette.categoryFill(kind)));
+                    UiPalette.categoryInk(kind), UiPalette.categoryTint(kind)));
         }
         scroll.addView(row, new HorizontalScrollView.LayoutParams(-2, -2));
         return scroll;

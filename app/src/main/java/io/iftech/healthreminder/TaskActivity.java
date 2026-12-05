@@ -539,7 +539,7 @@ public final class TaskActivity extends Activity {
         for (TaskCategories.Category cat : TaskCategories.all(this)) {
             int kind = cat.colorKind();
             row.addView(categoryTab(cat.name, cat.id,
-                    UiPalette.categoryInk(kind), UiPalette.categoryFill(kind)));
+                    UiPalette.categoryInk(kind), UiPalette.categoryTint(kind)));
         }
         scroller.addView(row, new HorizontalScrollView.LayoutParams(-2, -2));
         return scroller;
@@ -1125,6 +1125,7 @@ public final class TaskActivity extends Activity {
         GradientDrawable bg = new GradientDrawable();
         bg.setCornerRadius(dp(16));
         bg.setColor(color);
+        bg.setStroke(dp(1), UiPalette.BORDER);
         card.setBackground(bg);
         card.setClipToOutline(true);
         card.setElevation(dp(2));

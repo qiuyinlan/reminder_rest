@@ -169,8 +169,13 @@ final class CategoryPicker {
 
     private static void pickColor(final Activity activity, final TaskCategories.Category cat,
                                   final Runnable onChanged) {
-        AlertDialog dialog = ItemColorPicker.build(activity, cat.colorKind(), kind -> {
-            TaskCategories.setColor(activity, cat.id, kind);
+        AlertDialog dialog = ItemColorPicker.build(activity, cat.colorKind(), true, kind -> {
+            if (kind < 0) {
+                // 点「默认」：回到绿色，不再跟随自动分配
+                TaskCategories.resetToDefault(activity, cat.id);
+            } else {
+                TaskCategories.setColor(activity, cat.id, kind);
+            }
             // 等颜色弹窗关掉再刷新，避免两个弹窗叠在一起
             if (onChanged != null) {
                 activity.getWindow().getDecorView().postDelayed(onChanged, 180);

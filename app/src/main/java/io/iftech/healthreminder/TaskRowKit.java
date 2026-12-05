@@ -186,6 +186,7 @@ final class TaskRowKit {
         GradientDrawable bg = new GradientDrawable();
         bg.setCornerRadius(FormKit.dp(context, 16));
         bg.setColor(color);
+        bg.setStroke(FormKit.dp(context, 1), UiPalette.BORDER);
         card.setBackground(bg);
         card.setClipToOutline(true);
         card.setElevation(FormKit.dp(context, 2));

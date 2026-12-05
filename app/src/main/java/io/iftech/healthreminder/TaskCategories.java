@@ -113,6 +113,26 @@ final class TaskCategories {
         update(context, cats);
     }
 
+    /** 恢复默认色（绿色），不再参与自动分配。 */
+    static void resetToDefault(Context context, int categoryId) {
+        if (categoryId <= 0) {
+            prefs(context).edit()
+                    .putInt(KEY_DEFAULT_COLOR, DEFAULT_COLOR)
+                    .putBoolean(KEY_DEFAULT_COLOR_CUSTOM, true)
+                    .apply();
+            return;
+        }
+        List<Category> cats = all(context);
+        for (Category c : cats) {
+            if (c.id == categoryId) {
+                c.color = DEFAULT_COLOR;
+                c.colorCustom = true;
+                break;
+            }
+        }
+        update(context, cats);
+    }
+
     /** 修改某个分类的颜色；默认分类的颜色单独存。 */
     static void setColor(Context context, int categoryId, int colorKind) {
         // -1 = 自动，按 id 取默认色；其余必须是 0..7

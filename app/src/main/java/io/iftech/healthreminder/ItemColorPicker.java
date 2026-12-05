@@ -46,6 +46,12 @@ final class ItemColorPicker {
      * @param onPick  选中回调（拿到新的颜色值）
      */
     static AlertDialog build(final Context context, int current, final OnColorPicked onPick) {
+        return build(context, current, false, onPick);
+    }
+
+    /** defaultLabel=true 时第一格叫「默认」（分类用），否则叫「自动」（事项用）。 */
+    static AlertDialog build(final Context context, int current, boolean defaultLabel,
+                             final OnColorPicked onPick) {
         LinearLayout root = new LinearLayout(context);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(px(context, 14), px(context, 6), px(context, 14), px(context, 2));
@@ -70,7 +76,7 @@ final class ItemColorPicker {
                     continue;
                 }
                 int kind = choices[index];
-                row.addView(cell(context, kind, kind == current, dialog, onPick),
+                row.addView(cell(context, kind, kind == current, defaultLabel, dialog, onPick),
                         new LinearLayout.LayoutParams(0, -2, 1));
             }
             LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
@@ -82,7 +88,7 @@ final class ItemColorPicker {
         return dialog;
     }
 
-    private static View cell(Context context, int kind, boolean selected,
+    private static View cell(Context context, int kind, boolean selected, boolean defaultLabel,
                              final AlertDialog dialog, final OnColorPicked onPick) {
         final int value = kind;
         LinearLayout view = new LinearLayout(context);
@@ -102,7 +108,7 @@ final class ItemColorPicker {
         view.addView(swatch, new LinearLayout.LayoutParams(px(context, 44), px(context, 44)));
 
         TextView label = new TextView(context);
-        label.setText(kind < 0 ? "自动" : LABELS[labelIndex(kind)]);
+        label.setText(kind < 0 ? (defaultLabel ? "默认" : "自动") : LABELS[labelIndex(kind)]);
         label.setTextSize(11);
         label.setTextColor(selected ? UiPalette.ACCENT : UiPalette.MUTED);
         label.setTypeface(Typeface.DEFAULT, selected ? Typeface.BOLD : Typeface.NORMAL);
