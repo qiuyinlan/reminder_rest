@@ -25,6 +25,8 @@ final class TaskCategories {
     private static final String KEY_DEFAULT_COLOR_CUSTOM = "default_color_custom";
     /** 是否自动给每个分类分配不同颜色；关闭后没手动改过的分类统一用绿色。 */
     private static final String KEY_AUTO_COLORS = "auto_colors";
+    /** 一次性迁移标记：修 beta226「默认=强置绿色」留下的脏数据。 */
+    private static final String KEY_COLOR_FIX = "color_fix_forced_green";
     private static boolean autoColors = true;
 
     /** 默认分类固定用绿色；后面新建的分类按这个顺序轮着给不同颜色。 */
@@ -39,6 +41,7 @@ final class TaskCategories {
 
     static List<Category> all(Context context) {
         autoColors = prefs(context).getBoolean(KEY_AUTO_COLORS, true);
+        migrateForcedGreen(context);
         List<Category> result = new ArrayList<>();
         // 默认分类不可删除，但可以收起；展开状态和颜色单独存，不写进分类数组
         result.add(new Category(0, DEFAULT, defaultExpanded(context), defaultColor(context),
@@ -62,6 +65,35 @@ final class TaskCategories {
             }
         } catch (JSONException ignored) { }
         return result;
+    }
+
+    /**
+     * 一次性迁移：beta226 里分类颜色窗那格「默认」会把分类强行写成绿色，
+     * 并标记成「手动选过」，导致之后自动配色完全失效、点什么都还是绿的。
+     * 升级后把这种「绿色 + 手动标记」还原成「自动」。
+     */
+    private static void migrateForcedGreen(Context context) {
+        SharedPreferences p = prefs(context);
+        if (p.getBoolean(KEY_COLOR_FIX, false)) return;
+        p.edit().putBoolean(KEY_COLOR_FIX, true).apply();
+        if (p.getBoolean(KEY_DEFAULT_COLOR_CUSTOM, false)
+                && p.getInt(KEY_DEFAULT_COLOR, DEFAULT_COLOR) == DEFAULT_COLOR) {
+            p.edit().putBoolean(KEY_DEFAULT_COLOR_CUSTOM, false).apply();
+        }
+        try {
+            JSONArray array = new JSONArray(p.getString(KEY, "[]"));
+            boolean changed = false;
+            for (int i = 0; i < array.length(); i++) {
+                JSONObject item = array.getJSONObject(i);
+                if (item.optBoolean("colorCustom", false)
+                        && item.optInt("color", -1) == DEFAULT_COLOR) {
+                    item.put("colorCustom", false);
+                    item.put("color", -1);
+                    changed = true;
+                }
+            }
+            if (changed) p.edit().putString(KEY, array.toString()).apply();
+        } catch (JSONException ignored) { }
     }
 
     /** 当前是否自动给每个分类分配不同颜色。 */

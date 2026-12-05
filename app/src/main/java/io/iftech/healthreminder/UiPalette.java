@@ -205,12 +205,11 @@ final class UiPalette {
     }
 
     /**
-     * 分类分组卡片底色：直接用分类自己的淡色，只加一点透明。
-     * 不要再拿 SURFACE 去稀释——浅色主题的 SURFACE 是薄荷白，
-     * 混进去之后每个分类都会发绿，八种颜色看起来一样。
+     * 分类分组卡片底色：回到 beta225 的观感——直接用分类的中等粉彩色（categoryStroke）。
+     * 不要再拿 SURFACE 去稀释：浅色主题的 SURFACE 是薄荷白，混进去之后每个分类都发绿。
      */
     static int categoryCard(int kind) {
-        return cardAlpha(categoryFill(kind));
+        return categoryStroke(kind);
     }
 
     /** 分类标签/胶囊的淡色底，比卡片再轻一档，但同样保留自身色相。 */
@@ -242,16 +241,14 @@ final class UiPalette {
         return (a << 24) | (r << 16) | (g << 8) | b;
     }
 
-    /** 微习惯卡片底色：恢复到原版那种看得出来的淡紫（白底 20% 紫）。 */
+    /** 微习惯卡片底色：回到 beta225 的淡紫（薄荷白底 26% 紫）。 */
     static int habitCard() {
-        int base = darkTheme ? SURFACE : 0xffffffff;
-        return cardAlpha(mix(base, 0xffa56bff, darkTheme ? 0.30f : 0.20f));
+        return cardAlpha(mix(SURFACE, 0xffa56bff, 0.26f));
     }
 
-    /** 微习惯子任务底带：比紫卡深一档，色相不变。 */
+    /** 微习惯子任务底带：和任务卡一样只深一点点，不要显得比卡片重一阶。 */
     static int habitBand() {
-        int base = darkTheme ? SURFACE : 0xffffffff;
-        return mix(base, 0xffa56bff, darkTheme ? 0.44f : 0.32f);
+        return deepen(habitCard(), 0.10f);
     }
 
     static int categoryStroke(int kind) {

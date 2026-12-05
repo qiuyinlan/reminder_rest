@@ -725,8 +725,11 @@ public final class TaskActivity extends Activity {
                 if (next) futureExpanded = true;
                 reload();
             } else if (which == 6) {
-                TaskCategories.setAutoColors(this, !autoColors);
+                boolean next = !autoColors;
+                TaskCategories.setAutoColors(this, next);
                 reload();
+                Toast.makeText(this, next ? "分类颜色：自动分配" : "分类颜色：全部绿色",
+                        Toast.LENGTH_SHORT).show();
             } else if (which == 7) confirmResetToday();
             else confirmClearAll();
         });
@@ -1953,9 +1956,10 @@ public final class TaskActivity extends Activity {
         GradientDrawable band = new GradientDrawable();
         band.setCornerRadius(dp(12));
         if (colorKind >= 0) {
-            band.setColor(UiPalette.categoryStroke(colorKind));
+            // 和 beta225 一致：只比卡片深 12%，不要抢眼
+            band.setColor(UiPalette.deepen(UiPalette.categoryCard(colorKind), 0.12f));
         } else if (colorKind == -2) {
-            // 微习惯：紫卡配一条更深一档的紫带
+            // 微习惯：紫卡再深一点点
             band.setColor(UiPalette.habitBand());
         } else {
             band.setColor(UiPalette.blend(UiPalette.SURFACE, UiPalette.ACCENT, 0.07f));
