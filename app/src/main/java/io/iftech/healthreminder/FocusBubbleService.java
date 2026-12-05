@@ -8,6 +8,7 @@ import android.app.Service;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.res.Configuration;
 import android.graphics.Color;
 import android.graphics.PixelFormat;
 import android.graphics.Rect;
@@ -57,6 +58,9 @@ public final class FocusBubbleService extends Service {
     /** 贴边状态：0 悬浮、-1 贴左、1 贴右。 */
     private static final String KEY_EDGE = "edge_side";
     private static final String KEY_EDGE_Y = "edge_y";
+
+    /** 悬浮窗专用 Context：把字体放大到比 App 还大一点。 */
+    private Context viewContext;
 
     private WindowManager windowManager;
     private WindowManager.LayoutParams params;
@@ -174,6 +178,9 @@ public final class FocusBubbleService extends Service {
     public void onCreate() {
         super.onCreate();
         UiPalette.load(this);
+        Configuration scaled = new Configuration(getResources().getConfiguration());
+        scaled.fontScale = 1.35f;
+        viewContext = createConfigurationContext(scaled);
         startForeground(NOTICE_ID, buildNotice());
         windowManager = (WindowManager) getSystemService(WINDOW_SERVICE);
         showBubble();
@@ -223,11 +230,11 @@ public final class FocusBubbleService extends Service {
         undoBar.setGravity(Gravity.CENTER_VERTICAL);
         undoBar.setPadding(dp(10), dp(7), dp(10), dp(7));
         undoBar.setBackground(FormKit.round(this, 0xff333333, 12));
-        undoText = FormKit.text(this, "", 12, Color.WHITE, false);
+        undoText = FormKit.text(viewContext, "", 12, Color.WHITE, false);
         undoText.setSingleLine(true);
         undoText.setEllipsize(TextUtils.TruncateAt.END);
         undoBar.addView(undoText, new LinearLayout.LayoutParams(0, -2, 1f));
-        TextView undoNow = FormKit.text(this, "撤回", 12, UiPalette.ACCENT, true);
+        TextView undoNow = FormKit.text(viewContext, "撤回", 12, UiPalette.ACCENT, true);
         undoNow.setPadding(dp(10), 0, dp(2), 0);
         undoNow.setOnClickListener(v -> undoSetCurrent());
         undoBar.addView(undoNow);
@@ -247,13 +254,13 @@ public final class FocusBubbleService extends Service {
         dot.setBackground(dotShape);
         head.addView(dot, new LinearLayout.LayoutParams(dp(7), dp(7)));
 
-        TextView label = FormKit.text(this, "正在做", 10, UiPalette.MUTED, true);
+        TextView label = FormKit.text(viewContext, "正在做", 10, UiPalette.MUTED, true);
         LinearLayout.LayoutParams labelParams = new LinearLayout.LayoutParams(-2, -2);
         labelParams.leftMargin = dp(6);
         head.addView(label, labelParams);
 
         // 放大按钮「紧跟在「正在做」右边（收起态不显示）
-        expandAppView = FormKit.text(this, "🔍", 13, UiPalette.ACCENT, true);
+        expandAppView = FormKit.text(viewContext, "🔍", 13, UiPalette.ACCENT, true);
         expandAppView.setGravity(Gravity.CENTER);
         expandAppView.setContentDescription("打开当前页面");
         expandAppView.setPadding(dp(8), dp(2), dp(8), dp(2));
@@ -266,11 +273,11 @@ public final class FocusBubbleService extends Service {
         headSpacer = spacer;
         head.addView(spacer, new LinearLayout.LayoutParams(1, 1, 0f));
 
-        elapsedView = FormKit.text(this, "", 10, UiPalette.MUTED, false);
+        elapsedView = FormKit.text(viewContext, "", 10, UiPalette.MUTED, false);
         head.addView(elapsedView);
 
         // 展开态的收起按钮（只在展开时出现，避免误触）
-        collapseView = FormKit.text(this, "－", 14, UiPalette.ACCENT, true);
+        collapseView = FormKit.text(viewContext, "－", 14, UiPalette.ACCENT, true);
         collapseView.setGravity(Gravity.CENTER);
         collapseView.setContentDescription("收起");
         collapseView.setPadding(dp(8), dp(1), dp(2), dp(1));
@@ -282,7 +289,7 @@ public final class FocusBubbleService extends Service {
         });
         headerBox.addView(head);
 
-        titleView = FormKit.text(this, "", 13, UiPalette.INK, true);
+        titleView = FormKit.text(viewContext, "", 13, UiPalette.INK, true);
         titleView.setMaxLines(1);
         titleView.setEllipsize(TextUtils.TruncateAt.END);
         LinearLayout.LayoutParams titleParams = new LinearLayout.LayoutParams(-1, -2);
@@ -333,26 +340,8 @@ public final class FocusBubbleService extends Service {
         stepBox.setOrientation(LinearLayout.VERTICAL);
         nowBox.addView(stepBox, new LinearLayout.LayoutParams(-1, -2));
 
-        LinearLayout ideaHead = new LinearLayout(this);
-        ideaHead.setGravity(Gravity.CENTER_VERTICAL);
-        ideaHead.addView(FormKit.text(this, "刚想到的", 11, UiPalette.MUTED, true),
-                new LinearLayout.LayoutParams(0, -2, 1f));
-        countView = FormKit.text(this, "", 11, UiPalette.ACCENT, true);
-        ideaHead.addView(countView);
-        nowBox.addView(ideaHead);
-
-        ideaContainer = new LinearLayout(this);
-        ideaContainer.setOrientation(LinearLayout.VERTICAL);
-        LinearLayout.LayoutParams ideasParams = new LinearLayout.LayoutParams(-1, -2);
-        ideasParams.topMargin = dp(2);
-        nowBox.addView(ideaContainer, ideasParams);
-
+        // 宝箱的任务不在这里铺开：顶部「宝箱」分区里有完整的一份
         nowBox.addView(buildInputRow(), new LinearLayout.LayoutParams(-1, -2));
-
-        // 已完成的想法收在最底部
-        doneBox = new LinearLayout(this);
-        doneBox.setOrientation(LinearLayout.VERTICAL);
-        nowBox.addView(doneBox, new LinearLayout.LayoutParams(-1, -2));
 
         params = new WindowManager.LayoutParams(
                 WindowManager.LayoutParams.WRAP_CONTENT,
@@ -395,11 +384,11 @@ public final class FocusBubbleService extends Service {
         musicRowView.setPadding(dp(10), dp(7), dp(10), dp(7));
         musicRowView.setBackground(FormKit.round(this, UiPalette.SOFT, 10));
 
-        musicLabel = FormKit.text(this, "", 12, UiPalette.INK, true);
+        musicLabel = FormKit.text(viewContext, "", 12, UiPalette.INK, true);
         musicLabel.setSingleLine(true);
         musicRowView.addView(musicLabel, new LinearLayout.LayoutParams(0, -2, 1f));
 
-        musicState = FormKit.text(this, "", 10, UiPalette.MUTED, true);
+        musicState = FormKit.text(viewContext, "", 10, UiPalette.MUTED, true);
         LinearLayout.LayoutParams stateParams = new LinearLayout.LayoutParams(-2, -2);
         stateParams.leftMargin = dp(6);
         musicRowView.addView(musicState, stateParams);
@@ -453,7 +442,7 @@ public final class FocusBubbleService extends Service {
         row.setLayoutParams(rowParams);
 
         // 模式标签：记想法 / 加步骤
-        modeView = FormKit.text(this, "想法", 10, UiPalette.MUTED, true);
+        modeView = FormKit.text(viewContext, "想法", 10, UiPalette.MUTED, true);
         modeView.setGravity(Gravity.CENTER);
         modeView.setPadding(dp(6), dp(5), dp(6), dp(5));
         modeView.setBackground(FormKit.round(this, UiPalette.SOFT, 8));
@@ -470,7 +459,7 @@ public final class FocusBubbleService extends Service {
         row.addView(modeView, modeParams);
 
         ideaDraft = liveText(ideaInput, ideaDraft);
-        ideaInput = new EditText(this);
+        ideaInput = new EditText(viewContext);
         ideaInput.setHint("记一件，别现在做");
         ideaInput.setTextSize(12);
         ideaInput.setSingleLine(true);
@@ -496,7 +485,7 @@ public final class FocusBubbleService extends Service {
         });
         row.addView(ideaInput, new LinearLayout.LayoutParams(0, dp(36), 1f));
 
-        TextView plus = FormKit.text(this, "＋", 16, Color.WHITE, true);
+        TextView plus = FormKit.text(viewContext, "＋", 16, Color.WHITE, true);
         plus.setGravity(Gravity.CENTER);
         plus.setBackground(FormKit.round(this, UiPalette.ACCENT, 10));
         plus.setOnClickListener(v -> submitInput());
@@ -1005,14 +994,14 @@ public final class FocusBubbleService extends Service {
         for (FocusStore.TaskSlot slot : new FocusStore.TaskSlot[]{main, sub1, sub2}) {
             if (slot.isEmpty()) continue;
             any = true;
-            TextView name = FormKit.text(this, slot.title, 12, UiPalette.INK, true);
+            TextView name = FormKit.text(viewContext, slot.title, 12, UiPalette.INK, true);
             name.setMaxLines(1);
             name.setEllipsize(TextUtils.TruncateAt.END);
             name.setMaxWidth(dp(170));
             names.addView(name, new LinearLayout.LayoutParams(-2, -2));
         }
         if (!any) {
-            names.addView(FormKit.text(this, "还没挑任务", 11, UiPalette.MUTED, false));
+            names.addView(FormKit.text(viewContext, "还没挑任务", 11, UiPalette.MUTED, false));
         }
         names.setContentDescription("展开任务列表");
         names.setPadding(0, dp(2), 0, dp(2));
@@ -1031,7 +1020,7 @@ public final class FocusBubbleService extends Service {
         shape.setCornerRadius(dp(4));
         shape.setColor(done ? UiPalette.ACCENT : Color.TRANSPARENT);
         if (!done) shape.setStroke(dp(1), UiPalette.DISABLED);
-        TextView box = FormKit.text(this, done ? "✓" : "", 9,
+        TextView box = FormKit.text(viewContext, done ? "✓" : "", 9,
                 done ? Color.WHITE : UiPalette.DISABLED, true);
         box.setGravity(Gravity.CENTER);
         box.setBackground(shape);
@@ -1115,7 +1104,7 @@ public final class FocusBubbleService extends Service {
         if (!sub2.isEmpty()) content.addView(buildSlotStatusRow("支线 2", sub2));
 
         if (content.getChildCount() == 0) {
-            TextView empty = FormKit.text(this, "还没选任务", 11, UiPalette.MUTED, false);
+            TextView empty = FormKit.text(viewContext, "还没选任务", 11, UiPalette.MUTED, false);
             empty.setPadding(0, dp(4), 0, dp(4));
             content.addView(empty);
         }
@@ -1133,7 +1122,7 @@ public final class FocusBubbleService extends Service {
         for (int i = 0; i < names.length; i++) {
             final int index = i;
             boolean active = boardTab == i;
-            TextView chip = FormKit.text(this, names[i], 10,
+            TextView chip = FormKit.text(viewContext, names[i], 10,
                     active ? Color.WHITE : UiPalette.MUTED, true);
             chip.setGravity(Gravity.CENTER);
             chip.setPadding(dp(6), dp(4), dp(6), dp(4));
@@ -1166,7 +1155,7 @@ public final class FocusBubbleService extends Service {
         }
 
         if (pending.isEmpty() && habits.isEmpty()) {
-            TextView empty = FormKit.text(this, "今天都做完了", 11, UiPalette.MUTED, false);
+            TextView empty = FormKit.text(viewContext, "今天都做完了", 11, UiPalette.MUTED, false);
             empty.setPadding(0, dp(4), 0, dp(4));
             slotBox.addView(empty);
         }
@@ -1188,7 +1177,7 @@ public final class FocusBubbleService extends Service {
     }
 
     private View buildBoardSectionLabel(String label) {
-        TextView view = FormKit.text(this, label, 10, UiPalette.MUTED, true);
+        TextView view = FormKit.text(viewContext, label, 10, UiPalette.MUTED, true);
         view.setPadding(dp(2), dp(8), dp(2), dp(3));
         return view;
     }
@@ -1202,7 +1191,7 @@ public final class FocusBubbleService extends Service {
         row.addView(buildCheckBox("完成 " + title, onCheck),
                 new LinearLayout.LayoutParams(dp(15), dp(15)));
 
-        TextView name = FormKit.text(this, title, 11, UiPalette.INK, false);
+        TextView name = FormKit.text(viewContext, title, 11, UiPalette.INK, false);
         name.setMaxLines(1);
         name.setEllipsize(TextUtils.TruncateAt.END);
         LinearLayout.LayoutParams nameParams = new LinearLayout.LayoutParams(0, -2, 1f);
@@ -1211,7 +1200,7 @@ public final class FocusBubbleService extends Service {
 
         // 右边箭头：设为当前主线任务并切换到「现在」分区（切换后给撤回条）
         if (ruleId >= 0) {
-            TextView toNow = FormKit.text(this, "›", 11, UiPalette.MUTED, true);
+            TextView toNow = FormKit.text(viewContext, "›", 11, UiPalette.MUTED, true);
             toNow.setGravity(Gravity.CENTER);
             toNow.setPadding(dp(4), 0, dp(2), 0);
             toNow.setContentDescription("设为现在正在做的事");
@@ -1350,7 +1339,7 @@ public final class FocusBubbleService extends Service {
         row.setLayoutParams(rowParams);
 
         taskDraft = liveText(taskInput, taskDraft);
-        taskInput = new EditText(this);
+        taskInput = new EditText(viewContext);
         taskInput.setHint("加一个任务");
         taskInput.setTextSize(12);
         taskInput.setSingleLine(true);
@@ -1375,7 +1364,7 @@ public final class FocusBubbleService extends Service {
         });
         row.addView(taskInput, new LinearLayout.LayoutParams(0, dp(34), 1f));
 
-        TextView plus = FormKit.text(this, "＋", 15, Color.WHITE, true);
+        TextView plus = FormKit.text(viewContext, "＋", 15, Color.WHITE, true);
         plus.setGravity(Gravity.CENTER);
         plus.setBackground(FormKit.round(this, UiPalette.ACCENT, 9));
         plus.setOnClickListener(v -> submitTaskItem());
@@ -1414,17 +1403,32 @@ public final class FocusBubbleService extends Service {
         }
 
         if (pending.isEmpty() && finished.isEmpty()) {
-            TextView empty = FormKit.text(this, "宝箱是空的", 11, UiPalette.MUTED, false);
+            TextView empty = FormKit.text(viewContext, "宝箱是空的", 11, UiPalette.MUTED, false);
             empty.setPadding(0, dp(4), 0, dp(4));
             slotBox.addView(empty);
         } else {
             if (pending.isEmpty()) {
-                TextView doneAll = FormKit.text(this, "都做完了", 11, UiPalette.MUTED, false);
+                TextView doneAll = FormKit.text(viewContext, "都做完了", 11, UiPalette.MUTED, false);
                 doneAll.setPadding(0, dp(4), 0, dp(4));
                 slotBox.addView(doneAll);
-            }
-            for (BoardStore.Item item : pending) {
-                slotBox.addView(buildChestRow(item));
+            } else {
+                LinearLayout head = new LinearLayout(this);
+                head.setGravity(Gravity.CENTER_VERTICAL);
+                head.setPadding(0, dp(4), 0, dp(2));
+                head.addView(FormKit.text(viewContext,
+                        (boardPendingOpen ? "待处理 " + pending.size() + " ⌃"
+                                : "待处理 " + pending.size() + " ⌄"),
+                        10, UiPalette.MUTED, true), new LinearLayout.LayoutParams(0, -2, 1f));
+                head.setOnClickListener(v -> {
+                    boardPendingOpen = !boardPendingOpen;
+                    render();
+                });
+                slotBox.addView(head);
+                if (boardPendingOpen) {
+                    for (BoardStore.Item item : pending) {
+                        slotBox.addView(buildChestRow(item));
+                    }
+                }
             }
 
             // 已完成收进底部折叠，不占主列表
@@ -1432,7 +1436,7 @@ public final class FocusBubbleService extends Service {
                 LinearLayout head = new LinearLayout(this);
                 head.setGravity(Gravity.CENTER_VERTICAL);
                 head.setPadding(0, dp(4), 0, dp(2));
-                head.addView(FormKit.text(this,
+                head.addView(FormKit.text(viewContext,
                         (boardDoneOpen ? "已完成 ⌃" : "已完成 ⌄"),
                         10, UiPalette.MUTED, true), new LinearLayout.LayoutParams(0, -2, 1f));
                 head.setOnClickListener(v -> {
@@ -1457,9 +1461,9 @@ public final class FocusBubbleService extends Service {
 
         LinearLayout head = new LinearLayout(this);
         head.setGravity(Gravity.CENTER_VERTICAL);
-        head.addView(FormKit.text(this, "今天 · 复盘", 10, UiPalette.MUTED, true),
+        head.addView(FormKit.text(viewContext, "今天 · 复盘", 10, UiPalette.MUTED, true),
                 new LinearLayout.LayoutParams(0, -2, 1f));
-        TextView copy = FormKit.text(this, "复制", 10, UiPalette.ACCENT, true);
+        TextView copy = FormKit.text(viewContext, "复制", 10, UiPalette.ACCENT, true);
         copy.setPadding(dp(6), dp(4), dp(2), dp(4));
         copy.setContentDescription("复制今天的复盘");
         copy.setOnClickListener(v -> ReviewDialogs.copyToday(this));
@@ -1468,7 +1472,7 @@ public final class FocusBubbleService extends Service {
 
         List<ReviewStore.Entry> entries = ReviewStore.today(this);
         if (entries.isEmpty()) {
-            TextView empty = FormKit.text(this, "今天还没写。", 12, UiPalette.MUTED, false);
+            TextView empty = FormKit.text(viewContext, "今天还没写。", 12, UiPalette.MUTED, false);
             empty.setPadding(0, dp(4), 0, dp(2));
             slotBox.addView(empty);
         } else {
@@ -1481,13 +1485,13 @@ public final class FocusBubbleService extends Service {
                 line.setPadding(0, dp(4), 0, 0);
                 line.setContentDescription("复盘记录，长按打开复盘页");
                 if (entry.at > 0) {
-                    TextView time = FormKit.text(this, ReviewStore.clock(entry.at), 9,
+                    TextView time = FormKit.text(viewContext, ReviewStore.clock(entry.at), 9,
                             REVIEW_TIME_INK, true);
                     LinearLayout.LayoutParams timeParams = new LinearLayout.LayoutParams(-2, -2);
                     timeParams.rightMargin = dp(6);
                     line.addView(time, timeParams);
                 }
-                TextView text = FormKit.text(this, entry.text, 12, UiPalette.INK, false);
+                TextView text = FormKit.text(viewContext, entry.text, 12, UiPalette.INK, false);
                 text.setMaxLines(2);
                 text.setEllipsize(TextUtils.TruncateAt.END);
                 line.addView(text, new LinearLayout.LayoutParams(0, -2, 1f));
@@ -1507,7 +1511,7 @@ public final class FocusBubbleService extends Service {
         row.setLayoutParams(rowParams);
 
         reviewDraft = liveText(reviewInput, reviewDraft);
-        reviewInput = new EditText(this);
+        reviewInput = new EditText(viewContext);
         reviewInput.setHint(entries.isEmpty() ? "写一句今天" : "接着写");
         reviewInput.setTextSize(12);
         reviewInput.setInputType(InputType.TYPE_CLASS_TEXT
@@ -1531,7 +1535,7 @@ public final class FocusBubbleService extends Service {
         });
         row.addView(reviewInput, new LinearLayout.LayoutParams(0, dp(36), 1f));
 
-        TextView plus = FormKit.text(this, "＋", 16, Color.WHITE, true);
+        TextView plus = FormKit.text(viewContext, "＋", 16, Color.WHITE, true);
         plus.setGravity(Gravity.CENTER);
         plus.setBackground(FormKit.round(this, UiPalette.ACCENT, 10));
         plus.setOnClickListener(v -> submitReview());
@@ -1579,7 +1583,7 @@ public final class FocusBubbleService extends Service {
             row.addView(dot, new LinearLayout.LayoutParams(dp(6), dp(6)));
         }
 
-        TextView name = FormKit.text(this, item.title, 11,
+        TextView name = FormKit.text(viewContext, item.title, 11,
                 item.done ? UiPalette.MUTED : UiPalette.INK, false);
         name.setMaxLines(1);
         name.setEllipsize(TextUtils.TruncateAt.END);
@@ -1599,7 +1603,7 @@ public final class FocusBubbleService extends Service {
         row.setLayoutParams(rowParams);
 
         boardDraft = liveText(boardInput, boardDraft);
-        boardInput = new EditText(this);
+        boardInput = new EditText(viewContext);
         boardInput.setHint("往宝箱放一条");
         boardInput.setTextSize(12);
         boardInput.setSingleLine(true);
@@ -1624,7 +1628,7 @@ public final class FocusBubbleService extends Service {
         });
         row.addView(boardInput, new LinearLayout.LayoutParams(0, dp(34), 1f));
 
-        TextView plus = FormKit.text(this, "＋", 15, Color.WHITE, true);
+        TextView plus = FormKit.text(viewContext, "＋", 15, Color.WHITE, true);
         plus.setGravity(Gravity.CENTER);
         plus.setBackground(FormKit.round(this, UiPalette.ACCENT, 9));
         plus.setOnClickListener(v -> submitBoardItem());
@@ -1665,12 +1669,12 @@ public final class FocusBubbleService extends Service {
 
         row.addView(buildSlotCheckBox(slot), new LinearLayout.LayoutParams(dp(16), dp(16)));
 
-        TextView labelView = FormKit.text(this, label, 10, UiPalette.MUTED, true);
+        TextView labelView = FormKit.text(viewContext, label, 10, UiPalette.MUTED, true);
         LinearLayout.LayoutParams labelParams = new LinearLayout.LayoutParams(-2, -2);
         labelParams.leftMargin = dp(6);
         row.addView(labelView, labelParams);
 
-        TextView titleView = FormKit.text(this, slot.title, 11,
+        TextView titleView = FormKit.text(viewContext, slot.title, 11,
                 slot.isRunning() ? UiPalette.ACCENT : UiPalette.INK, true);
         titleView.setMaxLines(1);
         titleView.setEllipsize(TextUtils.TruncateAt.END);
@@ -1678,7 +1682,7 @@ public final class FocusBubbleService extends Service {
         titleParams.leftMargin = dp(4);
         row.addView(titleView, titleParams);
 
-        TextView elapsedView = FormKit.text(this,
+        TextView elapsedView = FormKit.text(viewContext,
                 slot.isRunning() ? elapsedText(slot.startedAt) : "",
                 9, UiPalette.MUTED, false);
         row.addView(elapsedView);
@@ -1711,11 +1715,11 @@ public final class FocusBubbleService extends Service {
         countView.setText(pending.isEmpty() ? "" : String.valueOf(pending.size()));
 
         if (ideas.isEmpty()) {
-            TextView empty = FormKit.text(this, "还没记东西", 11, UiPalette.MUTED, false);
+            TextView empty = FormKit.text(viewContext, "还没记东西", 11, UiPalette.MUTED, false);
             empty.setPadding(0, dp(5), 0, dp(3));
             ideaContainer.addView(empty);
         } else if (pending.isEmpty()) {
-            TextView empty = FormKit.text(this, "都完成了", 11, UiPalette.MUTED, false);
+            TextView empty = FormKit.text(viewContext, "都完成了", 11, UiPalette.MUTED, false);
             empty.setPadding(0, dp(5), 0, dp(3));
             ideaContainer.addView(empty);
         } else {
@@ -1729,7 +1733,7 @@ public final class FocusBubbleService extends Service {
         LinearLayout head = new LinearLayout(this);
         head.setGravity(Gravity.CENTER_VERTICAL);
         head.setPadding(0, dp(4), 0, dp(2));
-        head.addView(FormKit.text(this,
+        head.addView(FormKit.text(viewContext,
                 (doneIdeasOpen ? "已完成 ⌃" : "已完成 ⌄"),
                 10, UiPalette.MUTED, true), new LinearLayout.LayoutParams(0, -2, 1f));
         head.setOnClickListener(v -> {
@@ -1760,7 +1764,7 @@ public final class FocusBubbleService extends Service {
         boxShape.setShape(GradientDrawable.OVAL);
         boxShape.setColor(done ? UiPalette.ACCENT : Color.TRANSPARENT);
         if (!done) boxShape.setStroke(dp(1), UiPalette.DISABLED);
-        TextView box = FormKit.text(this, done ? "✓" : "", 8,
+        TextView box = FormKit.text(viewContext, done ? "✓" : "", 8,
                 done ? Color.WHITE : UiPalette.DISABLED, true);
         box.setGravity(Gravity.CENTER);
         box.setBackground(boxShape);
@@ -1768,7 +1772,7 @@ public final class FocusBubbleService extends Service {
         row.addView(box, new LinearLayout.LayoutParams(dp(15), dp(15)));
         box.setOnClickListener(v -> toggleIdeaDone(idea, ruleId, title, dayStart));
 
-        TextView name = FormKit.text(this, title, 12,
+        TextView name = FormKit.text(viewContext, title, 12,
                 done ? UiPalette.MUTED : UiPalette.INK, false);
         name.setMaxLines(1);
         name.setEllipsize(TextUtils.TruncateAt.END);
@@ -1781,7 +1785,7 @@ public final class FocusBubbleService extends Service {
         row.addView(name, nameParams);
 
         if (!done) {
-            TextView take = FormKit.text(this, "↗", 13, UiPalette.ACCENT, true);
+            TextView take = FormKit.text(viewContext, "↗", 13, UiPalette.ACCENT, true);
             take.setPadding(dp(8), 0, dp(2), 0);
             take.setContentDescription("设为现在");
             take.setOnClickListener(v -> takeIdea(idea));
@@ -1888,10 +1892,10 @@ public final class FocusBubbleService extends Service {
 
         LinearLayout head = new LinearLayout(this);
         head.setGravity(Gravity.CENTER_VERTICAL);
-        head.addView(FormKit.text(this, "步骤", 11, UiPalette.MUTED, true),
+        head.addView(FormKit.text(viewContext, "步骤", 11, UiPalette.MUTED, true),
                 new LinearLayout.LayoutParams(0, -2, 1f));
         if (!subs.isEmpty()) {
-            head.addView(FormKit.text(this, done + " / " + subs.size(), 11,
+            head.addView(FormKit.text(viewContext, done + " / " + subs.size(), 11,
                     done >= subs.size() ? UiPalette.ACCENT : UiPalette.MUTED, true));
         }
         LinearLayout.LayoutParams headParams = new LinearLayout.LayoutParams(-1, -2);
@@ -1923,13 +1927,13 @@ public final class FocusBubbleService extends Service {
             cbShape.setCornerRadius(dp(3));
             cbShape.setColor(subDone ? UiPalette.ACCENT : Color.TRANSPARENT);
             cbShape.setStroke(dp(1), subDone ? Color.TRANSPARENT : UiPalette.DISABLED);
-            TextView cb = FormKit.text(this, subDone ? "✓" : "", 9,
+            TextView cb = FormKit.text(viewContext, subDone ? "✓" : "", 9,
                     subDone ? Color.WHITE : UiPalette.DISABLED, true);
             cb.setGravity(Gravity.CENTER);
             cb.setBackground(cbShape);
             box.addView(cb, new LinearLayout.LayoutParams(dp(14), dp(14)));
 
-            TextView name = FormKit.text(this, sub.title, 12,
+            TextView name = FormKit.text(viewContext, sub.title, 12,
                     subDone ? UiPalette.MUTED : UiPalette.INK, false);
             name.setMaxLines(1);
             name.setEllipsize(TextUtils.TruncateAt.END);
@@ -1946,7 +1950,7 @@ public final class FocusBubbleService extends Service {
             flow.addView(box, new LinearLayout.LayoutParams(-2, -2));
 
             if (i < subs.size() - 1) {
-                TextView arrow = FormKit.text(this, "→", 10, UiPalette.DISABLED, false);
+                TextView arrow = FormKit.text(viewContext, "→", 10, UiPalette.DISABLED, false);
                 LinearLayout.LayoutParams arrowParams = new LinearLayout.LayoutParams(-2, -2);
                 arrowParams.leftMargin = dp(5);
                 arrowParams.rightMargin = dp(5);
@@ -2016,6 +2020,8 @@ public final class FocusBubbleService extends Service {
     private String reviewDraft = "";
     /** 宝箱已完成区是否展开。 */
     private boolean boardDoneOpen;
+    /** 宝箱待处理列表是否展开。 */
+    private boolean boardPendingOpen = true;
 
     /** 输入框里现在的字；视图还没建出来就用上次的草稿。 */
     private String liveText(EditText field, String draft) {

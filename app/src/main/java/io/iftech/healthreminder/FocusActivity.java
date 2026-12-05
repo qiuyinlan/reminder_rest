@@ -52,6 +52,8 @@ public final class FocusActivity extends Activity {
     private TextView sub2Elapsed;
 
     private boolean pickerOpen;
+    /** 「宝箱」那一节的任务列表是否展开。 */
+    private boolean boardOpen = true;
     /** 刚从系统设置里授权回来，落地就自动把悬浮条打开。 */
     private boolean pendingBubble;
     private String doneBanner = "";
@@ -162,8 +164,7 @@ public final class FocusActivity extends Activity {
         }
         container.addView(buildIdeaSection());
         container.addView(buildBubbleCard());
-        container.addView(buildFooter());
-        refreshLiveTexts();
+                refreshLiveTexts();
         // 任务槽位变了就让悬浮条马上跟着改，不用等它自己轮询
         FocusBubbleService.refreshNow(this);
     }
@@ -545,7 +546,7 @@ public final class FocusActivity extends Activity {
         if (slot.isEmpty()) return;
 
         FormKit.options(this, slot.title,
-                new String[]{"放回「刚想到的」", "先放下，不记录"}, -1, which -> {
+                new String[]{"放回宝箱", "先放下，不记录"}, -1, which -> {
                     if (which == 0 && !slot.title.isEmpty()) {
                         FocusStore.addIdea(this, slot.title, slot.ruleId);
                     }
@@ -867,7 +868,8 @@ public final class FocusActivity extends Activity {
 
         LinearLayout head = new LinearLayout(this);
         head.setGravity(Gravity.CENTER_VERTICAL);
-        head.addView(text("刚想到的", 14, UiPalette.INK, true));
+        head.addView(text("宝箱", 14, UiPalette.INK, true),
+                new LinearLayout.LayoutParams(0, -2, 1f));
 
         final List<FocusStore.Idea> ideas = FocusStore.ideas(this);
         if (!ideas.isEmpty()) {
@@ -878,11 +880,17 @@ public final class FocusActivity extends Activity {
             countParams.leftMargin = dp(8);
             head.addView(count, countParams);
         }
-        section.addView(head);
 
-        TextView hint = text("和宝箱同一份清单：记下的会进宝箱，宝箱里的任务也会出现在这里。", 12, UiPalette.MUTED, false);
-        hint.setPadding(0, dp(4), 0, dp(10));
-        section.addView(hint);
+        TextView toggle = text(boardOpen ? "⌃" : "⌄", 13, UiPalette.MUTED, true);
+        toggle.setPadding(dp(8), dp(2), dp(2), dp(2));
+        LinearLayout.LayoutParams toggleParams = new LinearLayout.LayoutParams(-2, -2);
+        toggleParams.leftMargin = dp(4);
+        head.addView(toggle, toggleParams);
+        head.setOnClickListener(v -> {
+            boardOpen = !boardOpen;
+            render();
+        });
+        section.addView(head);
 
         LinearLayout inputRow = new LinearLayout(this);
         inputRow.setGravity(Gravity.CENTER_VERTICAL);
@@ -897,9 +905,11 @@ public final class FocusActivity extends Activity {
         LinearLayout.LayoutParams addParams = new LinearLayout.LayoutParams(dp(70), dp(48));
         addParams.leftMargin = dp(8);
         inputRow.addView(add, addParams);
-        section.addView(inputRow);
+        LinearLayout.LayoutParams inputParams = new LinearLayout.LayoutParams(-1, -2);
+        inputParams.topMargin = dp(10);
+        section.addView(inputRow, inputParams);
 
-        if (!ideas.isEmpty()) {
+        if (!ideas.isEmpty() && boardOpen) {
             section.addView(buildIdeaCard(ideas));
         }
         return section;
@@ -1239,12 +1249,6 @@ public final class FocusActivity extends Activity {
                 on ? UiPalette.ACCENT : UiPalette.MUTED, true));
         card.addView(row);
 
-        TextView hint = text(on
-                ? "退出 App 后也浮在屏幕上，点它回到这一页，长按收起"
-                : "打开后退出 App 也能看到正在做的事", 11, UiPalette.MUTED, false);
-        hint.setPadding(0, dp(4), 0, 0);
-        card.addView(hint);
-
         card.setOnClickListener(v -> toggleBubble());
         return card;
     }
@@ -1270,13 +1274,6 @@ public final class FocusActivity extends Activity {
         FocusBubbleService.setOn(this, true);
         FocusBubbleService.start(this);
         render();
-    }
-
-    private View buildFooter() {
-        TextView footer = text("这里只留当前这一件 · 其他都在「刚想到的」", 11, UiPalette.MUTED, false);
-        footer.setGravity(Gravity.CENTER);
-        footer.setPadding(0, dp(20), 0, dp(8));
-        return footer;
     }
 
     // ------------------------------------------------------------ 小工具

@@ -42,6 +42,7 @@ public final class BoardActivity extends Activity {
     private final List<BoardStore.Item> items = new ArrayList<>();
     private int composerType = BoardStore.TYPE_TASK;
     private boolean completedOpen;
+    private boolean inboxOpen = true;
 
     /** 多选模式 / 拖动排序用到的状态 */
     private boolean selectMode;
@@ -134,7 +135,6 @@ public final class BoardActivity extends Activity {
         container.removeAllViews();
         container.addView(buildDrawCard());
         container.addView(buildListArea());
-        container.addView(footer());
         updateSelectionBar();
     }
 
@@ -168,8 +168,7 @@ public final class BoardActivity extends Activity {
         }
         head.addView(row);
 
-        TextView meta = text("不紧急的先丢进来，攒着慢慢处理 · 共 " + items.size() + " 条",
-                12, UiPalette.MUTED, false);
+        TextView meta = text("共 " + items.size() + " 条", 12, UiPalette.MUTED, false);
         LinearLayout.LayoutParams metaParams = new LinearLayout.LayoutParams(-1, -2);
         metaParams.topMargin = dp(3);
         head.addView(meta, metaParams);
@@ -313,16 +312,25 @@ public final class BoardActivity extends Activity {
         pendingDisplay = pending;
         pendingRowViews.clear();
 
+        boolean showPending = inboxOpen || selectMode;
         if (!pending.isEmpty()) {
-            area.addView(sectionLabel("收件箱"));
-            LinearLayout card = TaskRowKit.groupCard(this);
-            for (int i = 0; i < pending.size(); i++) {
-                if (i > 0) card.addView(TaskRowKit.divider(this));
-                View itemRow = buildItemRow(pending.get(i));
-                pendingRowViews.add(itemRow);
-                card.addView(itemRow);
+            View head = TaskRowKit.sectionHeader(this, "收件箱",
+                    String.valueOf(pending.size()), showPending ? "⌃" : "⌄", null);
+            head.setOnClickListener(v -> {
+                inboxOpen = !inboxOpen;
+                render();
+            });
+            area.addView(head);
+            if (showPending) {
+                LinearLayout card = TaskRowKit.groupCard(this);
+                for (int i = 0; i < pending.size(); i++) {
+                    if (i > 0) card.addView(TaskRowKit.divider(this));
+                    View itemRow = buildItemRow(pending.get(i));
+                    pendingRowViews.add(itemRow);
+                    card.addView(itemRow);
+                }
+                area.addView(card);
             }
-            area.addView(card);
         } else {
             area.addView(sectionLabel("收件箱"));
             TextView empty = text("还没有东西，下面随手记一条", 12, UiPalette.MUTED, false);

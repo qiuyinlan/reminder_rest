@@ -443,13 +443,15 @@ public final class TaskActivity extends Activity {
             LinearLayout dateRow = new LinearLayout(this);
             dateRow.setGravity(Gravity.CENTER_VERTICAL);
             // 日历图标：点开整月日历，可以左右切月份，点哪天就看哪天的任务
-            TextView dateIcon = text("\uD83D\uDCC5", 15, UiPalette.ACCENT, true);
-            dateIcon.setGravity(Gravity.CENTER);
-            dateIcon.setPadding(dp(10), dp(5), dp(10), dp(5));
-            dateIcon.setBackground(FormKit.round(this, UiPalette.PALE, 12));
-            dateIcon.setContentDescription("打开日历选择日期");
-            dateIcon.setOnClickListener(v -> pickSelectedDay());
-            dateRow.addView(dateIcon);
+            LinearLayout dateButton = new LinearLayout(this);
+            dateButton.setGravity(Gravity.CENTER);
+            dateButton.setPadding(dp(9), dp(6), dp(9), dp(6));
+            dateButton.setBackground(FormKit.round(this, UiPalette.PALE, 12));
+            dateButton.setContentDescription("打开日历选择日期");
+            dateButton.addView(new CalendarIconView(this),
+                    new LinearLayout.LayoutParams(dp(18), dp(18)));
+            dateButton.setOnClickListener(v -> pickSelectedDay());
+            dateRow.addView(dateButton);
 
             TextView dateLabel = text(selectedDayLabel(), 12, UiPalette.MUTED, false);
             LinearLayout.LayoutParams dateLabelParams = new LinearLayout.LayoutParams(-2, -2);
@@ -1085,11 +1087,21 @@ public final class TaskActivity extends Activity {
 
     /** 分类分组容器：卡片底色跟着分类颜色走；colorKind < 0 时用普通卡底色。 */
     private LinearLayout groupCard(int colorKind) {
+        return cardWithColor(colorKind >= 0
+                ? UiPalette.categoryCard(colorKind) : UiPalette.SURFACE);
+    }
+
+    /** 微习惯卡片：用独立的颜色，和任务分类区分开。 */
+    private LinearLayout habitCard() {
+        return cardWithColor(UiPalette.habitCard());
+    }
+
+    private LinearLayout cardWithColor(int color) {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
         GradientDrawable bg = new GradientDrawable();
         bg.setCornerRadius(dp(16));
-        bg.setColor(colorKind >= 0 ? UiPalette.categoryCard(colorKind) : UiPalette.SURFACE);
+        bg.setColor(color);
         card.setBackground(bg);
         card.setClipToOutline(true);
         card.setElevation(dp(2));
@@ -1152,7 +1164,7 @@ public final class TaskActivity extends Activity {
             else pendingHabits.add(habit);
         }
 
-        LinearLayout card = groupCard();
+        LinearLayout card = habitCard();
         if (todayHabits.isEmpty()) {
             LinearLayout emptyBox = new LinearLayout(this);
             emptyBox.setOrientation(LinearLayout.VERTICAL);
@@ -1197,7 +1209,7 @@ public final class TaskActivity extends Activity {
             section.addView(doneHeader);
 
             if (habitDoneExpanded) {
-                LinearLayout doneCard = groupCard();
+                LinearLayout doneCard = habitCard();
                 for (int i = 0; i < doneHabits.size(); i++) {
                     if (i > 0) addDivider(doneCard);
                     doneCard.addView(buildHabitRow(doneHabits.get(i), dayStart));

@@ -148,11 +148,21 @@ final class TaskRowKit {
 
     /** 分类分组卡片：整张卡底色跟着分类颜色走；colorKind < 0 时保持普通卡底色。 */
     static LinearLayout groupCard(Context context, int colorKind) {
+        return cardWithColor(context, colorKind >= 0
+                ? UiPalette.categoryCard(colorKind) : UiPalette.SURFACE);
+    }
+
+    /** 微习惯卡片：用独立的陪伴紫，不和任务分类撞色。 */
+    static LinearLayout habitCard(Context context) {
+        return cardWithColor(context, UiPalette.habitCard());
+    }
+
+    private static LinearLayout cardWithColor(Context context, int color) {
         LinearLayout card = new LinearLayout(context);
         card.setOrientation(LinearLayout.VERTICAL);
         GradientDrawable bg = new GradientDrawable();
         bg.setCornerRadius(FormKit.dp(context, 16));
-        bg.setColor(colorKind >= 0 ? UiPalette.categoryCard(colorKind) : UiPalette.SURFACE);
+        bg.setColor(color);
         card.setBackground(bg);
         card.setClipToOutline(true);
         card.setElevation(FormKit.dp(context, 2));

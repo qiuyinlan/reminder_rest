@@ -518,7 +518,7 @@ public final class LockScreenTaskActivity extends Activity {
             else pendingHabits.add(habit);
         }
 
-        LinearLayout card = TaskRowKit.groupCard(this);
+        LinearLayout card = TaskRowKit.habitCard(this);
         if (pendingHabits.isEmpty()) {
             TextView allDone = text("今天的习惯都做完了", 13, UiPalette.INK, true);
             allDone.setGravity(Gravity.CENTER);
@@ -540,7 +540,7 @@ public final class LockScreenTaskActivity extends Activity {
                     });
             section.addView(doneHeader);
             if (habitDoneExpanded) {
-                LinearLayout doneCard = TaskRowKit.groupCard(this);
+                LinearLayout doneCard = TaskRowKit.habitCard(this);
                 for (int i = 0; i < doneHabits.size(); i++) {
                     if (i > 0) doneCard.addView(TaskRowKit.divider(this));
                     doneCard.addView(buildHabitRow(doneHabits.get(i), true));

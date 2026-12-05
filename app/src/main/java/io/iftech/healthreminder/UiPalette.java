@@ -206,12 +206,20 @@ final class UiPalette {
 
     /** 分类分组卡片底色：卡片底色里混入分类色，保留卡片底色原本的透明度。 */
     static int categoryCard(int kind) {
+        return tintSurface(categoryFill(kind), 0.8f);
+    }
+
+    /** 微习惯卡片底色：用陪伴紫，跟所有分类色区分开。 */
+    static int habitCard() {
+        return tintSurface(COMPANION, 0.22f);
+    }
+
+    /** 在卡片底色上混入一层颜色，保留卡片底色原本的透明度。 */
+    private static int tintSurface(int color, float ratio) {
         int base = SURFACE;
-        int overlay = categoryFill(kind);
-        float ratio = 0.8f;
-        int r = Math.round(((base >> 16) & 0xff) * (1 - ratio) + ((overlay >> 16) & 0xff) * ratio);
-        int g = Math.round(((base >> 8) & 0xff) * (1 - ratio) + ((overlay >> 8) & 0xff) * ratio);
-        int b = Math.round((base & 0xff) * (1 - ratio) + (overlay & 0xff) * ratio);
+        int r = Math.round(((base >> 16) & 0xff) * (1 - ratio) + ((color >> 16) & 0xff) * ratio);
+        int g = Math.round(((base >> 8) & 0xff) * (1 - ratio) + ((color >> 8) & 0xff) * ratio);
+        int b = Math.round((base & 0xff) * (1 - ratio) + (color & 0xff) * ratio);
         int a = (base >>> 24) & 0xff;
         return (a << 24) | (r << 16) | (g << 8) | b;
     }
