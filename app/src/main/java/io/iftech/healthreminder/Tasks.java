@@ -66,7 +66,7 @@ final class Tasks {
     /** 这条任务在 [fromMillis, toMillis) 之间有没有完成过。 */
     private static boolean completedBetween(Context context, ReminderSettings.Rule task,
                                             long fromMillis, long toMillis) {
-        for (ReminderRecord.Record record : ReminderRecord.all(context)) {
+        for (ReminderRecord record : ReminderRecord.all(context)) {
             if (!ReminderRecord.KIND_DONE.equals(record.kind)) continue;
             if (!ReminderSettings.MODULE_TASK.equals(record.module)) continue;
             if (!record.action.equals(task.title)) continue;
