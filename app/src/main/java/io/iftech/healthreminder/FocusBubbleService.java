@@ -1700,36 +1700,73 @@ public final class FocusBubbleService extends Service {
         render();
     }
 
-    /** 任务下面的子任务：一条不省，点小方框就能勾。 */
+    /** 任务下面的子任务：和 App 一样横着排、能滑动，点小方框直接勾。 */
     private View buildSubtaskBlock(int ruleId, long dayStart) {
         if (ruleId < 0) return null;
         List<ReminderSettings.Rule> subs = Subtasks.of(this, ruleId);
         if (subs.isEmpty()) return null;
 
-        LinearLayout block = new LinearLayout(this);
-        block.setOrientation(LinearLayout.VERTICAL);
-        block.setPadding(dp(22), 0, 0, dp(2));
-        for (final ReminderSettings.Rule sub : subs) {
+        int colorKind = -1;
+        ReminderSettings.Rule parent = ReminderSettings.ruleById(this, ruleId);
+        if (parent != null) colorKind = TaskCategories.colorKind(this, parent.categoryId);
+
+        HorizontalScrollView scroll = new HorizontalScrollView(this);
+        scroll.setHorizontalScrollBarEnabled(false);
+        scroll.setFillViewport(false);
+        scroll.setPadding(dp(22), dp(1), 0, dp(2));
+
+        LinearLayout flow = new LinearLayout(this);
+        flow.setOrientation(LinearLayout.HORIZONTAL);
+        flow.setGravity(Gravity.CENTER_VERTICAL);
+
+        for (int i = 0; i < subs.size(); i++) {
+            final ReminderSettings.Rule sub = subs.get(i);
             final boolean subDone = Subtasks.doneToday(this, ruleId, sub.title, dayStart);
 
-            LinearLayout row = new LinearLayout(this);
-            row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setPadding(0, dp(1), 0, dp(1));
-            row.addView(buildCheckBox("完成子任务 " + sub.title, subDone, v -> {
-                Subtasks.toggle(FocusBubbleService.this, ruleId, sub.title, subDone, dayStart);
-                render();
-            }), new LinearLayout.LayoutParams(dp(12), dp(12)));
+            LinearLayout pill = new LinearLayout(this);
+            pill.setOrientation(LinearLayout.HORIZONTAL);
+            pill.setGravity(Gravity.CENTER_VERTICAL);
+            pill.setPadding(dp(6), dp(2), dp(7), dp(2));
+            pill.setBackground(FormKit.round(this, colorKind >= 0
+                    ? UiPalette.categoryFill(colorKind) : UiPalette.PALE, 9));
+
+            final int kind = colorKind;
+            GradientDrawable boxShape = new GradientDrawable();
+            boxShape.setCornerRadius(dp(3));
+            int subInk = kind >= 0 ? UiPalette.categoryInk(kind) : UiPalette.ACCENT;
+            boxShape.setColor(subDone ? subInk : Color.TRANSPARENT);
+            boxShape.setStroke(dp(1), subDone ? Color.TRANSPARENT
+                    : (kind >= 0 ? UiPalette.categoryStroke(kind) : UiPalette.DISABLED));
+            TextView box = FormKit.text(viewContext, subDone ? "✓" : "", 8,
+                    subDone ? Color.WHITE : UiPalette.DISABLED, true);
+            box.setGravity(Gravity.CENTER);
+            box.setBackground(boxShape);
+            pill.addView(box, new LinearLayout.LayoutParams(dp(12), dp(12)));
 
             TextView name = FormKit.text(viewContext, sub.title, 10,
                     subDone ? UiPalette.MUTED : UiPalette.INK, false);
             name.setMaxLines(1);
             name.setEllipsize(TextUtils.TruncateAt.END);
-            LinearLayout.LayoutParams nameParams = new LinearLayout.LayoutParams(0, -2, 1f);
-            nameParams.leftMargin = dp(6);
-            row.addView(name, nameParams);
-            block.addView(row);
+            LinearLayout.LayoutParams nameParams = new LinearLayout.LayoutParams(-2, -2);
+            nameParams.leftMargin = dp(5);
+            pill.addView(name, nameParams);
+
+            pill.setOnClickListener(v -> {
+                Subtasks.toggle(FocusBubbleService.this, ruleId, sub.title, subDone, dayStart);
+                render();
+            });
+            flow.addView(pill, new LinearLayout.LayoutParams(-2, -2));
+
+            if (i < subs.size() - 1) {
+                TextView arrow = FormKit.text(viewContext, "→", 9, UiPalette.DISABLED, false);
+                LinearLayout.LayoutParams arrowParams = new LinearLayout.LayoutParams(-2, -2);
+                arrowParams.leftMargin = dp(4);
+                arrowParams.rightMargin = dp(4);
+                flow.addView(arrow, arrowParams);
+            }
         }
-        return block;
+        scroll.addView(flow, new HorizontalScrollView.LayoutParams(-2, -2));
+        return scroll;
     }
 
     private View buildSlotStatusRow(String label, final FocusStore.TaskSlot slot) {
