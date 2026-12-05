@@ -1,7 +1,7 @@
 {
-    "versionCode": 234,
-    "versionName": "0.3.0-beta220",
-    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta220/rest-bean.apk",
-    "sha256": "678b4264964d635d3e2f69a3930342c42b932f5bc6e0e5e5ecab32b1527bf1fb",
-    "notes": "悬浮窗不再省略子任务：现在页三个槽位、任务页每条任务下面都列出全部子任务，每一条都能直接勾。"
+    "versionCode": 235,
+    "versionName": "0.3.0-beta221",
+    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta221/rest-bean.apk",
+    "sha256": "d642093f3ef6725253e3303370d924127451339c86097f149bbfa7c83ef1e30a",
+    "notes": "悬浮窗「现在」标题不再加粗；音乐收成一个音符图标，点一下播放/再点暂停；想法输入默认只留一个加号，点了才展开。任务页子任务的横条和勾选框改成跟分类同色。分类色和微习惯色整体调亮，减少灰感。"
 }
