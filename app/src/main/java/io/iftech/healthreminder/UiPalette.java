@@ -204,16 +204,33 @@ final class UiPalette {
         return kind < catFill.length ? catFill[kind] : catFill[CAT_OTHER];
     }
 
-    /** 分类分组卡片底色：极淡的分类色 + 一点透明，做成毛玻璃感。 */
+    /**
+     * 分类分组卡片底色：直接用分类自己的淡色，只加一点透明。
+     * 不要再拿 SURFACE 去稀释——浅色主题的 SURFACE 是薄荷白，
+     * 混进去之后每个分类都会发绿，八种颜色看起来一样。
+     */
     static int categoryCard(int kind) {
-        int color = tintSurface(categoryFill(kind), 0.42f);
+        return cardAlpha(categoryFill(kind));
+    }
+
+    /** 分类标签/胶囊的淡色底，比卡片再轻一档，但同样保留自身色相。 */
+    static int categoryTint(int kind) {
+        int base = darkTheme ? SURFACE : 0xffffffff;
+        return mix(base, categoryFill(kind), 0.70f);
+    }
+
+    /** 卡片底色统一加透明度：深色主题更透，浅色主题几乎实心。 */
+    private static int cardAlpha(int color) {
         int alpha = darkTheme ? 0xD0 : 0xE6;
         return (alpha << 24) | (color & 0xffffff);
     }
 
-    /** 分类标签/胶囊的极淡底色，比卡片再轻一点。 */
-    static int categoryTint(int kind) {
-        return tintSurface(categoryFill(kind), 0.45f);
+    /** 两种颜色按比例混合。 */
+    private static int mix(int base, int overlay, float ratio) {
+        int r = Math.round(((base >> 16) & 0xff) * (1 - ratio) + ((overlay >> 16) & 0xff) * ratio);
+        int g = Math.round(((base >> 8) & 0xff) * (1 - ratio) + ((overlay >> 8) & 0xff) * ratio);
+        int b = Math.round((base & 0xff) * (1 - ratio) + (overlay & 0xff) * ratio);
+        return 0xff000000 | (r << 16) | (g << 8) | b;
     }
 
     /** 子任务底带：比卡片底色再深一点，保留原透明度。 */
@@ -225,21 +242,16 @@ final class UiPalette {
         return (a << 24) | (r << 16) | (g << 8) | b;
     }
 
-    /** 微习惯卡片底色：极淡的紫，同样带一点透明。 */
+    /** 微习惯卡片底色：恢复到原版那种看得出来的淡紫（白底 20% 紫）。 */
     static int habitCard() {
-        int color = tintSurface(0xffa56bff, 0.12f);
-        int alpha = darkTheme ? 0xD0 : 0xE6;
-        return (alpha << 24) | (color & 0xffffff);
+        int base = darkTheme ? SURFACE : 0xffffffff;
+        return cardAlpha(mix(base, 0xffa56bff, darkTheme ? 0.30f : 0.20f));
     }
 
-    /** 在卡片底色上混入一层颜色，保留卡片底色原本的透明度。 */
-    private static int tintSurface(int color, float ratio) {
-        int base = SURFACE;
-        int r = Math.round(((base >> 16) & 0xff) * (1 - ratio) + ((color >> 16) & 0xff) * ratio);
-        int g = Math.round(((base >> 8) & 0xff) * (1 - ratio) + ((color >> 8) & 0xff) * ratio);
-        int b = Math.round((base & 0xff) * (1 - ratio) + (color & 0xff) * ratio);
-        int a = (base >>> 24) & 0xff;
-        return (a << 24) | (r << 16) | (g << 8) | b;
+    /** 微习惯子任务底带：比紫卡深一档，色相不变。 */
+    static int habitBand() {
+        int base = darkTheme ? SURFACE : 0xffffffff;
+        return mix(base, 0xffa56bff, darkTheme ? 0.44f : 0.32f);
     }
 
     static int categoryStroke(int kind) {

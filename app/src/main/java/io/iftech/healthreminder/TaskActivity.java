@@ -1302,8 +1302,9 @@ public final class TaskActivity extends Activity {
                 ? (habitKind >= 0 ? UiPalette.categoryInk(habitKind) : UiPalette.ACCENT)
                 : Color.TRANSPARENT);
         if (!done) cbShape.setStroke(dp(2), habitKind >= 0
-                ? UiPalette.categoryStroke(habitKind) : UiPalette.DISABLED);
-        TextView cb = text(done ? "✓" : "", 12, done ? Color.WHITE : UiPalette.DISABLED, true);
+                ? UiPalette.categoryInk(habitKind) : UiPalette.DISABLED);
+        TextView cb = text(done ? "✓" : "", 12, done ? Color.WHITE
+                : (habitKind >= 0 ? UiPalette.categoryInk(habitKind) : UiPalette.DISABLED), true);
         cb.setGravity(Gravity.CENTER);
         cb.setBackground(cbShape);
         LinearLayout.LayoutParams cbParams = new LinearLayout.LayoutParams(dp(24), dp(24));
@@ -1728,9 +1729,11 @@ public final class TaskActivity extends Activity {
             int kind = UiPalette.colorKind(task.color, task.title);
             GradientDrawable circle = new GradientDrawable();
             circle.setShape(GradientDrawable.OVAL);
-            circle.setColor(done ? UiPalette.categoryFill(kind) : Color.TRANSPARENT);
-            circle.setStroke(dp(2), done ? UiPalette.categoryFill(kind) : UiPalette.categoryStroke(kind));
+            // 描边用深色类目色，填色也用深色，别跟卡片底色撞成一片
+            circle.setColor(done ? UiPalette.categoryInk(kind) : Color.TRANSPARENT);
+            circle.setStroke(dp(2), UiPalette.categoryInk(kind));
             box.setBackground(circle);
+            box.setTextColor(done ? Color.WHITE : UiPalette.categoryInk(kind));
 
             GradientDrawable rowBg = new GradientDrawable();
             rowBg.setCornerRadius(dp(12));
@@ -1845,13 +1848,13 @@ public final class TaskActivity extends Activity {
             subBox.setMinimumHeight(dp(32));
             subBox.setPadding(dp(2), dp(2), dp(6), dp(2));
 
+            // 子任务勾选框：描边用深色类目色，在淡粉带上才看得见
             GradientDrawable cbShape = new GradientDrawable();
             cbShape.setCornerRadius(dp(3));
-            int subInk = colorKind >= 0 ? UiPalette.categoryInk(colorKind) : UiPalette.ACCENT;
+            int subInk = colorKind >= 0 ? UiPalette.categoryInk(colorKind) : 0xff7c4dff;
             cbShape.setColor(subDone ? subInk : Color.TRANSPARENT);
-            cbShape.setStroke(dp(1), subDone ? Color.TRANSPARENT
-                    : (colorKind >= 0 ? UiPalette.categoryStroke(colorKind) : UiPalette.DISABLED));
-            TextView cb = text(subDone ? "✓" : "", 9, subDone ? Color.WHITE : UiPalette.DISABLED, true);
+            cbShape.setStroke(dp(1), subDone ? Color.TRANSPARENT : subInk);
+            TextView cb = text(subDone ? "✓" : "", 9, subDone ? Color.WHITE : subInk, true);
             cb.setGravity(Gravity.CENTER);
             cb.setBackground(cbShape);
             LinearLayout.LayoutParams cbParams = new LinearLayout.LayoutParams(dp(15), dp(15));
@@ -1950,10 +1953,10 @@ public final class TaskActivity extends Activity {
         GradientDrawable band = new GradientDrawable();
         band.setCornerRadius(dp(12));
         if (colorKind >= 0) {
-            band.setColor(UiPalette.deepen(UiPalette.categoryCard(colorKind), 0.12f));
+            band.setColor(UiPalette.categoryStroke(colorKind));
         } else if (colorKind == -2) {
-            // 微习惯：用紫卡再深一点，别在紫卡上铺一条绿带
-            band.setColor(UiPalette.deepen(UiPalette.habitCard(), 0.10f));
+            // 微习惯：紫卡配一条更深一档的紫带
+            band.setColor(UiPalette.habitBand());
         } else {
             band.setColor(UiPalette.blend(UiPalette.SURFACE, UiPalette.ACCENT, 0.07f));
         }
