@@ -535,11 +535,14 @@ public final class TaskActivity extends Activity {
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.addView(categoryTab("总览", -2, UiPalette.ACCENT, UiPalette.SOFT));
-        row.addView(categoryTab("微习惯", -3, 0xffa56bff, UiPalette.habitCard()));
+        row.addView(categoryTab("微习惯", -3,
+                plainColors() ? UiPalette.ACCENT : 0xffa56bff,
+                plainColors() ? UiPalette.accentCard() : UiPalette.habitCard()));
         for (TaskCategories.Category cat : TaskCategories.all(this)) {
-            int kind = cat.colorKind();
+            int kind = cat.cardKind();
+            int inkKind = kind >= 0 ? kind : UiPalette.CAT_WALK;
             row.addView(categoryTab(cat.name, cat.id,
-                    UiPalette.categoryInk(kind), UiPalette.categoryTint(kind)));
+                    UiPalette.categoryInk(inkKind), UiPalette.categoryTint(inkKind)));
         }
         scroller.addView(row, new HorizontalScrollView.LayoutParams(-2, -2));
         return scroller;
@@ -1117,9 +1120,14 @@ public final class TaskActivity extends Activity {
                 ? UiPalette.categoryCard(colorKind) : UiPalette.SURFACE);
     }
 
-    /** 微习惯卡片：用独立的颜色，和任务分类区分开。 */
+    /** 微习惯卡片：用独立的颜色，和任务分类区分开；不区分模式（全绿）下用淡绿。 */
     private LinearLayout habitCard() {
-        return cardWithColor(UiPalette.habitCard());
+        return cardWithColor(plainColors() ? UiPalette.accentCard() : UiPalette.habitCard());
+    }
+
+    /** 不区分配色（全绿）模式：微习惯卡片也用淡绿，而不是紫。 */
+    private boolean plainColors() {
+        return !TaskCategories.autoColors(this);
     }
 
     private LinearLayout cardWithColor(int color) {
@@ -1379,8 +1387,8 @@ public final class TaskActivity extends Activity {
         wrapper.setOrientation(LinearLayout.VERTICAL);
         wrapper.addView(row);
         if (!habitSubs.isEmpty()) {
-            wrapper.addView(buildSubtaskFlow(habitParentId, habitSubs, dayStart,
-                    habitKind >= 0 ? habitKind : -2));
+            int bandKind = habitKind >= 0 ? habitKind : (plainColors() ? -1 : -2);
+            wrapper.addView(buildSubtaskFlow(habitParentId, habitSubs, dayStart, bandKind));
         }
         return wrapper;
     }
@@ -1851,10 +1859,12 @@ public final class TaskActivity extends Activity {
             subBox.setMinimumHeight(dp(32));
             subBox.setPadding(dp(2), dp(2), dp(6), dp(2));
 
-            // 子任务勾选框：描边用深色类目色，在淡粉带上才看得见
+            // 子任务勾选框：描边用深色类目色，在淡底带上才看得见
             GradientDrawable cbShape = new GradientDrawable();
             cbShape.setCornerRadius(dp(3));
-            int subInk = colorKind >= 0 ? UiPalette.categoryInk(colorKind) : 0xff7c4dff;
+            // -2 = 微习惯（紫），-1/不区分 = 主题绿；不要统一用紫
+            int subInk = colorKind >= 0 ? UiPalette.categoryInk(colorKind)
+                    : (colorKind == -2 ? 0xff7c4dff : UiPalette.ACCENT);
             cbShape.setColor(subDone ? subInk : Color.TRANSPARENT);
             cbShape.setStroke(dp(1), subDone ? Color.TRANSPARENT : subInk);
             TextView cb = text(subDone ? "✓" : "", 9, subDone ? Color.WHITE : subInk, true);
@@ -1962,7 +1972,9 @@ public final class TaskActivity extends Activity {
             // 微习惯：紫卡再深一点点
             band.setColor(UiPalette.habitBand());
         } else {
-            band.setColor(UiPalette.blend(UiPalette.SURFACE, UiPalette.ACCENT, 0.07f));
+            band.setColor(plainColors()
+                    ? UiPalette.accentBand()
+                    : UiPalette.blend(UiPalette.SURFACE, UiPalette.ACCENT, 0.07f));
         }
         wrap.setBackground(band);
         LinearLayout.LayoutParams wrapParams = new LinearLayout.LayoutParams(-1, -2);

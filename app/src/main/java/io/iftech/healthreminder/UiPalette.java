@@ -252,10 +252,22 @@ final class UiPalette {
         return cardAlpha(mix(base, 0xffa56bff, darkTheme ? 0.30f : 0.20f));
     }
 
+    /** 不区分配色时的统一卡底色：淡主题绿，代替原来的紫卡。 */
+    static int accentCard() {
+        int base = darkTheme ? SURFACE : 0xffffffff;
+        return cardAlpha(mix(base, ACCENT, darkTheme ? 0.34f : 0.22f));
+    }
+
     /** 微习惯子任务底带：紫卡再深一点点。 */
     static int habitBand() {
         int base = darkTheme ? SURFACE : 0xffffffff;
         return mix(base, 0xffa56bff, darkTheme ? 0.44f : 0.32f);
+    }
+
+    /** 不区分配色时的统一子任务底带：淡绿再深一点点。 */
+    static int accentBand() {
+        int base = darkTheme ? SURFACE : 0xffffffff;
+        return mix(base, ACCENT, darkTheme ? 0.46f : 0.34f);
     }
 
     static int categoryStroke(int kind) {
