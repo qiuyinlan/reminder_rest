@@ -694,6 +694,7 @@ public final class TaskActivity extends Activity {
         ReminderSettings.Rule overview = overviewRule();
         final boolean overviewOn = overview != null && overview.enabled;
         final boolean otherOn = showOtherDates();
+        final boolean autoColors = TaskCategories.autoColors(this);
         String[] labels = {
                 LockScreenCardService.isEnabled(this) ? "锁屏任务卡 · 已开" : "锁屏任务卡 · 已关",
                 "预览锁屏任务卡",
@@ -701,9 +702,10 @@ public final class TaskActivity extends Activity {
                 "总览提醒设置",
                 "关闭全部单独提醒",
                 otherOn ? "隐藏其他日期任务" : "显示其他日期任务",
+                autoColors ? "分类颜色 · 自动分配" : "分类颜色 · 全部绿色",
                 "重置今日",
                 "清空全部任务"};
-        FormKit.options(this, null, labels, 7, which -> {
+        FormKit.options(this, null, labels, 8, which -> {
             if (which == 0) toggleLockScreenCard();
             else if (which == 1) LockScreenCardService.preview(this);
             else if (which == 2) setOverviewEnabled(!overviewOn);
@@ -715,7 +717,10 @@ public final class TaskActivity extends Activity {
                         .putBoolean("show_other_dates", next).apply();
                 if (next) futureExpanded = true;
                 reload();
-            } else if (which == 6) confirmResetToday();
+            } else if (which == 6) {
+                TaskCategories.setAutoColors(this, !autoColors);
+                reload();
+            } else if (which == 7) confirmResetToday();
             else confirmClearAll();
         });
     }
