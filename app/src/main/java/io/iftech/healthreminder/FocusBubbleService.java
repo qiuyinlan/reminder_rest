@@ -75,6 +75,9 @@ public final class FocusBubbleService extends Service {
     private TextView countView;
     private TextView collapseView;
     private EditText ideaInput;
+    /** 想法/步骤输入区：默认收起，只留一个加号。 */
+    private LinearLayout composeRow;
+    private TextView composeToggle;
 
     /** 收起态的 3 个任务行（主线 + 支线）。 */
     private LinearLayout miniBox;
@@ -379,24 +382,21 @@ public final class FocusBubbleService extends Service {
     /** 展开态里的陪伴音乐：点一下开/关当前选中的声音。 */
     private View buildMusicRow() {
         musicRowView = new LinearLayout(this);
-        musicRowView.setOrientation(LinearLayout.HORIZONTAL);
-        musicRowView.setGravity(Gravity.CENTER_VERTICAL);
-        musicRowView.setPadding(dp(10), dp(7), dp(10), dp(7));
-        musicRowView.setBackground(FormKit.round(this, UiPalette.SOFT, 10));
+        musicRowView.setGravity(Gravity.CENTER);
+        musicRowView.setPadding(dp(5), dp(3), dp(5), dp(3));
 
-        musicLabel = FormKit.text(viewContext, "", 12, UiPalette.INK, true);
-        musicLabel.setSingleLine(true);
-        musicRowView.addView(musicLabel, new LinearLayout.LayoutParams(0, -2, 1f));
-
-        musicState = FormKit.text(viewContext, "", 10, UiPalette.MUTED, true);
-        LinearLayout.LayoutParams stateParams = new LinearLayout.LayoutParams(-2, -2);
-        stateParams.leftMargin = dp(6);
-        musicRowView.addView(musicState, stateParams);
+        // 只留一个音符：点一下播放 / 再点暂停
+        musicLabel = FormKit.text(viewContext, "♫", 14, UiPalette.MUTED, true);
+        musicLabel.setGravity(Gravity.CENTER);
+        musicRowView.addView(musicLabel, new LinearLayout.LayoutParams(dp(24), dp(24)));
+        musicState = null;
 
         musicRowView.setOnClickListener(v -> toggleMusic());
 
-        LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(-1, -2);
-        rowParams.bottomMargin = dp(8);
+        LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(-2, -2);
+        rowParams.gravity = Gravity.END;
+        rowParams.topMargin = dp(2);
+        rowParams.bottomMargin = dp(4);
         musicRowView.setLayoutParams(rowParams);
         updateMusicButton();
         return musicRowView;
@@ -418,28 +418,25 @@ public final class FocusBubbleService extends Service {
     }
 
     private void updateMusicButton() {
-        if (musicLabel == null) return;
+        if (musicLabel == null || musicRowView == null) return;
         boolean playing = CompanionAudioService.isMusicPlaying(this);
-        String sound = CompanionAudioService.soundName(CompanionAudioService.selectedSound(this));
-        musicLabel.setText((playing ? "♫ " + sound + " 播放中" : "♫ " + sound));
-        if (musicState != null) musicState.setText(playing ? "暂停" : "播放");
-        if (musicRowView != null) {
-            musicRowView.setBackground(FormKit.round(this,
-                    playing ? UiPalette.ACCENT : UiPalette.SOFT, 10));
-            musicLabel.setTextColor(playing ? 0xffffffff : UiPalette.INK);
-            if (musicState != null) {
-                musicState.setTextColor(playing ? 0xccffffff : UiPalette.MUTED);
-            }
-        }
+        musicLabel.setText("♫");
+        musicLabel.setTextColor(playing ? Color.WHITE : UiPalette.MUTED);
+        musicRowView.setBackground(FormKit.round(this,
+                playing ? UiPalette.ACCENT : UiPalette.SOFT, 14));
+        musicRowView.setContentDescription(playing ? "暂停音乐" : "播放音乐");
     }
 
     private View buildInputRow() {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams boxParams = new LinearLayout.LayoutParams(-1, -2);
+        boxParams.topMargin = dp(6);
+        box.setLayoutParams(boxParams);
+
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(-1, -2);
-        rowParams.topMargin = dp(8);
-        row.setLayoutParams(rowParams);
 
         // 模式标签：记想法 / 加步骤
         modeView = FormKit.text(viewContext, "想法", 10, UiPalette.MUTED, true);
@@ -492,7 +489,35 @@ public final class FocusBubbleService extends Service {
         LinearLayout.LayoutParams plusParams = new LinearLayout.LayoutParams(dp(36), dp(36));
         plusParams.leftMargin = dp(6);
         row.addView(plus, plusParams);
-        return row;
+
+        composeRow = row;
+        composeRow.setVisibility(View.GONE);
+        box.addView(composeRow, new LinearLayout.LayoutParams(-1, -2));
+
+        composeToggle = FormKit.text(viewContext, "＋", 16, Color.WHITE, true);
+        composeToggle.setGravity(Gravity.CENTER);
+        composeToggle.setContentDescription("记一件或加一步");
+        composeToggle.setBackground(FormKit.round(this, UiPalette.ACCENT, 15));
+        composeToggle.setOnClickListener(v -> setComposeOpen(composeRow.getVisibility() != View.VISIBLE));
+        LinearLayout.LayoutParams toggleParams = new LinearLayout.LayoutParams(dp(30), dp(30));
+        toggleParams.gravity = Gravity.END;
+        toggleParams.topMargin = dp(2);
+        box.addView(composeToggle, toggleParams);
+
+        return box;
+    }
+
+    /** 展开/收起底部的想法输入：收起时只占一个加号。 */
+    private void setComposeOpen(boolean open) {
+        if (composeRow == null || composeToggle == null) return;
+        composeRow.setVisibility(open ? View.VISIBLE : View.GONE);
+        composeToggle.setVisibility(open ? View.GONE : View.VISIBLE);
+        if (open && ideaInput != null) {
+            composeRow.post(() -> {
+                ideaInput.requestFocus();
+                grabWindowFocus();
+            });
+        }
     }
 
     /**
@@ -1721,7 +1746,7 @@ public final class FocusBubbleService extends Service {
         row.addView(labelView, labelParams);
 
         TextView titleView = FormKit.text(viewContext, slot.title, 11,
-                slot.isRunning() ? UiPalette.ACCENT : UiPalette.INK, true);
+                slot.isRunning() ? UiPalette.ACCENT : UiPalette.INK, false);
         titleView.setMaxLines(1);
         titleView.setEllipsize(TextUtils.TruncateAt.END);
         LinearLayout.LayoutParams titleParams = new LinearLayout.LayoutParams(0, -2, 1f);
@@ -1889,8 +1914,9 @@ public final class FocusBubbleService extends Service {
             Toast.makeText(this, "记下了", Toast.LENGTH_SHORT).show();
         }
         ideaDraft = "";
-        ideaInput.setText("");
+        if (ideaInput != null) ideaInput.setText("");
         dropWindowFocus();
+        setComposeOpen(false);
         render();
     }
 

@@ -223,7 +223,7 @@ public final class LockScreenTaskActivity extends Activity {
             LinearLayout card = TaskRowKit.groupCard(this, cat.colorKind());
             for (int i = 0; i < pending.size(); i++) {
                 if (i > 0) card.addView(TaskRowKit.divider(this));
-                card.addView(buildTaskRow(pending.get(i)));
+                card.addView(buildTaskRow(pending.get(i), cat.colorKind()));
             }
             listContainer.addView(card);
         }
@@ -248,7 +248,7 @@ public final class LockScreenTaskActivity extends Activity {
                 LinearLayout card = TaskRowKit.groupCard(this);
                 for (int i = 0; i < finished.size(); i++) {
                     if (i > 0) card.addView(TaskRowKit.divider(this));
-                    card.addView(buildTaskRow(finished.get(i)));
+                    card.addView(buildTaskRow(finished.get(i), -1));
                 }
                 listContainer.addView(card);
             }
@@ -553,7 +553,7 @@ public final class LockScreenTaskActivity extends Activity {
 
     // ---------------------------------------------------------------- 行
 
-    private View buildTaskRow(final ReminderSettings.Rule task) {
+    private View buildTaskRow(final ReminderSettings.Rule task, int colorKind) {
         final boolean done = isTaskDone(task);
 
         LinearLayout wrapper = new LinearLayout(this);
@@ -612,14 +612,14 @@ public final class LockScreenTaskActivity extends Activity {
         wrapper.addView(row);
 
         if (!subtasks.isEmpty()) {
-            wrapper.addView(buildSubtaskList(task, subtasks));
+            wrapper.addView(buildSubtaskList(task, subtasks, colorKind));
         }
         return wrapper;
     }
 
     /** 子任务清单：缩进挂在任务下面，点一下就能勾，和任务页的层级一致。 */
     private View buildSubtaskList(final ReminderSettings.Rule task,
-                                  List<ReminderSettings.Rule> subtasks) {
+                                  List<ReminderSettings.Rule> subtasks, int colorKind) {
         LinearLayout list = new LinearLayout(this);
         list.setOrientation(LinearLayout.VERTICAL);
         list.setPadding(dp(50), 0, dp(14), dp(6));
@@ -634,8 +634,10 @@ public final class LockScreenTaskActivity extends Activity {
 
             GradientDrawable cbShape = new GradientDrawable();
             cbShape.setCornerRadius(dp(3));
-            cbShape.setColor(subDone ? UiPalette.ACCENT : Color.TRANSPARENT);
-            cbShape.setStroke(dp(1), subDone ? Color.TRANSPARENT : UiPalette.DISABLED);
+            int subInk = colorKind >= 0 ? UiPalette.categoryInk(colorKind) : UiPalette.ACCENT;
+            cbShape.setColor(subDone ? subInk : Color.TRANSPARENT);
+            cbShape.setStroke(dp(1), subDone ? Color.TRANSPARENT
+                    : (colorKind >= 0 ? UiPalette.categoryStroke(colorKind) : UiPalette.DISABLED));
             TextView cb = text(subDone ? "✓" : "", 9,
                     subDone ? Color.WHITE : UiPalette.DISABLED, true);
             cb.setGravity(Gravity.CENTER);

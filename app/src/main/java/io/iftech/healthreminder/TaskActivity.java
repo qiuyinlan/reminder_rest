@@ -999,7 +999,7 @@ public final class TaskActivity extends Activity {
                 LinearLayout card = groupCard(cat.colorKind());
                 for (int i = 0; i < pending.size(); i++) {
                     card.addView(buildRow(pending.get(i), dayStart, categoryIds(pending),
-                            i < pending.size() - 1));
+                            i < pending.size() - 1, cat.colorKind()));
                 }
                 listContainer.addView(card);
             }
@@ -1347,7 +1347,7 @@ public final class TaskActivity extends Activity {
         wrapper.setOrientation(LinearLayout.VERTICAL);
         wrapper.addView(row);
         if (!habitSubs.isEmpty()) {
-            wrapper.addView(buildSubtaskFlow(habitParentId, habitSubs, dayStart));
+            wrapper.addView(buildSubtaskFlow(habitParentId, habitSubs, dayStart, -1));
         }
         return wrapper;
     }
@@ -1467,7 +1467,7 @@ public final class TaskActivity extends Activity {
             LinearLayout card = groupCard();
             for (int i = 0; i < finished.size(); i++) {
                 card.addView(buildRow(finished.get(i), dayStart, null,
-                        i < finished.size() - 1));
+                        i < finished.size() - 1, -1));
             }
             section.addView(card);
         }
@@ -1641,7 +1641,7 @@ public final class TaskActivity extends Activity {
     }
 
     private View buildRow(ReminderSettings.Rule task, long dayStart, final List<Integer> dragScope,
-                          boolean showDivider) {
+                          boolean showDivider, int colorKind) {
         boolean done = ReminderRecord.completedOn(this, module, task.title, dayStart);
         List<ReminderSettings.Rule> subtasks = Subtasks.of(this, task.id);
         boolean allSubDone = subtasks.isEmpty() ? false : Subtasks.allCompleted(this, task.id, dayStart);
@@ -1715,7 +1715,7 @@ public final class TaskActivity extends Activity {
 
         // 子任务流程视图（横向）
         if (!subtasks.isEmpty()) {
-            wrapper.addView(buildSubtaskFlow(task.id, subtasks, dayStart));
+            wrapper.addView(buildSubtaskFlow(task.id, subtasks, dayStart, colorKind));
         }
 
         // 行间细线放在行内，排序换位时不用管分隔线
@@ -1758,7 +1758,8 @@ public final class TaskActivity extends Activity {
     }
 
     /** 横向流程式子任务：☐ 步骤 1 → ☐ 步骤 2 → ☐ 步骤 3（可横向滚动） */
-    private View buildSubtaskFlow(final int parentId, List<ReminderSettings.Rule> subtasks, long dayStart) {
+    private View buildSubtaskFlow(final int parentId, List<ReminderSettings.Rule> subtasks,
+                                  long dayStart, int colorKind) {
         HorizontalScrollView scroll = new HorizontalScrollView(this);
         scroll.setHorizontalScrollBarEnabled(false);
         scroll.setFillViewport(false);
@@ -1787,8 +1788,10 @@ public final class TaskActivity extends Activity {
 
             GradientDrawable cbShape = new GradientDrawable();
             cbShape.setCornerRadius(dp(3));
-            cbShape.setColor(subDone ? UiPalette.ACCENT : Color.TRANSPARENT);
-            cbShape.setStroke(dp(1), subDone ? Color.TRANSPARENT : UiPalette.DISABLED);
+            int subInk = colorKind >= 0 ? UiPalette.categoryInk(colorKind) : UiPalette.ACCENT;
+            cbShape.setColor(subDone ? subInk : Color.TRANSPARENT);
+            cbShape.setStroke(dp(1), subDone ? Color.TRANSPARENT
+                    : (colorKind >= 0 ? UiPalette.categoryStroke(colorKind) : UiPalette.DISABLED));
             TextView cb = text(subDone ? "✓" : "", 9, subDone ? Color.WHITE : UiPalette.DISABLED, true);
             cb.setGravity(Gravity.CENTER);
             cb.setBackground(cbShape);
@@ -1887,7 +1890,9 @@ public final class TaskActivity extends Activity {
         wrap.setOrientation(LinearLayout.HORIZONTAL);
         GradientDrawable band = new GradientDrawable();
         band.setCornerRadius(dp(12));
-        band.setColor(UiPalette.blend(UiPalette.SURFACE, UiPalette.ACCENT, 0.07f));
+        band.setColor(colorKind >= 0
+                ? UiPalette.blend(UiPalette.SURFACE, UiPalette.categoryFill(colorKind), 0.85f)
+                : UiPalette.blend(UiPalette.SURFACE, UiPalette.ACCENT, 0.07f));
         wrap.setBackground(band);
         LinearLayout.LayoutParams wrapParams = new LinearLayout.LayoutParams(-1, -2);
         wrapParams.leftMargin = dp(38);

@@ -100,9 +100,9 @@ final class UiPalette {
             glassGradient = new int[]{0xff1c3d33, 0xff0f2b23};
             heroGradient = new int[]{0xff0f4d35, 0xff06291b};
             hairlineColor = 0x33a5e8c0;
-            catInk = new int[]{0xff70d6dd, 0xffa8b9ff, 0xff67d49b, 0xffffce78, 0xffd7a6eb, 0xffffa497, 0xff77d5bf, 0xffd7a6eb};
-            catFill = new int[]{0xff173b40, 0xff292f4c, 0xff173d2d, 0xff49371f, 0xff3b2947, 0xff482b28, 0xff1e3b33, 0xff3b2947};
-            catStroke = new int[]{0xff39717a, 0xff59648d, 0xff34724f, 0xff8a6935, 0xff765187, 0xff89514a, 0xff3f8377, 0xff765187};
+            catInk = new int[]{0xff2ec4d6, 0xff7f9cff, 0xff34d399, 0xffffc247, 0xffc084fc, 0xffff8a80, 0xff2dd4a7, 0xffb47bff};
+            catFill = new int[]{0xff23565e, 0xff343c66, 0xff20553f, 0xff5c4526, 0xff4d3560, 0xff5c3733, 0xff285446, 0xff4d3560};
+            catStroke = new int[]{0xff4d8f99, 0xff6a78b5, 0xff4a8f6b, 0xffa3823f, 0xff8c64a8, 0xffa0655b, 0xff4f9c7f, 0xff8c64a8};
         } else {
             darkTheme = false;
             ACCENT = 0xff4caf7d;
@@ -128,9 +128,9 @@ final class UiPalette {
             glassGradient = new int[]{0xffeefaf3, 0xffe2f5ea};
             heroGradient = new int[]{0xffd9f2e4, 0xffeefaf3};
             hairlineColor = 0x55b9dcc8;
-            catInk = new int[]{0xff3d8a8f, 0xff5a6fa8, 0xff3d8a63, 0xffa07a3d, 0xff7d5f9a, 0xffa0645a, 0xff4caf7d, 0xff8a5bab};
-            catFill = new int[]{0xffe3f2f3, 0xffe9edf8, 0xffe4f4ea, 0xfff8f0df, 0xfff1e9f7, 0xfff7e9e6, 0xffe6f6ed, 0xfff1e9f7};
-            catStroke = new int[]{0xffb8dce0, 0xffc7cfeb, 0xffbcdfca, 0xffe7d5b0, 0xffdcc9e8, 0xffe6c4bd, 0xffcbe9d8, 0xffdcc9e8};
+            catInk = new int[]{0xff0ea5b7, 0xff5b7cfa, 0xff12b76a, 0xffd99a00, 0xff9b51e0, 0xfff0645a, 0xff10b981, 0xffa855f7};
+            catFill = new int[]{0xffd6f6fb, 0xffe0e8ff, 0xffd9fbe7, 0xfffff3d1, 0xfff3e4ff, 0xffffe0dc, 0xffd8fbe9, 0xfff3e4ff};
+            catStroke = new int[]{0xff9fe6f0, 0xffb9c8ff, 0xffa9f0c8, 0xfff7d98a, 0xffdfc2fb, 0xfffbbfb8, 0xffb6f2d4, 0xffdfc2fb};
         }
     }
 
@@ -209,9 +209,9 @@ final class UiPalette {
         return tintSurface(categoryFill(kind), 0.8f);
     }
 
-    /** 微习惯卡片底色：用陪伴紫，跟所有分类色区分开。 */
+    /** 微习惯卡片底色：用偏亮的紫，跟所有分类色区分开。 */
     static int habitCard() {
-        return tintSurface(COMPANION, 0.22f);
+        return tintSurface(0xffa56bff, 0.20f);
     }
 
     /** 在卡片底色上混入一层颜色，保留卡片底色原本的透明度。 */
