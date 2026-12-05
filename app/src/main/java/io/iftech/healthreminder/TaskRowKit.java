@@ -143,11 +143,16 @@ final class TaskRowKit {
 
     /** 白色分组卡片，圆角 16，细描边。 */
     static LinearLayout groupCard(Context context) {
+        return groupCard(context, -1);
+    }
+
+    /** 分类分组卡片：整张卡底色跟着分类颜色走；colorKind < 0 时保持普通卡底色。 */
+    static LinearLayout groupCard(Context context, int colorKind) {
         LinearLayout card = new LinearLayout(context);
         card.setOrientation(LinearLayout.VERTICAL);
         GradientDrawable bg = new GradientDrawable();
         bg.setCornerRadius(FormKit.dp(context, 16));
-        bg.setColor(UiPalette.SURFACE);
+        bg.setColor(colorKind >= 0 ? UiPalette.categoryCard(colorKind) : UiPalette.SURFACE);
         card.setBackground(bg);
         card.setClipToOutline(true);
         card.setElevation(FormKit.dp(context, 2));

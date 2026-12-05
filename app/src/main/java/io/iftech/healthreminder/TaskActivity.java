@@ -920,7 +920,7 @@ public final class TaskActivity extends Activity {
                 listContainer.addView(buildCategoryHeader(cat, totalCount));
             }
             if (!showHeaders || cat.expanded) {
-                LinearLayout card = groupCard();
+                LinearLayout card = groupCard(cat.colorKind());
                 for (int i = 0; i < pending.size(); i++) {
                     card.addView(buildRow(pending.get(i), dayStart, categoryIds(pending),
                             i < pending.size() - 1));
@@ -984,13 +984,18 @@ public final class TaskActivity extends Activity {
 
     // ------------------------------------------------------------ 卡片与分组
 
-    /** 分组容器：一张白底大圆角卡片包住整组行，行间靠内凹细线分隔。 */
+    /** 分组容器：一张大圆角卡片包住整组行，行间靠内凹细线分隔。 */
     private LinearLayout groupCard() {
+        return groupCard(-1);
+    }
+
+    /** 分类分组容器：卡片底色跟着分类颜色走；colorKind < 0 时用普通卡底色。 */
+    private LinearLayout groupCard(int colorKind) {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
         GradientDrawable bg = new GradientDrawable();
         bg.setCornerRadius(dp(16));
-        bg.setColor(UiPalette.SURFACE);
+        bg.setColor(colorKind >= 0 ? UiPalette.categoryCard(colorKind) : UiPalette.SURFACE);
         card.setBackground(bg);
         card.setClipToOutline(true);
         card.setElevation(dp(2));

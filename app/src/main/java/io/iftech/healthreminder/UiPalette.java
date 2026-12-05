@@ -204,6 +204,18 @@ final class UiPalette {
         return kind < catFill.length ? catFill[kind] : catFill[CAT_OTHER];
     }
 
+    /** 分类分组卡片底色：卡片底色里混入分类色，保留卡片底色原本的透明度。 */
+    static int categoryCard(int kind) {
+        int base = SURFACE;
+        int overlay = categoryFill(kind);
+        float ratio = 0.8f;
+        int r = Math.round(((base >> 16) & 0xff) * (1 - ratio) + ((overlay >> 16) & 0xff) * ratio);
+        int g = Math.round(((base >> 8) & 0xff) * (1 - ratio) + ((overlay >> 8) & 0xff) * ratio);
+        int b = Math.round((base & 0xff) * (1 - ratio) + (overlay & 0xff) * ratio);
+        int a = (base >>> 24) & 0xff;
+        return (a << 24) | (r << 16) | (g << 8) | b;
+    }
+
     static int categoryStroke(int kind) {
         return kind < catStroke.length ? catStroke[kind] : catStroke[CAT_OTHER];
     }
