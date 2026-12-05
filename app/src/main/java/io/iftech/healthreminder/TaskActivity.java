@@ -174,8 +174,13 @@ public final class TaskActivity extends Activity {
 
     /** 右下角加号：只问一句名字，其他拿默认值。 */
     private void quickAdd() {
+        quickAdd(0);
+    }
+
+    /** 从某个分类的「＋」进来：新建任务默认落到这个分类。 */
+    private void quickAdd(final int presetCategoryId) {
         final EditText input = FormKit.textInput(this, "任务名字", "");
-        final int[] categoryId = {0};
+        final int[] categoryId = {presetCategoryId};
         LinearLayout form = new LinearLayout(this);
         form.setOrientation(LinearLayout.VERTICAL);
         form.setPadding(dp(18), dp(10), dp(18), dp(0));
@@ -189,8 +194,9 @@ public final class TaskActivity extends Activity {
         catRow.setPadding(0, dp(10), 0, 0);
         TextView catLabel = text("分类", 12, UiPalette.MUTED, false);
         catRow.addView(catLabel, new LinearLayout.LayoutParams(0, -2, 1f));
-        final TextView catBtn = CategoryPicker.chip(this, "默认",
-                TaskCategories.defaultKindFor(0));
+        final TextView catBtn = CategoryPicker.chip(this,
+                getCategoryName(presetCategoryId),
+                TaskCategories.colorKind(this, presetCategoryId));
         catBtnRef[0] = catBtn;
         catBtn.setOnClickListener(v -> pickCategory(categoryId, catBtn));
         catRow.addView(catBtn);
@@ -529,6 +535,7 @@ public final class TaskActivity extends Activity {
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.addView(categoryTab("总览", -2, UiPalette.ACCENT, UiPalette.SOFT));
+        row.addView(categoryTab("微习惯", -3, 0xffa56bff, UiPalette.habitCard()));
         for (TaskCategories.Category cat : TaskCategories.all(this)) {
             int kind = cat.colorKind();
             row.addView(categoryTab(cat.name, cat.id,
@@ -927,13 +934,15 @@ public final class TaskActivity extends Activity {
         if (categoryFilter >= 0 && !catIds.contains(categoryFilter)) {
             categoryFilter = -2;
         }
-        boolean filtering = categoryFilter >= 0;
+        boolean filtering = categoryFilter >= 0 || categoryFilter == -3;
+        boolean habitFilter = categoryFilter == -3;
 
         List<ReminderSettings.Rule> tasks = new ArrayList<>();
         for (ReminderSettings.Rule task : tasksForSelectedDay()) {
             if (ideaIds.contains(task.id)) continue;
             int catId = catIds.contains(task.categoryId) ? task.categoryId : 0;
-            if (filtering && catId != categoryFilter) continue;
+            if (categoryFilter >= 0 && catId != categoryFilter) continue;
+            if (habitFilter) continue;
             tasks.add(task);
         }
 
@@ -978,9 +987,17 @@ public final class TaskActivity extends Activity {
                 doneToday++;
             }
         }
-        refreshHeader(doneToday, tasks.size());
+        if (habitFilter) {
+            doneToday = Habits.countCompletedToday(this, dayStart);
+            refreshHeader(doneToday, Habits.todayScheduled(this).size());
+        } else {
+            refreshHeader(doneToday, tasks.size());
+        }
 
         listContainer.removeAllViews();
+        if (habitFilter) {
+            listContainer.addView(buildHabitSection(dayStart));
+        } else {
         // 「正在做」和微习惯只属于今天，而且不归任何分类，选了分类就看纯任务
         if (!ReminderSettings.MODULE_BOARD.equals(module) && selectedIsToday() && !filtering) {
             View focusBar = buildFocusBar();
@@ -1045,7 +1062,7 @@ public final class TaskActivity extends Activity {
         for (ReminderSettings.Rule task : tasksAll()) {
             if (ideaIds.contains(task.id)) continue;
             if (listedIds.contains(task.id)) continue;
-            if (filtering) {
+            if (categoryFilter >= 0) {
                 int catId = catIds.contains(task.categoryId) ? task.categoryId : 0;
                 if (catId != categoryFilter) continue;
             }
@@ -1070,6 +1087,7 @@ public final class TaskActivity extends Activity {
         }
         if (!allDone.isEmpty()) {
             listContainer.addView(buildCompletedSection(allDone, dayStart));
+        }
         }
 
         // 等布局完成再滑回去（post 有可能比首帧布局早，尺寸还是 0 会被夹成顶部）
@@ -1415,9 +1433,10 @@ public final class TaskActivity extends Activity {
 
     // ------------------------------------------------------------ 分类
 
-    private View buildCategoryHeader(TaskCategories.Category cat, int totalCount) {
-        View header = buildSectionHeader(cat.name, String.valueOf(totalCount),
-                cat.expanded ? "⌃" : "⌄", null, cat.colorKind());
+    private View buildCategoryHeader(final TaskCategories.Category cat, int totalCount) {
+        View header = TaskRowKit.sectionHeader(this, cat.name, String.valueOf(totalCount),
+                cat.expanded ? "⌃" : "⌄", null, cat.colorKind(),
+                "＋", v -> quickAdd(cat.id));
         header.setOnClickListener(v -> {
             TaskCategories.toggleExpanded(this, cat.id);
             reload();

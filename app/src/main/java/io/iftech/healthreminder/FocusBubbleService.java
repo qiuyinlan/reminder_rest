@@ -121,6 +121,8 @@ public final class FocusBubbleService extends Service {
     private boolean attached;
     /** 0 = 记想法，1 = 给当前这件事加步骤。 */
     private int inputMode;
+    /** 任务分区的分类筛选：-2 总览，-3 微习惯，>=0 分类 id。 */
+    private int bubbleCategoryFilter = -2;
 
     private static final int REVIEW_TIME_INK = 0xff4859b0;
 
@@ -1177,22 +1179,40 @@ public final class FocusBubbleService extends Service {
         }
     }
 
-    /** 任务分区：任务页的今日任务 + 微习惯，能直接勾、直接加。 */
+    /** 任务分区：上面分类标签，下面今日任务 + 微习惯，能直接勾、直接加。 */
     private void fillTaskBoard() {
         long dayStart = ReminderRecord.dayStart(System.currentTimeMillis());
+        List<TaskCategories.Category> cats = TaskCategories.all(this);
+        java.util.Set<Integer> catIds = new java.util.HashSet<>();
+        for (TaskCategories.Category cat : cats) catIds.add(cat.id);
+        if (bubbleCategoryFilter >= 0 && !catIds.contains(bubbleCategoryFilter)) {
+            bubbleCategoryFilter = -2;
+        }
+        boolean onlyHabits = bubbleCategoryFilter == -3;
+        boolean showHabits = bubbleCategoryFilter == -2 || onlyHabits;
 
         List<ReminderSettings.Rule> pending = new ArrayList<>();
-        for (ReminderSettings.Rule task : Tasks.today(this)) {
-            if (ReminderRecord.completedOn(this, ReminderSettings.MODULE_TASK, task.title, dayStart)) continue;
-            pending.add(task);
+        if (!onlyHabits) {
+            for (ReminderSettings.Rule task : Tasks.today(this)) {
+                if (ReminderRecord.completedOn(this, ReminderSettings.MODULE_TASK, task.title, dayStart)) continue;
+                int catId = catIds.contains(task.categoryId) ? task.categoryId : 0;
+                if (bubbleCategoryFilter >= 0 && catId != bubbleCategoryFilter) continue;
+                pending.add(task);
+            }
         }
         List<Habits.Habit> habits = new ArrayList<>();
-        for (Habits.Habit habit : Habits.todayScheduled(this)) {
-            if (!Habits.isCompletedToday(this, habit.id, dayStart)) habits.add(habit);
+        if (showHabits) {
+            for (Habits.Habit habit : Habits.todayScheduled(this)) {
+                if (!Habits.isCompletedToday(this, habit.id, dayStart)) habits.add(habit);
+            }
         }
 
+        slotBox.addView(buildTaskCategoryNav(cats), new LinearLayout.LayoutParams(-1, -2));
+
         if (pending.isEmpty() && habits.isEmpty()) {
-            TextView empty = FormKit.text(viewContext, "今天都做完了", 11, UiPalette.MUTED, false);
+            String emptyText = bubbleCategoryFilter == -3 ? "今天没有微习惯"
+                    : bubbleCategoryFilter >= 0 ? "这个分类今天没有任务" : "今天都做完了";
+            TextView empty = FormKit.text(viewContext, emptyText, 11, UiPalette.MUTED, false);
             empty.setPadding(0, dp(4), 0, dp(4));
             slotBox.addView(empty);
         }
@@ -1205,7 +1225,7 @@ public final class FocusBubbleService extends Service {
             }
         }
         if (!habits.isEmpty()) {
-            slotBox.addView(buildBoardSectionLabel("微习惯"));
+            if (!onlyHabits) slotBox.addView(buildBoardSectionLabel("微习惯"));
             for (final Habits.Habit habit : habits) {
                 slotBox.addView(buildTaskBoardRow(habit.title, Habits.parentId(habit.id),
                         v -> completeHabit(habit)));
@@ -1213,6 +1233,45 @@ public final class FocusBubbleService extends Service {
         }
 
         slotBox.addView(buildTaskInputRow(), new LinearLayout.LayoutParams(-1, -2));
+    }
+
+    /** 任务分区顶部的分类标签：总览 / 微习惯 / 各个分类。 */
+    private View buildTaskCategoryNav(List<TaskCategories.Category> cats) {
+        HorizontalScrollView scroll = new HorizontalScrollView(this);
+        scroll.setHorizontalScrollBarEnabled(false);
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.addView(buildTaskCategoryChip("总览", -2, UiPalette.ACCENT, UiPalette.SOFT));
+        row.addView(buildTaskCategoryChip("微习惯", -3, 0xffa56bff, UiPalette.habitCard()));
+        for (TaskCategories.Category cat : cats) {
+            int kind = cat.colorKind();
+            row.addView(buildTaskCategoryChip(cat.name, cat.id,
+                    UiPalette.categoryInk(kind), UiPalette.categoryFill(kind)));
+        }
+        scroll.addView(row, new HorizontalScrollView.LayoutParams(-2, -2));
+        return scroll;
+    }
+
+    private TextView buildTaskCategoryChip(String label, int id, int ink, int fill) {
+        boolean selected = bubbleCategoryFilter == id;
+        TextView chip = FormKit.text(viewContext, label, 10,
+                selected ? ink : UiPalette.MUTED, selected);
+        chip.setGravity(Gravity.CENTER);
+        chip.setPadding(dp(7), dp(4), dp(7), dp(4));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setCornerRadius(dp(9));
+        bg.setColor(fill);
+        if (selected) bg.setStroke(dp(1), ink);
+        chip.setBackground(bg);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-2, -2);
+        params.rightMargin = dp(5);
+        chip.setLayoutParams(params);
+        chip.setOnClickListener(v -> {
+            if (bubbleCategoryFilter == id) return;
+            bubbleCategoryFilter = id;
+            render();
+        });
+        return chip;
     }
 
     private View buildBoardSectionLabel(String label) {
@@ -1706,10 +1765,6 @@ public final class FocusBubbleService extends Service {
         List<ReminderSettings.Rule> subs = Subtasks.of(this, ruleId);
         if (subs.isEmpty()) return null;
 
-        int colorKind = -1;
-        ReminderSettings.Rule parent = ReminderSettings.ruleById(this, ruleId);
-        if (parent != null) colorKind = TaskCategories.colorKind(this, parent.categoryId);
-
         HorizontalScrollView scroll = new HorizontalScrollView(this);
         scroll.setHorizontalScrollBarEnabled(false);
         scroll.setFillViewport(false);
@@ -1726,17 +1781,12 @@ public final class FocusBubbleService extends Service {
             LinearLayout pill = new LinearLayout(this);
             pill.setOrientation(LinearLayout.HORIZONTAL);
             pill.setGravity(Gravity.CENTER_VERTICAL);
-            pill.setPadding(dp(6), dp(2), dp(7), dp(2));
-            pill.setBackground(FormKit.round(this, colorKind >= 0
-                    ? UiPalette.categoryFill(colorKind) : UiPalette.PALE, 9));
+            pill.setPadding(dp(4), dp(2), dp(5), dp(2));
 
-            final int kind = colorKind;
             GradientDrawable boxShape = new GradientDrawable();
             boxShape.setCornerRadius(dp(3));
-            int subInk = kind >= 0 ? UiPalette.categoryInk(kind) : UiPalette.ACCENT;
-            boxShape.setColor(subDone ? subInk : Color.TRANSPARENT);
-            boxShape.setStroke(dp(1), subDone ? Color.TRANSPARENT
-                    : (kind >= 0 ? UiPalette.categoryStroke(kind) : UiPalette.DISABLED));
+            boxShape.setColor(subDone ? UiPalette.ACCENT : Color.TRANSPARENT);
+            boxShape.setStroke(dp(1), subDone ? Color.TRANSPARENT : UiPalette.DISABLED);
             TextView box = FormKit.text(viewContext, subDone ? "✓" : "", 8,
                     subDone ? Color.WHITE : UiPalette.DISABLED, true);
             box.setGravity(Gravity.CENTER);

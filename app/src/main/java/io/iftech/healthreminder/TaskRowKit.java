@@ -91,6 +91,14 @@ final class TaskRowKit {
     static LinearLayout sectionHeader(Context context, String name, String count,
                                       String action, View.OnClickListener onAction,
                                       int colorKind) {
+        return sectionHeader(context, name, count, action, onAction, colorKind, null, null);
+    }
+
+    /** 分组头 + 右侧两个动作（如分类的「＋」和展开箭头）。 */
+    static LinearLayout sectionHeader(Context context, String name, String count,
+                                      String action, View.OnClickListener onAction,
+                                      int colorKind, String extraAction,
+                                      View.OnClickListener onExtra) {
         LinearLayout header = new LinearLayout(context);
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
@@ -130,6 +138,21 @@ final class TaskRowKit {
         lineParams.leftMargin = FormKit.dp(context, 12);
         lineParams.rightMargin = FormKit.dp(context, 12);
         header.addView(line, lineParams);
+
+        if (extraAction != null) {
+            TextView extraView = FormKit.text(context, extraAction, 13,
+                    UiPalette.categoryInk(colorKind), true);
+            extraView.setPadding(FormKit.dp(context, 6), FormKit.dp(context, 1),
+                    FormKit.dp(context, 6), FormKit.dp(context, 1));
+            extraView.setContentDescription("添加到" + name);
+            if (onExtra != null) {
+                extraView.setOnClickListener(onExtra);
+                extraView.setClickable(true);
+            }
+            LinearLayout.LayoutParams extraParams = new LinearLayout.LayoutParams(-2, -2);
+            extraParams.leftMargin = FormKit.dp(context, 2);
+            header.addView(extraView, extraParams);
+        }
 
         if (action != null) {
             TextView actionView = FormKit.text(context, action, 12, UiPalette.ACCENT, true);
