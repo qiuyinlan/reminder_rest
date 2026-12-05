@@ -23,10 +23,19 @@ final class Tasks {
     static List<ReminderSettings.Rule> forDay(Context context, long dayMillis) {
         long dayStart = ReminderRecord.dayStart(dayMillis);
         long dayEnd = dayStart + 24 * 60 * 60 * 1000L;
+        long todayStart = ReminderRecord.dayStart(System.currentTimeMillis());
         List<ReminderSettings.Rule> result = new ArrayList<>();
         for (ReminderSettings.Rule task : all(context)) {
             if (task.isOnceSchedule()) {
-                if (task.onceAt >= dayStart && task.onceAt < dayEnd) result.add(task);
+                if (task.onceAt >= dayStart && task.onceAt < dayEnd) {
+                    result.add(task);
+                } else if (dayStart == todayStart && task.onceAt < dayStart
+                        && !completedBetween(context, task,
+                                ReminderRecord.dayStart(task.onceAt), dayStart)) {
+                    // 过了那天还没做：顺延进「今天」的清单。不改原日期，也不会复制到后面每一天，
+                    // 做完一次之后就再也不出现了。
+                    result.add(task);
+                }
                 continue;
             }
             // 旧版快速新建留下的「每天 9 点」任务：完成过一次后就当单次任务，别再每天出现
@@ -52,6 +61,18 @@ final class Tasks {
                 && task.start == 9 * 60 && task.end == 9 * 60
                 && task.timePointsSeconds.size() == 1
                 && task.timePointsSeconds.get(0) == 9 * 3600;
+    }
+
+    /** 这条任务在 [fromMillis, toMillis) 之间有没有完成过。 */
+    private static boolean completedBetween(Context context, ReminderSettings.Rule task,
+                                            long fromMillis, long toMillis) {
+        for (ReminderRecord.Record record : ReminderRecord.all(context)) {
+            if (!ReminderRecord.KIND_DONE.equals(record.kind)) continue;
+            if (!ReminderSettings.MODULE_TASK.equals(record.module)) continue;
+            if (!record.action.equals(task.title)) continue;
+            if (record.endedAt >= fromMillis && record.endedAt < toMillis) return true;
+        }
+        return false;
     }
 
     /** 这条任务在 dayStart 之前有没有完成过。 */

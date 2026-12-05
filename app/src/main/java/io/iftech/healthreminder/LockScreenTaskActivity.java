@@ -582,6 +582,17 @@ public final class LockScreenTaskActivity extends Activity {
                 task.title.isEmpty() ? "未命名任务" : task.title, done);
         row.addView(title, TaskRowKit.titleParams(this));
 
+        // 过了原定那天还没做的单次任务，显示为「顺延」
+        if (task.isOnceSchedule() && ReminderRecord.dayStart(task.onceAt) < dayStart) {
+            TextView carry = text("顺延", 10, UiPalette.WARN, true);
+            carry.setGravity(Gravity.CENTER);
+            carry.setPadding(dp(7), dp(2), dp(7), dp(2));
+            carry.setBackground(FormKit.round(this, UiPalette.WARN_SOFT, 8));
+            LinearLayout.LayoutParams carryParams = new LinearLayout.LayoutParams(-2, -2);
+            carryParams.leftMargin = dp(8);
+            row.addView(carry, carryParams);
+        }
+
         List<ReminderSettings.Rule> subtasks = Subtasks.of(this, task.id);
         int subDone = 0;
         for (ReminderSettings.Rule sub : subtasks) {

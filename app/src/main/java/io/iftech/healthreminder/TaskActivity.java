@@ -56,6 +56,8 @@ public final class TaskActivity extends Activity {
     private TextView selectAllView;
     private TextView addFabView;
     private boolean futureExpanded;
+    /** 分类筛选：-2 = 总览，>=0 = 只看这个分类。 */
+    private int categoryFilter = -2;
     private android.util.SparseIntArray subtaskScrollPositions = new android.util.SparseIntArray();
     /** 页面竖向滚动：换页/重画回来后停在上次的位置，不跳回第一个未完成。 */
     private ScrollView scroll;
@@ -440,12 +442,21 @@ public final class TaskActivity extends Activity {
         if (!ReminderSettings.MODULE_BOARD.equals(module)) {
             LinearLayout dateRow = new LinearLayout(this);
             dateRow.setGravity(Gravity.CENTER_VERTICAL);
-            TextView dateChip = text(selectedDayLabel() + "  ›", 12, UiPalette.ACCENT, true);
-            dateChip.setPadding(dp(12), dp(7), dp(12), dp(7));
-            dateChip.setBackground(FormKit.round(this, UiPalette.PALE, 12));
-            dateChip.setContentDescription("选择任务日期");
-            dateChip.setOnClickListener(v -> pickSelectedDay());
-            dateRow.addView(dateChip);
+            // 日历图标：点开整月日历，可以左右切月份，点哪天就看哪天的任务
+            TextView dateIcon = text("\uD83D\uDCC5", 15, UiPalette.ACCENT, true);
+            dateIcon.setGravity(Gravity.CENTER);
+            dateIcon.setPadding(dp(10), dp(5), dp(10), dp(5));
+            dateIcon.setBackground(FormKit.round(this, UiPalette.PALE, 12));
+            dateIcon.setContentDescription("打开日历选择日期");
+            dateIcon.setOnClickListener(v -> pickSelectedDay());
+            dateRow.addView(dateIcon);
+
+            TextView dateLabel = text(selectedDayLabel(), 12, UiPalette.MUTED, false);
+            LinearLayout.LayoutParams dateLabelParams = new LinearLayout.LayoutParams(-2, -2);
+            dateLabelParams.leftMargin = dp(9);
+            dateRow.addView(dateLabel, dateLabelParams);
+            dateLabel.setOnClickListener(v -> pickSelectedDay());
+
             if (!selectedIsToday()) {
                 View spacer = new View(this);
                 dateRow.addView(spacer, new LinearLayout.LayoutParams(0, 1, 1f));
@@ -461,6 +472,8 @@ public final class TaskActivity extends Activity {
             LinearLayout.LayoutParams dateParams = new LinearLayout.LayoutParams(-1, -2);
             dateParams.topMargin = dp(10);
             header.addView(dateRow, dateParams);
+
+            header.addView(buildCategoryNav(), new LinearLayout.LayoutParams(-1, -2));
         }
 
         LinearLayout meta = new LinearLayout(this);
@@ -501,6 +514,51 @@ public final class TaskActivity extends Activity {
             header.addView(bar, barParams);
         }
         return header;
+    }
+
+    /** 日历下面那一条：总览 + 每个分类，点哪一类就只看哪一类，颜色跟分类走。 */
+    private View buildCategoryNav() {
+        HorizontalScrollView scroller = new HorizontalScrollView(this);
+        scroller.setHorizontalScrollBarEnabled(false);
+        LinearLayout.LayoutParams scrollerParams = new LinearLayout.LayoutParams(-1, -2);
+        scrollerParams.topMargin = dp(10);
+        scroller.setLayoutParams(scrollerParams);
+
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.addView(categoryTab("总览", -2, UiPalette.ACCENT, UiPalette.SOFT));
+        for (TaskCategories.Category cat : TaskCategories.all(this)) {
+            int kind = cat.colorKind();
+            row.addView(categoryTab(cat.name, cat.id,
+                    UiPalette.categoryInk(kind), UiPalette.categoryFill(kind)));
+        }
+        scroller.addView(row, new HorizontalScrollView.LayoutParams(-2, -2));
+        return scroller;
+    }
+
+    private TextView categoryTab(String label, int id, int ink, int fill) {
+        boolean selected = categoryFilter == id;
+        TextView tab = text(label, 12, selected ? ink : UiPalette.MUTED, selected);
+        tab.setGravity(Gravity.CENTER);
+        tab.setPadding(dp(12), dp(6), dp(12), dp(6));
+        // 每个分类的胶囊都用分类底色，选中的那一个加一圈描边、文字变深
+        GradientDrawable bg = new GradientDrawable();
+        bg.setCornerRadius(dp(12));
+        bg.setColor(fill);
+        if (selected) bg.setStroke(dp(1), ink);
+        tab.setBackground(bg);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-2, -2);
+        params.rightMargin = dp(8);
+        tab.setLayoutParams(params);
+        tab.setContentDescription("只看" + label + "的任务");
+        tab.setOnClickListener(v -> {
+            if (categoryFilter == id) return;
+            categoryFilter = id;
+            lastScrollY = 0;
+            if (scroll != null) scroll.scrollTo(0, 0);
+            reload();
+        });
+        return tab;
     }
 
     private String todayLabel() {
@@ -790,6 +848,11 @@ public final class TaskActivity extends Activity {
         return sameCalendarDay(selectedDay, Calendar.getInstance());
     }
 
+    /** 单次任务过了原定日期还没做完：今天清单里顺延显示的那一条。 */
+    private boolean isCarriedOver(ReminderSettings.Rule task, long dayStart) {
+        return task.isOnceSchedule() && ReminderRecord.dayStart(task.onceAt) < dayStart;
+    }
+
     private long selectedDayStart() {
         return ReminderRecord.dayStart(selectedDay.getTimeInMillis());
     }
@@ -848,14 +911,25 @@ public final class TaskActivity extends Activity {
 
         // 「刚想到的」那些念头有自己的页面，不在任务清单里重复出现
         List<Integer> ideaIds = FocusStore.ideaRuleIds(this);
+        long dayStart = selectedDayStart();
+
+        // 按分类分组（先建分类表，才能把无效的筛选退回总览、把孤儿任务算进默认分类）
+        List<TaskCategories.Category> cats = TaskCategories.all(this);
+        java.util.Set<Integer> catIds = new java.util.HashSet<>();
+        for (TaskCategories.Category cat : cats) catIds.add(cat.id);
+        if (categoryFilter >= 0 && !catIds.contains(categoryFilter)) {
+            categoryFilter = -2;
+        }
+        boolean filtering = categoryFilter >= 0;
+
         List<ReminderSettings.Rule> tasks = new ArrayList<>();
         for (ReminderSettings.Rule task : tasksForSelectedDay()) {
-            if (!ideaIds.contains(task.id)) tasks.add(task);
+            if (ideaIds.contains(task.id)) continue;
+            int catId = catIds.contains(task.categoryId) ? task.categoryId : 0;
+            if (filtering && catId != categoryFilter) continue;
+            tasks.add(task);
         }
-        long dayStart = selectedDayStart();
-        
-        // 按分类分组
-        List<TaskCategories.Category> cats = TaskCategories.all(this);
+
         java.util.Map<Integer, List<ReminderSettings.Rule>> byCat = new java.util.HashMap<>();
         java.util.Map<Integer, List<ReminderSettings.Rule>> doneByCat = new java.util.HashMap<>();
         for (TaskCategories.Category cat : cats) {
@@ -900,15 +974,15 @@ public final class TaskActivity extends Activity {
         refreshHeader(doneToday, tasks.size());
 
         listContainer.removeAllViews();
-        // 「正在做」和微习惯只属于今天；看其它日期时不出现
-        if (!ReminderSettings.MODULE_BOARD.equals(module) && selectedIsToday()) {
+        // 「正在做」和微习惯只属于今天，而且不归任何分类，选了分类就看纯任务
+        if (!ReminderSettings.MODULE_BOARD.equals(module) && selectedIsToday() && !filtering) {
             View focusBar = buildFocusBar();
             if (focusBar != null) listContainer.addView(focusBar);
             listContainer.addView(buildHabitSection(dayStart));
         }
         
-        // 按分类渲染（只有一个分类时不显示分组标题）
-        boolean showHeaders = cats.size() > 1;
+        // 按分类渲染（总览且有多个分类时才显示分组标题；单看一个分类就不再重复标题）
+        boolean showHeaders = cats.size() > 1 && !filtering;
         boolean anyPending = false;
         for (TaskCategories.Category cat : cats) {
             List<ReminderSettings.Rule> pending = byCat.get(cat.id);
@@ -930,10 +1004,26 @@ public final class TaskActivity extends Activity {
         }
 
         if (!anyPending) {
-            LinearLayout card = groupCard();
-            TextView hint = text(selectedIsToday()
-                    ? "今天没有任务，点右下角 + 新建一个"
-                    : "这一天没有任务，点右下角 + 新建一个", 13, UiPalette.MUTED, false);
+            int onlyKind = -1;
+            if (filtering) {
+                for (TaskCategories.Category cat : cats) {
+                    if (cat.id == categoryFilter) onlyKind = cat.colorKind();
+                }
+            }
+            LinearLayout card = groupCard(onlyKind);
+            String emptyText;
+            if (filtering) {
+                String catName = "这个分类";
+                for (TaskCategories.Category cat : cats) {
+                    if (cat.id == categoryFilter) catName = cat.name;
+                }
+                emptyText = "「" + catName + "」今天没有任务，点右下角 + 新建一个";
+            } else {
+                emptyText = selectedIsToday()
+                        ? "今天没有任务，点右下角 + 新建一个"
+                        : "这一天没有任务，点右下角 + 新建一个";
+            }
+            TextView hint = text(emptyText, 13, UiPalette.MUTED, false);
             hint.setGravity(Gravity.CENTER);
             hint.setPadding(dp(16), dp(20), dp(16), dp(22));
             card.addView(hint);
@@ -948,6 +1038,10 @@ public final class TaskActivity extends Activity {
         for (ReminderSettings.Rule task : tasksAll()) {
             if (ideaIds.contains(task.id)) continue;
             if (listedIds.contains(task.id)) continue;
+            if (filtering) {
+                int catId = catIds.contains(task.categoryId) ? task.categoryId : 0;
+                if (catId != categoryFilter) continue;
+            }
             // 单次任务过了那天、并且那天已经打完勾，就不再出现在「其他日期」里
             if (ReminderSettings.MODULE_TASK.equals(module) && task.isOnceSchedule()
                     && task.onceAt < todayStart
@@ -1578,6 +1672,17 @@ public final class TaskActivity extends Activity {
         TextView title = TaskRowKit.title(this,
                 task.title.isEmpty() ? "未命名任务" : task.title, done);
         row.addView(title, TaskRowKit.titleParams(this));
+
+        // 过了原来那天还没做、顺延到今天的任务，给个小标记
+        if (isCarriedOver(task, dayStart)) {
+            TextView carry = text("顺延", 10, UiPalette.WARN, true);
+            carry.setGravity(Gravity.CENTER);
+            carry.setPadding(dp(7), dp(2), dp(7), dp(2));
+            carry.setBackground(FormKit.round(this, UiPalette.WARN_SOFT, 8));
+            LinearLayout.LayoutParams carryParams = new LinearLayout.LayoutParams(-2, -2);
+            carryParams.leftMargin = dp(8);
+            row.addView(carry, carryParams);
+        }
 
         if (!subtasks.isEmpty()) {
             TextView chevron = text("›", 18, UiPalette.DISABLED, true);
