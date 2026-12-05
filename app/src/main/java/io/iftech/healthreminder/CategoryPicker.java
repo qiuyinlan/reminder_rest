@@ -267,6 +267,7 @@ final class CategoryPicker {
         }
         final int newCategoryId = nextId;
         final int[] color = {TaskCategories.defaultKindFor(newCategoryId)};
+        final boolean[] colorPicked = {false};
         LinearLayout colorRow = new LinearLayout(activity);
         colorRow.setGravity(Gravity.CENTER_VERTICAL);
         colorRow.setPadding(0, FormKit.dp(activity, 12), 0, 0);
@@ -280,6 +281,7 @@ final class CategoryPicker {
         colorRow.setOnClickListener(v -> {
             AlertDialog picker = ItemColorPicker.build(activity, color[0], kind -> {
                 color[0] = kind >= 0 ? kind : TaskCategories.defaultKindFor(newCategoryId);
+                colorPicked[0] = true;
                 refreshSwatch.run();
             });
             picker.show();
@@ -302,9 +304,10 @@ final class CategoryPicker {
                         return;
                     }
                     TaskCategories.Category cat = TaskCategories.add(activity, name);
-                    if (color[0] >= 0) {
+                    if (colorPicked[0] && color[0] >= 0) {
                         TaskCategories.setColor(activity, cat.id, color[0]);
                         cat.color = color[0];
+                        cat.colorCustom = true;
                     }
                     holder[0].dismiss();
                     if (onPick != null) onPick.onPick(cat);

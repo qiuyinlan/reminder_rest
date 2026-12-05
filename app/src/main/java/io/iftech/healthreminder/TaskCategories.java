@@ -22,6 +22,10 @@ final class TaskCategories {
 
     private static final String KEY_DEFAULT_EXPANDED = "default_expanded";
     private static final String KEY_DEFAULT_COLOR = "default_color";
+    private static final String KEY_DEFAULT_COLOR_CUSTOM = "default_color_custom";
+    /** 是否自动给每个分类分配不同颜色；关闭后没手动改过的分类统一用绿色。 */
+    private static final String KEY_AUTO_COLORS = "auto_colors";
+    private static boolean autoColors = true;
 
     /** 默认分类固定用绿色；后面新建的分类按这个顺序轮着给不同颜色。 */
     private static final int DEFAULT_COLOR = UiPalette.CAT_WALK;
@@ -34,24 +38,42 @@ final class TaskCategories {
     private TaskCategories() { }
 
     static List<Category> all(Context context) {
+        autoColors = prefs(context).getBoolean(KEY_AUTO_COLORS, true);
         List<Category> result = new ArrayList<>();
         // 默认分类不可删除，但可以收起；展开状态和颜色单独存，不写进分类数组
-        result.add(new Category(0, DEFAULT, defaultExpanded(context), defaultColor(context)));
+        result.add(new Category(0, DEFAULT, defaultExpanded(context), defaultColor(context),
+                prefs(context).getBoolean(KEY_DEFAULT_COLOR_CUSTOM,
+                        defaultColor(context) != DEFAULT_COLOR)));
         try {
             String json = prefs(context).getString(KEY, "[]");
             JSONArray array = new JSONArray(json);
             for (int i = 0; i < array.length(); i++) {
                 JSONObject item = array.getJSONObject(i);
                 int id = item.getInt("id");
+                int fallback = autoKindFor(id);
+                int color = item.optInt("color", fallback);
                 result.add(new Category(
                         id,
                         item.getString("name"),
                         item.optBoolean("expanded", true),
-                        item.optInt("color", defaultKindFor(id))
+                        color,
+                        item.optBoolean("colorCustom", color != fallback)
                 ));
             }
         } catch (JSONException ignored) { }
         return result;
+    }
+
+    /** 当前是否自动给每个分类分配不同颜色。 */
+    static boolean autoColors(Context context) {
+        autoColors = prefs(context).getBoolean(KEY_AUTO_COLORS, true);
+        return autoColors;
+    }
+
+    /** 开/关分类自动配色；关闭后没手动改过的分类全部回到绿色。 */
+    static void setAutoColors(Context context, boolean enabled) {
+        autoColors = enabled;
+        prefs(context).edit().putBoolean(KEY_AUTO_COLORS, enabled).apply();
     }
 
     static Category add(Context context, String name) {
@@ -96,14 +118,17 @@ final class TaskCategories {
         // -1 = 自动，按 id 取默认色；其余必须是 0..7
         int safe = colorKind >= 0 && colorKind < UiPalette.COLOR_COUNT ? colorKind : -1;
         if (categoryId <= 0) {
-            prefs(context).edit().putInt(KEY_DEFAULT_COLOR,
-                    safe < 0 ? DEFAULT_COLOR : safe).apply();
+            prefs(context).edit()
+                    .putInt(KEY_DEFAULT_COLOR, safe < 0 ? DEFAULT_COLOR : safe)
+                    .putBoolean(KEY_DEFAULT_COLOR_CUSTOM, safe >= 0)
+                    .apply();
             return;
         }
         List<Category> cats = all(context);
         for (Category c : cats) {
             if (c.id == categoryId) {
                 c.color = safe;
+                c.colorCustom = safe >= 0;
                 break;
             }
         }
@@ -120,6 +145,11 @@ final class TaskCategories {
 
     /** 没选过颜色时的默认色：默认分类用绿色，新分类按 id 轮换。 */
     static int defaultKindFor(int categoryId) {
+        return autoColors ? autoKindFor(categoryId) : DEFAULT_COLOR;
+    }
+
+    /** 不看开关，按 id 轮换的自动配色；用来判断旧数据到底有没有手动改过颜色。 */
+    private static int autoKindFor(int categoryId) {
         if (categoryId <= 0) return DEFAULT_COLOR;
         return COLOR_ORDER[(categoryId - 1) % COLOR_ORDER.length];
     }
@@ -173,6 +203,7 @@ final class TaskCategories {
                 item.put("name", c.name);
                 item.put("expanded", c.expanded);
                 item.put("color", c.color);
+                item.put("colorCustom", c.colorCustom);
                 array.put(item);
             } catch (JSONException ignored) { }
         }
@@ -189,20 +220,31 @@ final class TaskCategories {
         boolean expanded;
         /** UiPalette 类目色编号；-1 表示还没选过，按 id 取默认色。 */
         int color;
+        /** 是否被用户手动改过颜色；没改过的在关闭自动配色时统一变绿。 */
+        boolean colorCustom;
 
         Category(int id, String name, boolean expanded) {
             this(id, name, expanded, defaultKindFor(id));
         }
 
         Category(int id, String name, boolean expanded, int color) {
+            this(id, name, expanded, color, color != autoKindFor(id));
+        }
+
+        Category(int id, String name, boolean expanded, int color, boolean colorCustom) {
             this.id = id;
             this.name = name;
             this.expanded = expanded;
             this.color = color;
+            this.colorCustom = colorCustom;
         }
 
         int colorKind() {
-            return color >= 0 && color < UiPalette.COLOR_COUNT ? color : defaultKindFor(id);
+            if (colorCustom) {
+                return color >= 0 && color < UiPalette.COLOR_COUNT ? color : DEFAULT_COLOR;
+            }
+            if (!autoColors) return DEFAULT_COLOR;
+            return defaultKindFor(id);
         }
     }
 }
