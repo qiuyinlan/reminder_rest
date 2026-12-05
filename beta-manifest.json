@@ -1,7 +1,7 @@
 {
     "versionCode": 237,
-    "versionName": "0.3.0-beta223",
-    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta223/rest-bean.apk",
-    "sha256": "fcc02cc0107ae24649873e6385a8668dbc780a8325e2dda9c5e428061273d141",
-    "notes": "任务卡背景恢复成明显的绿色系（其他分类用各自更实的颜色），子任务横带比卡片再深一点，并跟随任务自选色/分类色；微习惯长按改成菜单，可以直接改颜色、编辑或删除。"
+    "versionName": "0.3.0-beta224",
+    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta224/rest-bean.apk",
+    "sha256": "c99724e36dd922f5a6c94c581e7bfe43d8999665619f26aefb69d15cca0c69bf",
+    "notes": "右上角三个点新增「分类颜色 · 自动分配 / 全部绿色」：关掉后没手动改过颜色的分类全部回到绿色，手动改过的仍保留；新建分类不再默认算手动选色。"
 }
