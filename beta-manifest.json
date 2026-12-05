@@ -1,7 +1,7 @@
 {
-    "versionCode": 238,
-    "versionName": "0.3.0-beta225",
-    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta225/rest-bean.apk",
-    "sha256": "efb52341f7d4dd99a68d93dd7e94c3807b381919a9101390c81b6ff21167c5d2",
-    "notes": "分类头展开键左边加了「＋」，点了新建任务会默认落在这个分类；悬浮窗「任务」顶部加了分类标签（总览 / 微习惯 / 各分类）；微习惯算独立分类；悬浮窗子任务去掉分类底色，只保留勾选框和文字。"
+    "versionCode": 239,
+    "versionName": "0.3.0-beta226",
+    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta226/rest-bean.apk",
+    "sha256": "d698de2116c66b2b5325a637b03fbb0792b48b1b363564fbcb69302a8e38d64b",
+    "notes": "分类卡片改成很淡的半透明毛玻璃底（带细边），分类标签底色也压淡；分类颜色弹窗第一项改为「默认」，点了会真正回到绿色。"
 }
