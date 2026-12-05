@@ -220,10 +220,10 @@ public final class LockScreenTaskActivity extends Activity {
                 listContainer.addView(buildSectionHeader(cat.name,
                         String.valueOf(totalCount), null, null, cat.colorKind()));
             }
-            LinearLayout card = TaskRowKit.groupCard(this, cat.colorKind());
+            LinearLayout card = TaskRowKit.groupCard(this, cat.cardKind());
             for (int i = 0; i < pending.size(); i++) {
                 if (i > 0) card.addView(TaskRowKit.divider(this));
-                card.addView(buildTaskRow(pending.get(i), cat.colorKind()));
+                card.addView(buildTaskRow(pending.get(i), cat.cardKind()));
             }
             listContainer.addView(card);
         }

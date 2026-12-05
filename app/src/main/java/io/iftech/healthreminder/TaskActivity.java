@@ -709,7 +709,7 @@ public final class TaskActivity extends Activity {
                 "总览提醒设置",
                 "关闭全部单独提醒",
                 otherOn ? "隐藏其他日期任务" : "显示其他日期任务",
-                autoColors ? "分类颜色 · 自动分配" : "分类颜色 · 全部绿色",
+                autoColors ? "分类颜色 · 自动分配" : "分类颜色 · 不区分（素白）",
                 "重置今日",
                 "清空全部任务"};
         FormKit.options(this, null, labels, 8, which -> {
@@ -728,7 +728,7 @@ public final class TaskActivity extends Activity {
                 boolean next = !autoColors;
                 TaskCategories.setAutoColors(this, next);
                 reload();
-                Toast.makeText(this, next ? "分类颜色：自动分配" : "分类颜色：全部绿色",
+                Toast.makeText(this, next ? "分类颜色：自动分配" : "分类颜色：不区分，卡片素白",
                         Toast.LENGTH_SHORT).show();
             } else if (which == 7) confirmResetToday();
             else confirmClearAll();
@@ -1021,10 +1021,10 @@ public final class TaskActivity extends Activity {
                 listContainer.addView(buildCategoryHeader(cat, totalCount));
             }
             if (!showHeaders || cat.expanded) {
-                LinearLayout card = groupCard(cat.colorKind());
+                LinearLayout card = groupCard(cat.cardKind());
                 for (int i = 0; i < pending.size(); i++) {
                     card.addView(buildRow(pending.get(i), dayStart, categoryIds(pending),
-                            i < pending.size() - 1, cat.colorKind()));
+                            i < pending.size() - 1, cat.cardKind()));
                 }
                 listContainer.addView(card);
             }
@@ -1034,7 +1034,7 @@ public final class TaskActivity extends Activity {
             int onlyKind = -1;
             if (filtering) {
                 for (TaskCategories.Category cat : cats) {
-                    if (cat.id == categoryFilter) onlyKind = cat.colorKind();
+                    if (cat.id == categoryFilter) onlyKind = cat.cardKind();
                 }
             }
             LinearLayout card = groupCard(onlyKind);
@@ -1956,8 +1956,8 @@ public final class TaskActivity extends Activity {
         GradientDrawable band = new GradientDrawable();
         band.setCornerRadius(dp(12));
         if (colorKind >= 0) {
-            // 和 beta225 一致：只比卡片深 12%，不要抢眼
-            band.setColor(UiPalette.deepen(UiPalette.categoryCard(colorKind), 0.12f));
+            // 比卡片只深一点点，同色相，不要整条带子跳两阶
+            band.setColor(UiPalette.categoryBand(colorKind));
         } else if (colorKind == -2) {
             // 微习惯：紫卡再深一点点
             band.setColor(UiPalette.habitBand());

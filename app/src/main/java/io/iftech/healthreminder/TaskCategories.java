@@ -278,5 +278,13 @@ final class TaskCategories {
             if (!autoColors) return DEFAULT_COLOR;
             return defaultKindFor(id);
         }
+
+        /**
+         * 卡片/整行底色用的类目编号。
+         * 关掉自动配色（「分类颜色·不区分」）时返回 -1：卡片回到素白，不再上色。
+         */
+        int cardKind() {
+            return autoColors ? colorKind() : -1;
+        }
     }
 }
