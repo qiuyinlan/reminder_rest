@@ -1,7 +1,7 @@
 {
-    "versionCode": 233,
-    "versionName": "0.3.0-beta219",
-    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta219/rest-bean.apk",
-    "sha256": "bfac1da9a2d67946660f292a6b31c08c4369fac7331aed5a2d05aef08e772c38",
-    "notes": "日历图标改成自己画的普通图标（不再带数字）；微习惯卡片换成独立的紫色；去掉「现在 / 宝箱」页里的说明性文字；「刚想到的」统一改名「宝箱」并且列表可收起；悬浮窗「现在」不再铺宝箱任务，字体整体放大到比 App 还大。"
+    "versionCode": 234,
+    "versionName": "0.3.0-beta220",
+    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta220/rest-bean.apk",
+    "sha256": "678b4264964d635d3e2f69a3930342c42b932f5bc6e0e5e5ecab32b1527bf1fb",
+    "notes": "悬浮窗不再省略子任务：现在页三个槽位、任务页每条任务下面都列出全部子任务，每一条都能直接勾。"
 }
