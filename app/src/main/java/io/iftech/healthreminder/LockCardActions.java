@@ -25,19 +25,9 @@ final class LockCardActions {
         if (task == null) return;
         boolean done = ReminderSettings.completedAt(context, task.id, dayStart) > 0L;
         if (done) {
-            for (ReminderSettings.Rule sub : Subtasks.of(context, task.id)) {
-                if (Subtasks.doneToday(context, task.id, sub.title, dayStart)) {
-                    Subtasks.toggleQuiet(context, task.id, sub.title, true, dayStart);
-                }
-            }
             ReminderRecord.deleteCompletion(context, task.module, task.title, dayStart);
             ReminderSettings.unmarkCompleted(context, task.id);
         } else {
-            for (ReminderSettings.Rule sub : Subtasks.of(context, task.id)) {
-                if (!Subtasks.doneToday(context, task.id, sub.title, dayStart)) {
-                    Subtasks.toggleQuiet(context, task.id, sub.title, false, dayStart);
-                }
-            }
             long now = System.currentTimeMillis();
             ReminderRecord.finish(context, java.util.UUID.randomUUID().toString(), task.title,
                     ReminderRecord.KIND_DONE, now, now, "锁屏任务卡勾选", task.module);

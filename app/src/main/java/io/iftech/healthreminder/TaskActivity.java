@@ -2105,21 +2105,9 @@ public final class TaskActivity extends Activity {
             return;
         }
         if (done) {
-            // 取消大任务时，子任务也跟着回到未完成，免得只撤一半
-            for (ReminderSettings.Rule sub : Subtasks.of(this, task.id)) {
-                if (Subtasks.doneToday(this, task.id, sub.title, dayStart)) {
-                    Subtasks.toggleQuiet(this, task.id, sub.title, true, dayStart);
-                }
-            }
             ReminderRecord.deleteCompletion(this, module, task.title, dayStart);
             ReminderSettings.unmarkCompleted(this, task.id);
         } else {
-            // 勾选大任务时，把还没勾的子任务一并勾上
-            for (ReminderSettings.Rule sub : Subtasks.of(this, task.id)) {
-                if (!Subtasks.doneToday(this, task.id, sub.title, dayStart)) {
-                    Subtasks.toggleQuiet(this, task.id, sub.title, false, dayStart);
-                }
-            }
             long now = System.currentTimeMillis();
             ReminderRecord.finish(this, java.util.UUID.randomUUID().toString(), task.title,
                     ReminderRecord.KIND_DONE, now, now, "任务清单勾选", module);
