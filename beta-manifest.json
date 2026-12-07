@@ -1,7 +1,7 @@
 {
-    "versionCode": 250,
-    "versionName": "0.3.0-beta237",
-    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta237/rest-bean.apk",
-    "sha256": "08a6f2236ef82345e39051208e4507c649cebe4b9fcb463fd905c2248756cc52",
-    "notes": "修复子任务横向滚动条无法滑动、看不全的问题。"
+    "versionCode": 251,
+    "versionName": "0.3.0-beta238",
+    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta238/rest-bean.apk",
+    "sha256": "42c413085a1b32ce07763432054fa784226b5e3da00709c1424f5d7c9db61814",
+    "notes": "修复「已完成」里的任务不显示勾选框的问题。"
 }
