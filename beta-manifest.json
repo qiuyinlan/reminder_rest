@@ -1,7 +1,7 @@
 {
-    "versionCode": 249,
-    "versionName": "0.3.0-beta236",
-    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta236/rest-bean.apk",
-    "sha256": "0332f19c719648f9210ea6b0b222d8ffd654b341ee456ee16a399bfcb3ed7ea0",
-    "notes": "勾选大任务不再自动把子任务一起勾上，复盘只记录大任务本身。"
+    "versionCode": 250,
+    "versionName": "0.3.0-beta237",
+    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta237/rest-bean.apk",
+    "sha256": "08a6f2236ef82345e39051208e4507c649cebe4b9fcb463fd905c2248756cc52",
+    "notes": "修复子任务横向滚动条无法滑动、看不全的问题。"
 }
