@@ -59,6 +59,9 @@ public final class TaskActivity extends Activity {
     private boolean futureExpanded;
     /** 分类筛选：-2 = 总览，>=0 = 只看这个分类。 */
     private int categoryFilter = -2;
+    /** 顶部分类条的行和正在拖动的胶囊。 */
+    private LinearLayout categoryRow;
+    private View categoryDragChip;
     private android.util.SparseIntArray subtaskScrollPositions = new android.util.SparseIntArray();
     /** 页面竖向滚动：换页/重画回来后停在上次的位置，不跳回第一个未完成。 */
     private ScrollView scroll;
@@ -527,7 +530,47 @@ public final class TaskActivity extends Activity {
 
     /** 日历下面那一条：总览 + 每个分类，点哪一类就只看哪一类，颜色跟分类走。 */
     private View buildCategoryNav() {
-        HorizontalScrollView scroller = new HorizontalScrollView(this);
+        ChipDragScrollView scroller = new ChipDragScrollView(this,
+                new ChipDragScrollView.Callback() {
+                    @Override
+                    public boolean onLongPressChip(float rawX, float rawY) {
+                        View chip = categoryChipAt(rawX, rawY);
+                        if (chip == null) return false;
+                        categoryDragChip = chip;
+                        chip.setAlpha(0.7f);
+                        chip.setScaleX(1.06f);
+                        chip.setScaleY(1.06f);
+                        chip.setElevation(dp(6));
+                        return true;
+                    }
+
+                    @Override
+                    public void onDragChip(float rawX) {
+                        View chip = categoryDragChip;
+                        LinearLayout row = categoryRow;
+                        if (chip == null || row == null || chip.getParent() != row) return;
+                        int target = findCategoryDropIndex(row, chip, rawX);
+                        int current = row.indexOfChild(chip);
+                        if (target >= 2 && target != current) {
+                            row.removeView(chip);
+                            if (target > current) target--;
+                            row.addView(chip, target);
+                        }
+                    }
+
+                    @Override
+                    public void onReleaseChip() {
+                        View chip = categoryDragChip;
+                        categoryDragChip = null;
+                        if (chip != null) {
+                            chip.setAlpha(1f);
+                            chip.setScaleX(1f);
+                            chip.setScaleY(1f);
+                            chip.setElevation(0f);
+                        }
+                        if (categoryRow != null) saveCategoryTabOrder(categoryRow);
+                    }
+                });
         scroller.setHorizontalScrollBarEnabled(false);
         LinearLayout.LayoutParams scrollerParams = new LinearLayout.LayoutParams(-1, -2);
         scrollerParams.topMargin = dp(10);
@@ -535,6 +578,7 @@ public final class TaskActivity extends Activity {
 
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
+        categoryRow = row;
         row.addView(categoryTab("总览", -2, UiPalette.ACCENT, UiPalette.SOFT));
         row.addView(categoryTab("微习惯", -3,
                 UiPalette.ACCENT,
@@ -544,18 +588,29 @@ public final class TaskActivity extends Activity {
             int kind = cat.cardKind();
             int inkKind = kind >= 0 ? kind : UiPalette.CAT_WALK;
             row.addView(categoryTab(cat.name, cat.id,
-                    UiPalette.categoryInk(inkKind), UiPalette.categoryTint(inkKind), row));
+                    UiPalette.categoryInk(inkKind), UiPalette.categoryTint(inkKind)));
         }
         scroller.addView(row, new HorizontalScrollView.LayoutParams(-2, -2));
         return scroller;
     }
 
-    private TextView categoryTab(String label, int id, int ink, int fill) {
-        return categoryTab(label, id, ink, fill, null);
+    /** 长按命中：返回落点下的分类胶囊（总览和微习惯不参与）。 */
+    private View categoryChipAt(float rawX, float rawY) {
+        LinearLayout row = categoryRow;
+        if (row == null) return null;
+        for (int i = 2; i < row.getChildCount(); i++) {
+            View chip = row.getChildAt(i);
+            int[] location = new int[2];
+            chip.getLocationOnScreen(location);
+            if (rawX >= location[0] && rawX <= location[0] + chip.getWidth()
+                    && rawY >= location[1] && rawY <= location[1] + chip.getHeight()) {
+                return chip;
+            }
+        }
+        return null;
     }
 
-    private TextView categoryTab(String label, int id, int ink, int fill,
-                                 LinearLayout categoryRow) {
+    private TextView categoryTab(String label, int id, int ink, int fill) {
         boolean selected = categoryFilter == id;
         TextView tab = text(label, 12, ink, false);
         tab.setGravity(Gravity.CENTER);
@@ -576,53 +631,7 @@ public final class TaskActivity extends Activity {
             if (scroll != null) scroll.scrollTo(0, 0);
             reload();
         });
-        if (id > 0 && categoryRow != null) {
-            installCategoryDrag(tab, id, categoryRow);
-        }
         return tab;
-    }
-
-    /** 分类胶囊长按后左右拖动，松手即保存顺序。 */
-    private void installCategoryDrag(TextView tab, int categoryId, LinearLayout row) {
-        final float[] downX = {0f};
-        final boolean[] dragging = {false};
-        tab.setOnLongClickListener(v -> {
-            dragging[0] = true;
-            tab.setAlpha(0.65f);
-            tab.setScaleX(1.06f);
-            tab.setScaleY(1.06f);
-            tab.getParent().requestDisallowInterceptTouchEvent(true);
-            return true;
-        });
-        tab.setOnTouchListener((v, event) -> {
-            if (event.getAction() == MotionEvent.ACTION_DOWN) {
-                downX[0] = event.getRawX();
-            } else if (event.getAction() == MotionEvent.ACTION_MOVE && dragging[0]) {
-                float dx = event.getRawX() - downX[0];
-                if (Math.abs(dx) >= dp(18)) {
-                    int target = findCategoryDropIndex(row, tab, event.getRawX());
-                    int current = row.indexOfChild(tab);
-                    if (target >= 2 && target != current) {
-                        row.removeView(tab);
-                        if (target > current) target--;
-                        row.addView(tab, target);
-                    }
-                    downX[0] = event.getRawX();
-                }
-                return true;
-            } else if (event.getAction() == MotionEvent.ACTION_UP
-                    || event.getAction() == MotionEvent.ACTION_CANCEL) {
-                if (dragging[0]) {
-                    dragging[0] = false;
-                    tab.setAlpha(1f);
-                    tab.setScaleX(1f);
-                    tab.setScaleY(1f);
-                    saveCategoryTabOrder(row);
-                    return true;
-                }
-            }
-            return false;
-        });
     }
 
     private int findCategoryDropIndex(LinearLayout row, View dragged, float rawX) {
