@@ -1805,7 +1805,8 @@ public final class TaskActivity extends Activity {
 
         // 主任务行：统一外观（TaskRowKit 跟白板、「现在」页共用）
         LinearLayout row = TaskRowKit.mainRow(this);
-        TextView box = TaskRowKit.circleCheck(this, selectMode && selectedIds.contains(task.id), null);
+        TextView box = TaskRowKit.circleCheck(this,
+                selectMode ? selectedIds.contains(task.id) : done, null);
         box.setOnClickListener(v -> {
             if (selectMode) {
                 toggleSelected(task.id);
@@ -1910,7 +1911,14 @@ public final class TaskActivity extends Activity {
             // 只接管主任务行：子任务横向滚动条必须保留自己的滑动
             attachDragToChildren(row, sort);
         } else {
-            wrapper.setOnClickListener(v -> openSubtasks(task));
+            wrapper.setOnClickListener(v -> {
+                if (done) {
+                    // 已完成的行：点一下就取消完成，回到未完成列表
+                    toggleDone(task, true, dayStart, allSubDone, false);
+                } else {
+                    openSubtasks(task);
+                }
+            });
             wrapper.setOnLongClickListener(v -> {
                 showTaskMenu(task);
                 return true;
