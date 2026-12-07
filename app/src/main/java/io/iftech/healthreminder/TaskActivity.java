@@ -1889,14 +1889,17 @@ public final class TaskActivity extends Activity {
         } else if (dragScope != null) {
             // 长按进入拖动；轻点还是进子任务
             wrapper.setTag(VerticalDragSort.TAG_ROW);
-            wrapper.setOnTouchListener(new VerticalDragSort(wrapper, new VerticalDragSort.Target() {
+            VerticalDragSort sort = new VerticalDragSort(wrapper, new VerticalDragSort.Target() {
                 @Override public void onTap() { openSubtasks(task); }
 
                 @Override public void onDragEnd(int steps) {
                     TaskOrder.move(TaskActivity.this, module, dragScope, task.id, steps);
                     reload();
                 }
-            }));
+            });
+            wrapper.setOnTouchListener(sort);
+            // 子 View 会先吃到触摸，必须一起接管，否则长按永远到不了这一层
+            attachDragToChildren(wrapper, sort);
         } else {
             wrapper.setOnClickListener(v -> openSubtasks(task));
             wrapper.setOnLongClickListener(v -> {
@@ -1905,6 +1908,18 @@ public final class TaskActivity extends Activity {
             });
         }
         return wrapper;
+    }
+
+    /** 递归给行内子 View 挂上同一套触摸监听，但按钮/勾选框自己带点击的先跳过。 */
+    private void attachDragToChildren(View view, View.OnTouchListener listener) {
+        if (!(view instanceof android.view.ViewGroup)) return;
+        android.view.ViewGroup group = (android.view.ViewGroup) view;
+        for (int i = 0; i < group.getChildCount(); i++) {
+            View child = group.getChildAt(i);
+            if (child.isClickable() || child.isLongClickable()) continue;
+            child.setOnTouchListener(listener);
+            attachDragToChildren(child, listener);
+        }
     }
 
     /** 把颜色混一点到卡片底色里，作为整行底色（深色主题也能看）。 */
