@@ -277,7 +277,10 @@ final class ReviewStore {
             String title = record.action;
             int separator = title.indexOf(':');
             if (separator >= 0 && separator + 1 < title.length()) {
-                title = title.substring(separator + 1);
+                String parentKey = title.substring(0, separator);
+                String subtaskTitle = title.substring(separator + 1).trim();
+                String parentTitle = parentTitle(context, parentKey);
+                title = parentTitle.isEmpty() ? subtaskTitle : parentTitle + "-" + subtaskTitle;
             }
             if (!title.trim().isEmpty()) {
                 items.add(new AbstractMap.SimpleEntry<>(record.endedAt, title.trim()));
@@ -285,6 +288,19 @@ final class ReviewStore {
         }
         items.sort((a, b) -> Long.compare(a.getKey(), b.getKey()));
         return items;
+    }
+
+    private static String parentTitle(Context context, String parentKey) {
+        if (parentKey == null || !parentKey.startsWith("p")) return "";
+        try {
+            int parentId = Integer.parseInt(parentKey.substring(1));
+            ReminderSettings.Rule parent = ReminderSettings.ruleById(context, parentId);
+            if (parent != null) return parent.title;
+            Habits.Habit habit = Habits.byParentId(context, parentId);
+            return habit == null ? "" : habit.title;
+        } catch (NumberFormatException ignored) {
+            return "";
+        }
     }
 
     static boolean hasDoneToday(Context context) {

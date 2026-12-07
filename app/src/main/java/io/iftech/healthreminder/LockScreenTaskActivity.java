@@ -459,6 +459,13 @@ public final class LockScreenTaskActivity extends Activity {
         header.addView(meta, metaParams);
 
         if (total > 0) {
+            // 锁屏页同步首页的大号进度动效：环形进度中心直接显示几/几。
+            GameHeroView hero = new GameHeroView(this);
+            hero.setData(done, total, 0, 0);
+            LinearLayout.LayoutParams heroParams = new LinearLayout.LayoutParams(-1, dp(92));
+            heroParams.topMargin = dp(8);
+            header.addView(hero, 0, heroParams);
+
             int filled = Math.max(0, Math.min(done, total));
             LinearLayout bar = new LinearLayout(this);
             bar.setOrientation(LinearLayout.HORIZONTAL);

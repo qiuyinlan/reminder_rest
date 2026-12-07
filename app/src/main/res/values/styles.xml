@@ -17,7 +17,7 @@
     <!-- 事项编辑器：全屏透明壳，真正的编辑窗是它上面的 AlertDialog。
          必须是全屏非浮动窗口，系统才会把下面那一页保留在背后；
          浮动窗口 + 1x1 壳在部分机型上会变成黑底。 -->
-    <style name="TranslucentItemsTheme" parent="Theme.AppCompat.Dialog.Alert">
+    <style name="TranslucentItemsTheme" parent="Theme.AppCompat.NoActionBar">
         <item name="android:windowIsTranslucent">true</item>
         <item name="android:windowBackground">@android:color/transparent</item>
         <item name="android:windowIsFloating">false</item>

@@ -15,6 +15,7 @@ import android.net.Uri;
 
 import java.io.InputStream;
 import java.lang.ref.WeakReference;
+import java.util.List;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Random;
@@ -246,6 +247,58 @@ final class WallpaperCatalog {
         canvas.drawPath(mouth, paint);
         paint.setStyle(Paint.Style.FILL);
         paint.setStrokeCap(Paint.Cap.BUTT);
+    }
+
+    /** 在壁纸顶部绘制任务进度：复用首页的大号环形进度与几/几文本。 */
+    static void drawTaskProgress(Context context, Canvas canvas, int width, int height) {
+        ListProgress progress = taskProgress(context);
+        if (progress.total <= 0) return;
+        float scale = Math.max(1f, Math.min(width, height) / 420f);
+        float cx = width * 0.5f;
+        float cy = 62f * scale;
+        float radius = 34f * scale;
+        Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
+        stroke.setStyle(Paint.Style.STROKE);
+        stroke.setStrokeCap(Paint.Cap.ROUND);
+        stroke.setStrokeWidth(7f * scale);
+        stroke.setColor(0x55ffffff);
+        canvas.drawCircle(cx, cy, radius, stroke);
+        stroke.setColor(0xff4caf7d);
+        canvas.drawArc(new RectF(cx - radius, cy - radius, cx + radius, cy + radius), -90f,
+                360f * progress.done / (float) progress.total, false, stroke);
+
+        Paint text = new Paint(Paint.ANTI_ALIAS_FLAG);
+        text.setTextAlign(Paint.Align.CENTER);
+        text.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        text.setTextSize(20f * scale);
+        text.setColor(0xff26352d);
+        canvas.drawText(progress.done + "/" + progress.total, cx,
+                cy - (text.ascent() + text.descent()) / 2f + 3f * scale, text);
+        text.setTypeface(android.graphics.Typeface.DEFAULT);
+        text.setTextSize(10f * scale);
+        text.setColor(0xff52665a);
+        canvas.drawText("今日任务", cx, cy + radius + 18f * scale, text);
+    }
+
+    private static ListProgress taskProgress(Context context) {
+        long dayStart = ReminderRecord.dayStart(System.currentTimeMillis());
+        int total = 0;
+        int done = 0;
+        for (ReminderSettings.Rule task : Tasks.today(context)) {
+            total++;
+            if (ReminderRecord.completedOn(context, ReminderSettings.MODULE_TASK, task.title, dayStart)) done++;
+        }
+        for (Habits.Habit habit : Habits.todayScheduled(context)) {
+            total++;
+            if (Habits.completedAt(context, habit.id, dayStart) > 0) done++;
+        }
+        return new ListProgress(done, total);
+    }
+
+    private static final class ListProgress {
+        final int done;
+        final int total;
+        ListProgress(int done, int total) { this.done = done; this.total = total; }
     }
 
     /** 居中裁剪铺满画布，保证缩略图与桌面都不留黑边。 */

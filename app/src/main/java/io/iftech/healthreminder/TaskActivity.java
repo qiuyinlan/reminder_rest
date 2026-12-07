@@ -550,14 +550,15 @@ public final class TaskActivity extends Activity {
 
     private TextView categoryTab(String label, int id, int ink, int fill) {
         boolean selected = categoryFilter == id;
-        TextView tab = text(label, 12, selected ? ink : UiPalette.MUTED, selected);
+        // 点击只切换筛选内容，不改变胶囊底色或文字颜色，避免看起来像被加深。
+        TextView tab = text(label, 12, ink, false);
         tab.setGravity(Gravity.CENTER);
         tab.setPadding(dp(12), dp(6), dp(12), dp(6));
         // 每个分类的胶囊都用分类底色，选中的那一个加一圈描边、文字变深
         GradientDrawable bg = new GradientDrawable();
         bg.setCornerRadius(dp(12));
         bg.setColor(fill);
-        if (selected) bg.setStroke(dp(1), ink);
+        // 选中态不再额外加深颜色；保留同一套底色，避免点击前后产生颜色区分。
         tab.setBackground(bg);
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-2, -2);
         params.rightMargin = dp(8);

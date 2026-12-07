@@ -261,7 +261,8 @@ final class UiPalette {
     /** 微习惯子任务底带：紫卡再深一点点。 */
     static int habitBand() {
         int base = darkTheme ? SURFACE : 0xffffffff;
-        return mix(base, 0xffa56bff, darkTheme ? 0.44f : 0.32f);
+        // 子任务只比微习惯卡片略深，用于表示层级；不再造成整块发暗的错觉。
+        return mix(base, 0xffa56bff, darkTheme ? 0.36f : 0.25f);
     }
 
     /** 不区分配色时的统一子任务底带：淡绿再深一点点。 */

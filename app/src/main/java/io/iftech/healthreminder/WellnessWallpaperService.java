@@ -55,6 +55,12 @@ public final class WellnessWallpaperService extends WallpaperService {
         private int height;
         private boolean surfaceReady;
         private boolean visible;
+        private final Runnable progressRefresh = new Runnable() {
+            @Override public void run() {
+                renderSurface();
+                if (visible) mainHandler.postDelayed(this, 1000L);
+            }
+        };
 
         @Override public void onCreate(SurfaceHolder holder) {
             super.onCreate(holder);
@@ -62,6 +68,7 @@ public final class WellnessWallpaperService extends WallpaperService {
         }
 
         @Override public void onDestroy() {
+            mainHandler.removeCallbacks(progressRefresh);
             ReminderSettings.prefs(context()).unregisterOnSharedPreferenceChangeListener(prefsListener);
             decoder.shutdownNow();
             super.onDestroy();
@@ -91,7 +98,11 @@ public final class WellnessWallpaperService extends WallpaperService {
 
         @Override public void onVisibilityChanged(boolean isVisible) {
             visible = isVisible;
-            if (visible) renderSurface();
+            mainHandler.removeCallbacks(progressRefresh);
+            if (visible) {
+                renderSurface();
+                mainHandler.post(progressRefresh);
+            }
         }
 
         private Context context() {
@@ -118,6 +129,7 @@ public final class WellnessWallpaperService extends WallpaperService {
                             : ReminderSettings.wallpaperBuiltinId(context());
                     WallpaperCatalog.render(context(), canvas, width, height, builtin);
                 }
+                WallpaperCatalog.drawTaskProgress(context(), canvas, width, height);
             } finally {
                 if (canvas != null) holder.unlockCanvasAndPost(canvas);
             }
