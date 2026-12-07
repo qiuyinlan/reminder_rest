@@ -1,7 +1,7 @@
 {
-    "versionCode": 243,
-    "versionName": "0.3.0-beta230",
-    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta230/rest-bean.apk",
-    "sha256": "dc86ff73c1b8585f42aa8ac2aa9c995af99bca72ac1c652f19dce820ddb5e9d1",
-    "notes": "不区分配色（全绿）时，子任务勾选框和底带都跟着变绿，不再是莫名其妙的紫色；微习惯卡片和标签也一起回到淡绿。"
+    "versionCode": 244,
+    "versionName": "0.3.0-beta231",
+    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta231/rest-bean.apk",
+    "sha256": "7fc841f58588ba4b7912fb0ac70c8b8003d875b8c8575e2dc90acaf796230997",
+    "notes": "修复编辑微习惯时透明编辑窗口显示黑色背景的问题，改为保留原任务界面作为背景；同时同步壁纸、锁屏任务进度和复盘子任务的「大任务-子任务」显示。"
 }
