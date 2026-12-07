@@ -1907,8 +1907,8 @@ public final class TaskActivity extends Activity {
                 }
             });
             wrapper.setOnTouchListener(sort);
-            // 子 View 会先吃到触摸，必须一起接管，否则长按永远到不了这一层
-            attachDragToChildren(wrapper, sort);
+            // 只接管主任务行：子任务横向滚动条必须保留自己的滑动
+            attachDragToChildren(row, sort);
         } else {
             wrapper.setOnClickListener(v -> openSubtasks(task));
             wrapper.setOnLongClickListener(v -> {
@@ -1919,13 +1919,16 @@ public final class TaskActivity extends Activity {
         return wrapper;
     }
 
-    /** 递归给行内子 View 挂上同一套触摸监听，但按钮/勾选框自己带点击的先跳过。 */
+    /** 递归给主行内的子 View 挂上同一套触摸监听；可滚动容器和按钮跳过。 */
     private void attachDragToChildren(View view, View.OnTouchListener listener) {
         if (!(view instanceof android.view.ViewGroup)) return;
         android.view.ViewGroup group = (android.view.ViewGroup) view;
         for (int i = 0; i < group.getChildCount(); i++) {
             View child = group.getChildAt(i);
             if (child.isClickable() || child.isLongClickable()) continue;
+            // 横向/竖向滚动容器自己处理滑动，不能接管，否则拖不动
+            if (child instanceof android.widget.HorizontalScrollView) continue;
+            if (child instanceof android.widget.ScrollView) continue;
             child.setOnTouchListener(listener);
             attachDragToChildren(child, listener);
         }
