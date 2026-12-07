@@ -1,7 +1,7 @@
 {
-    "versionCode": 244,
-    "versionName": "0.3.0-beta231",
-    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta231/rest-bean.apk",
-    "sha256": "7fc841f58588ba4b7912fb0ac70c8b8003d875b8c8575e2dc90acaf796230997",
-    "notes": "修复编辑微习惯时透明编辑窗口显示黑色背景的问题，改为保留原任务界面作为背景；同时同步壁纸、锁屏任务进度和复盘子任务的「大任务-子任务」显示。"
+    "versionCode": 245,
+    "versionName": "0.3.0-beta232",
+    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta232/rest-bean.apk",
+    "sha256": "0469144787f226b4d5bb73694dd9459948f06d7dbcc31a20dca5ae66d9407b0c",
+    "notes": "选择模式改为当前页面原地多选，不再跳转到独立选择页。"
 }
