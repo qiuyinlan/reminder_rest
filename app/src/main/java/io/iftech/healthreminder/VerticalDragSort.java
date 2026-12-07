@@ -96,7 +96,7 @@ final class VerticalDragSort implements View.OnTouchListener {
         if (parent == null) return;
         dragging = true;
         startTop = view.getTop();
-        startIndex = parent.indexOfChild(view);
+        startIndex = sortableIndex(parent, view);
         parent.requestDisallowInterceptTouchEvent(true);
         view.animate().scaleX(1.03f).scaleY(1.03f).setDuration(90).start();
         // 抬到最上层，拖动时不会被下面几行盖住
@@ -118,33 +118,53 @@ final class VerticalDragSort implements View.OnTouchListener {
     private void swapIfCrossed(View view) {
         ViewGroup parent = parentOf(view);
         if (parent == null) return;
-        int index = parent.indexOfChild(view);
+        int index = sortableIndex(parent, view);
         float center = view.getTop() + view.getTranslationY() + view.getHeight() / 2f;
 
         View below = rowAt(parent, index + 1);
         if (below != null && center > below.getTop() + below.getHeight() / 2f) {
-            moveToIndex(parent, view, parent.indexOfChild(below));
+            moveToIndex(parent, view, below);
             return;
         }
         View above = rowAt(parent, index - 1);
         if (above != null && center < above.getTop() + above.getHeight() / 2f) {
-            moveToIndex(parent, view, parent.indexOfChild(above));
+            moveToIndex(parent, view, above);
         }
     }
 
     /** 换位后要按新的布局位置重算位移，行才不会跳。 */
-    private void moveToIndex(ViewGroup parent, View view, int targetIndex) {
+    private void moveToIndex(ViewGroup parent, View view, View target) {
         int index = parent.indexOfChild(view);
+        int targetIndex = parent.indexOfChild(target);
         if (index < 0 || targetIndex < 0 || index == targetIndex) return;
         parent.removeViewAt(index);
+        // targetIndex 是目标行原本的索引；移除拖动行后，插到该索引即可落在目标行之后。
         parent.addView(view, targetIndex);
         view.setTranslationY(startTop + dragOffset - view.getTop());
     }
 
+    /** 只按可排序行计数，避免卡片里混入非任务子 View 后步数错位。 */
+    private int sortableIndex(ViewGroup parent, View target) {
+        int index = 0;
+        for (int i = 0; i < parent.getChildCount(); i++) {
+            View child = parent.getChildAt(i);
+            if (child.getTag() != TAG_ROW) continue;
+            if (child == target) return index;
+            index++;
+        }
+        return -1;
+    }
+
     private View rowAt(ViewGroup parent, int index) {
-        if (index < 0 || index >= parent.getChildCount()) return null;
-        View child = parent.getChildAt(index);
-        return child.getTag() == TAG_ROW ? child : null;
+        if (index < 0) return null;
+        int current = 0;
+        for (int i = 0; i < parent.getChildCount(); i++) {
+            View child = parent.getChildAt(i);
+            if (child.getTag() != TAG_ROW) continue;
+            if (current == index) return child;
+            current++;
+        }
+        return null;
     }
 
     /** 结束拖动，返回相对拖动开始时移动了几行。 */
@@ -154,7 +174,7 @@ final class VerticalDragSort implements View.OnTouchListener {
         if (!wasDragging) return 0;
         ViewGroup parent = parentOf(view);
         if (parent == null) return 0;
-        return parent.indexOfChild(view) - startIndex;
+        return sortableIndex(parent, view) - startIndex;
     }
 
     private void settle(View view) {

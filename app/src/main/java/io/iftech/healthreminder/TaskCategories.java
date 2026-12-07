@@ -132,6 +132,25 @@ final class TaskCategories {
         save(context, toSave);
     }
 
+    /** 按顶部导航拖动后的顺序保存分类；只接受现有的正数分类 ID。 */
+    static void reorder(Context context, List<Integer> orderedIds) {
+        List<Category> existing = all(context);
+        List<Category> ordered = new ArrayList<>();
+        for (Integer id : orderedIds) {
+            if (id == null || id <= 0) continue;
+            for (Category category : existing) {
+                if (category.id == id && !ordered.contains(category)) {
+                    ordered.add(category);
+                    break;
+                }
+            }
+        }
+        for (Category category : existing) {
+            if (category.id > 0 && !ordered.contains(category)) ordered.add(category);
+        }
+        save(context, ordered);
+    }
+
     /** 改名（默认分类不允许改）。 */
     static void rename(Context context, int categoryId, String name) {
         if (categoryId <= 0) return;

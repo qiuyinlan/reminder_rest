@@ -246,29 +246,24 @@ final class UiPalette {
         return (a << 24) | (r << 16) | (g << 8) | b;
     }
 
-    /** 微习惯卡片底色：很淡的紫（白底 20%），和 beta227 一致。 */
+    /** 微习惯卡片：复用普通任务的默认卡片颜色。 */
     static int habitCard() {
-        int base = darkTheme ? SURFACE : 0xffffffff;
-        return cardAlpha(mix(base, 0xffa56bff, darkTheme ? 0.30f : 0.20f));
+        return SURFACE;
     }
 
-    /** 不区分配色时的统一卡底色：淡主题绿，代替原来的紫卡。 */
+    /** 兼容旧调用点：统一卡片也使用普通任务默认颜色。 */
     static int accentCard() {
-        int base = darkTheme ? SURFACE : 0xffffffff;
-        return cardAlpha(mix(base, ACCENT, darkTheme ? 0.34f : 0.22f));
+        return SURFACE;
     }
 
-    /** 微习惯子任务底带：紫卡再深一点点。 */
+    /** 微习惯子任务带：复用普通任务默认的浅色子任务带。 */
     static int habitBand() {
-        int base = darkTheme ? SURFACE : 0xffffffff;
-        // 子任务只比微习惯卡片略深，用于表示层级；不再造成整块发暗的错觉。
-        return mix(base, 0xffa56bff, darkTheme ? 0.36f : 0.25f);
+        return blend(SURFACE, ACCENT, 0.07f);
     }
 
-    /** 不区分配色时的统一子任务底带：淡绿再深一点点。 */
+    /** 兼容旧调用点：统一子任务带也使用普通任务默认颜色。 */
     static int accentBand() {
-        int base = darkTheme ? SURFACE : 0xffffffff;
-        return mix(base, ACCENT, darkTheme ? 0.46f : 0.34f);
+        return blend(SURFACE, ACCENT, 0.07f);
     }
 
     static int categoryStroke(int kind) {

@@ -13,6 +13,7 @@ import android.provider.Settings;
 import android.text.InputType;
 import android.text.TextUtils;
 import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.View;
 import android.widget.Button;
 import android.widget.EditText;
@@ -172,9 +173,9 @@ public final class TaskActivity extends Activity {
         return params;
     }
 
-    /** 右下角加号：只问一句名字，其他拿默认值。 */
+    /** 右下角加号：在分类筛选页自动继承当前分类。 */
     private void quickAdd() {
-        quickAdd(0);
+        quickAdd(categoryFilter >= 0 ? categoryFilter : 0);
     }
 
     /** 从某个分类的「＋」进来：新建任务默认落到这个分类。 */
@@ -536,34 +537,38 @@ public final class TaskActivity extends Activity {
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.addView(categoryTab("总览", -2, UiPalette.ACCENT, UiPalette.SOFT));
         row.addView(categoryTab("微习惯", -3,
-                plainColors() ? UiPalette.ACCENT : 0xffa56bff,
-                plainColors() ? UiPalette.accentCard() : UiPalette.habitCard()));
-        for (TaskCategories.Category cat : TaskCategories.all(this)) {
+                UiPalette.ACCENT,
+                UiPalette.SURFACE));
+        List<TaskCategories.Category> categories = TaskCategories.all(this);
+        for (TaskCategories.Category cat : categories) {
             int kind = cat.cardKind();
             int inkKind = kind >= 0 ? kind : UiPalette.CAT_WALK;
             row.addView(categoryTab(cat.name, cat.id,
-                    UiPalette.categoryInk(inkKind), UiPalette.categoryTint(inkKind)));
+                    UiPalette.categoryInk(inkKind), UiPalette.categoryTint(inkKind), row));
         }
         scroller.addView(row, new HorizontalScrollView.LayoutParams(-2, -2));
         return scroller;
     }
 
     private TextView categoryTab(String label, int id, int ink, int fill) {
+        return categoryTab(label, id, ink, fill, null);
+    }
+
+    private TextView categoryTab(String label, int id, int ink, int fill,
+                                 LinearLayout categoryRow) {
         boolean selected = categoryFilter == id;
-        // 点击只切换筛选内容，不改变胶囊底色或文字颜色，避免看起来像被加深。
         TextView tab = text(label, 12, ink, false);
         tab.setGravity(Gravity.CENTER);
         tab.setPadding(dp(12), dp(6), dp(12), dp(6));
-        // 每个分类的胶囊都用分类底色，选中的那一个加一圈描边、文字变深
         GradientDrawable bg = new GradientDrawable();
         bg.setCornerRadius(dp(12));
         bg.setColor(fill);
-        // 选中态不再额外加深颜色；保留同一套底色，避免点击前后产生颜色区分。
         tab.setBackground(bg);
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-2, -2);
         params.rightMargin = dp(8);
         tab.setLayoutParams(params);
         tab.setContentDescription("只看" + label + "的任务");
+        if (id > 0) tab.setTag(id);
         tab.setOnClickListener(v -> {
             if (categoryFilter == id) return;
             categoryFilter = id;
@@ -571,7 +576,73 @@ public final class TaskActivity extends Activity {
             if (scroll != null) scroll.scrollTo(0, 0);
             reload();
         });
+        if (id > 0 && categoryRow != null) {
+            installCategoryDrag(tab, id, categoryRow);
+        }
         return tab;
+    }
+
+    /** 分类胶囊长按后左右拖动，松手即保存顺序。 */
+    private void installCategoryDrag(TextView tab, int categoryId, LinearLayout row) {
+        final float[] downX = {0f};
+        final boolean[] dragging = {false};
+        tab.setOnLongClickListener(v -> {
+            dragging[0] = true;
+            tab.setAlpha(0.65f);
+            tab.setScaleX(1.06f);
+            tab.setScaleY(1.06f);
+            tab.getParent().requestDisallowInterceptTouchEvent(true);
+            return true;
+        });
+        tab.setOnTouchListener((v, event) -> {
+            if (event.getAction() == MotionEvent.ACTION_DOWN) {
+                downX[0] = event.getRawX();
+            } else if (event.getAction() == MotionEvent.ACTION_MOVE && dragging[0]) {
+                float dx = event.getRawX() - downX[0];
+                if (Math.abs(dx) >= dp(18)) {
+                    int target = findCategoryDropIndex(row, tab, event.getRawX());
+                    int current = row.indexOfChild(tab);
+                    if (target >= 2 && target != current) {
+                        row.removeView(tab);
+                        if (target > current) target--;
+                        row.addView(tab, target);
+                    }
+                    downX[0] = event.getRawX();
+                }
+                return true;
+            } else if (event.getAction() == MotionEvent.ACTION_UP
+                    || event.getAction() == MotionEvent.ACTION_CANCEL) {
+                if (dragging[0]) {
+                    dragging[0] = false;
+                    tab.setAlpha(1f);
+                    tab.setScaleX(1f);
+                    tab.setScaleY(1f);
+                    saveCategoryTabOrder(row);
+                    return true;
+                }
+            }
+            return false;
+        });
+    }
+
+    private int findCategoryDropIndex(LinearLayout row, View dragged, float rawX) {
+        for (int i = 2; i < row.getChildCount(); i++) {
+            View child = row.getChildAt(i);
+            if (child == dragged) continue;
+            int[] location = new int[2];
+            child.getLocationOnScreen(location);
+            if (rawX < location[0] + child.getWidth() / 2f) return i;
+        }
+        return row.getChildCount();
+    }
+
+    private void saveCategoryTabOrder(LinearLayout row) {
+        List<Integer> orderedIds = new ArrayList<>();
+        for (int i = 2; i < row.getChildCount(); i++) {
+            Object tag = row.getChildAt(i).getTag();
+            if (tag instanceof Integer) orderedIds.add((Integer) tag);
+        }
+        if (!orderedIds.isEmpty()) TaskCategories.reorder(this, orderedIds);
     }
 
     private String todayLabel() {
@@ -586,15 +657,23 @@ public final class TaskActivity extends Activity {
         chip.setText("日期 · " + date + "  ›");
     }
 
+    /** 当前页面真正展示的可选任务，不跨分类、不跨日期。 */
     private List<ReminderSettings.Rule> selectableTasks() {
         List<Integer> ideaIds = FocusStore.ideaRuleIds(this);
         List<ReminderSettings.Rule> result = new ArrayList<>();
-        for (ReminderSettings.Rule task : tasksAll()) {
-            if (!ideaIds.contains(task.id)) result.add(task);
+        java.util.Set<Integer> categoryIds = new java.util.HashSet<>();
+        for (TaskCategories.Category cat : TaskCategories.all(this)) categoryIds.add(cat.id);
+        if (categoryFilter == -3) return result;
+        for (ReminderSettings.Rule task : tasksForSelectedDay()) {
+            if (ideaIds.contains(task.id)) continue;
+            int catId = categoryIds.contains(task.categoryId) ? task.categoryId : 0;
+            if (categoryFilter >= 0 && catId != categoryFilter) continue;
+            result.add(task);
         }
         return result;
     }
 
+    /** 兼容旧方法名；选择模式现在直接在当前页面渲染。 */
     private void renderSelectList() {
         if (addFabView != null) addFabView.setVisibility(View.GONE);
         if (selectionBar != null) selectionBar.setVisibility(View.VISIBLE);
@@ -636,7 +715,7 @@ public final class TaskActivity extends Activity {
     private void toggleSelected(int id) {
         if (selectedIds.contains(id)) selectedIds.remove(id);
         else selectedIds.add(id);
-        renderSelectList();
+        reload();
     }
 
     private void toggleSelectAll() {
@@ -647,7 +726,7 @@ public final class TaskActivity extends Activity {
             selectedIds.clear();
             for (ReminderSettings.Rule task : tasks) selectedIds.add(task.id);
         }
-        renderSelectList();
+        reload();
     }
 
     private void refreshSelectionBar() {
@@ -921,12 +1000,8 @@ public final class TaskActivity extends Activity {
     }
 
     private void reload() {
-        if (selectMode) {
-            renderSelectList();
-            return;
-        }
-        if (selectionBar != null) selectionBar.setVisibility(View.GONE);
-        if (addFabView != null) addFabView.setVisibility(View.VISIBLE);
+        if (selectionBar != null) selectionBar.setVisibility(selectMode ? View.VISIBLE : View.GONE);
+        if (addFabView != null) addFabView.setVisibility(selectMode ? View.GONE : View.VISIBLE);
         // 重画前先记住当前滚动位置，画完再滑回去
         final int restoreY = lastScrollY;
 
@@ -1121,9 +1196,9 @@ public final class TaskActivity extends Activity {
                 ? UiPalette.categoryCard(colorKind) : UiPalette.SURFACE);
     }
 
-    /** 微习惯卡片：用独立的颜色，和任务分类区分开；不区分模式（全绿）下用淡绿。 */
+    /** 微习惯卡片：复用普通任务的默认卡片颜色。 */
     private LinearLayout habitCard() {
-        return cardWithColor(plainColors() ? UiPalette.accentCard() : UiPalette.habitCard());
+        return cardWithColor(UiPalette.SURFACE);
     }
 
     /** 不区分配色（全绿）模式：微习惯卡片也用淡绿，而不是紫。 */
@@ -1388,7 +1463,7 @@ public final class TaskActivity extends Activity {
         wrapper.setOrientation(LinearLayout.VERTICAL);
         wrapper.addView(row);
         if (!habitSubs.isEmpty()) {
-            int bandKind = habitKind >= 0 ? habitKind : (plainColors() ? -1 : -2);
+            int bandKind = habitKind >= 0 ? habitKind : -1;
             wrapper.addView(buildSubtaskFlow(habitParentId, habitSubs, dayStart, bandKind));
         }
         return wrapper;
@@ -1721,8 +1796,12 @@ public final class TaskActivity extends Activity {
 
         // 主任务行：统一外观（TaskRowKit 跟白板、「现在」页共用）
         LinearLayout row = TaskRowKit.mainRow(this);
-        TextView box = TaskRowKit.circleCheck(this, done, null);
+        TextView box = TaskRowKit.circleCheck(this, selectMode && selectedIds.contains(task.id), null);
         box.setOnClickListener(v -> {
+            if (selectMode) {
+                toggleSelected(task.id);
+                return;
+            }
             boolean willDone = !done;
             if (willDone) {
                 // 先显示打勾并弹一下，再刷新列表，让用户看到打钩
@@ -1801,7 +1880,13 @@ public final class TaskActivity extends Activity {
             wrapper.addView(line, lineParams);
         }
 
-        if (dragScope != null) {
+        if (selectMode) {
+            wrapper.setOnClickListener(v -> toggleSelected(task.id));
+            wrapper.setOnLongClickListener(v -> {
+                toggleSelected(task.id);
+                return true;
+            });
+        } else if (dragScope != null) {
             // 长按进入拖动；轻点还是进子任务
             wrapper.setTag(VerticalDragSort.TAG_ROW);
             wrapper.setOnTouchListener(new VerticalDragSort(wrapper, new VerticalDragSort.Target() {
@@ -1864,8 +1949,7 @@ public final class TaskActivity extends Activity {
             GradientDrawable cbShape = new GradientDrawable();
             cbShape.setCornerRadius(dp(3));
             // -2 = 微习惯（紫），-1/不区分 = 主题绿；不要统一用紫
-            int subInk = colorKind >= 0 ? UiPalette.categoryInk(colorKind)
-                    : (colorKind == -2 ? 0xff7c4dff : UiPalette.ACCENT);
+            int subInk = colorKind >= 0 ? UiPalette.categoryInk(colorKind) : UiPalette.ACCENT;
             cbShape.setColor(subDone ? subInk : Color.TRANSPARENT);
             cbShape.setStroke(dp(1), subDone ? Color.TRANSPARENT : subInk);
             TextView cb = text(subDone ? "✓" : "", 9, subDone ? Color.WHITE : subInk, true);
@@ -1970,12 +2054,10 @@ public final class TaskActivity extends Activity {
             // 比卡片只深一点点，同色相，不要整条带子跳两阶
             band.setColor(UiPalette.categoryBand(colorKind));
         } else if (colorKind == -2) {
-            // 微习惯：紫卡再深一点点
-            band.setColor(UiPalette.habitBand());
+            // 兼容旧标记：微习惯使用普通任务默认子任务带
+            band.setColor(UiPalette.blend(UiPalette.SURFACE, UiPalette.ACCENT, 0.07f));
         } else {
-            band.setColor(plainColors()
-                    ? UiPalette.accentBand()
-                    : UiPalette.blend(UiPalette.SURFACE, UiPalette.ACCENT, 0.07f));
+            band.setColor(UiPalette.blend(UiPalette.SURFACE, UiPalette.ACCENT, 0.07f));
         }
         wrap.setBackground(band);
         LinearLayout.LayoutParams wrapParams = new LinearLayout.LayoutParams(-1, -2);
