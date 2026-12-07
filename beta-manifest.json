@@ -1,7 +1,7 @@
 {
-    "versionCode": 246,
-    "versionName": "0.3.0-beta233",
-    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta233/rest-bean.apk",
-    "sha256": "3a584ced5d12eda59338c8085663ce873a5c11e07d2ad59d31c6f5bf87f51b16",
-    "notes": "修复任务长按拖动无响应：行内文字等子元素不再吞掉触摸事件。"
+    "versionCode": 247,
+    "versionName": "0.3.0-beta234",
+    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta234/rest-bean.apk",
+    "sha256": "edc96dd8dd0a2fd5607019602309062a5630c32ed9f99d59f7fb67c5bb5acd80",
+    "notes": "修复长按任务后只有放大、无法拖动的问题。"
 }
