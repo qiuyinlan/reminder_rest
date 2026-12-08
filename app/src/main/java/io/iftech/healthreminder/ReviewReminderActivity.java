@@ -210,7 +210,7 @@ public final class ReviewReminderActivity extends Activity {
         row.addView(line, new LinearLayout.LayoutParams(0, -2, 1f));
 
         row.setOnLongClickListener(v -> {
-            ReviewDialogs.editEntry(this, ReviewStore.dayKey(), index, item.text,
+            ReviewDialogs.editEntry(this, ReviewStore.dayKey(), index, item.text, item.at,
                     this::reloadEntries);
             return true;
         });

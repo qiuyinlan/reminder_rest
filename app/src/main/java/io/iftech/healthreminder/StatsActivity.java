@@ -1393,7 +1393,7 @@ public final class StatsActivity extends Activity {
                 line.setPadding(0, dp(3), 0, 0);
                 entryRow.addView(line);
                 entryRow.setOnLongClickListener(v -> {
-                    ReviewDialogs.editEntry(StatsActivity.this, key, index, entry.text, this::render);
+                    ReviewDialogs.editEntry(StatsActivity.this, key, index, entry.text, entry.at, this::render);
                     return true;
                 });
                 card.addView(entryRow);

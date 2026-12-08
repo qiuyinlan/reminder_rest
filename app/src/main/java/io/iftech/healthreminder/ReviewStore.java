@@ -117,6 +117,15 @@ final class ReviewStore {
         write(context, key, list);
     }
 
+    /** 修改某条复盘的记录时间；日期仍由 key 决定。 */
+    static void updateAt(Context context, String key, int index, long at) {
+        List<Entry> list = new ArrayList<>(entries(context, key));
+        if (index < 0 || index >= list.size()) return;
+        list.set(index, new Entry(at, list.get(index).text));
+        list.sort((a, b) -> Long.compare(a.at, b.at));
+        write(context, key, list);
+    }
+
     static void remove(Context context, String key, int index) {
         List<Entry> list = new ArrayList<>(entries(context, key));
         if (index < 0 || index >= list.size()) return;
