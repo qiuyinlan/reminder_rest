@@ -1,7 +1,7 @@
 {
-    "versionCode": 254,
-    "versionName": "0.3.0-beta241",
-    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta241/rest-bean.apk",
-    "sha256": "65ef38b16a46cbe81e75e0d7f250774c45d1f2eaca926047a8478945bea364eb",
-    "notes": "修复任务总览提醒无法弹出任务总览页面的问题：后台提醒改用系统 FullScreenIntent，避免后台直接启动 Activity 被系统拦截。"
+    "versionCode": 255,
+    "versionName": "0.3.0-beta242",
+    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta242/rest-bean.apk",
+    "sha256": "e0fa63e2ab4993c562ca0052c9568d050ac398456cb3d4e59ef08656d595dc38",
+    "notes": "复盘记录时间支持长按直接打开时分秒滚轮，修改后立即保存并刷新显示。"
 }
