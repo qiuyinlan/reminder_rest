@@ -1,7 +1,7 @@
 {
-    "versionCode": 256,
-    "versionName": "0.3.0-beta243",
-    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta243/rest-bean.apk",
-    "sha256": "329e70056d6654507b8199a8907ca66f272516d332f9d6e9c859a994f3d179ef",
-    "notes": "修复任务总览提醒不弹出的问题：总览独立于任务单独提醒开关，复用复盘提醒的 FullScreenIntent 霸屏链路，并展示今天全部任务。"
+    "versionCode": 257,
+    "versionName": "0.3.0-beta244",
+    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta244/rest-bean.apk",
+    "sha256": "3b4b4467e0908b5b589f766f2b6b1b3b7936501d520a505223c7854c145381b1",
+    "notes": "恢复已验证的复盘霸屏提醒链路，任务总览页面沿用同一套全屏提醒入口。"
 }
