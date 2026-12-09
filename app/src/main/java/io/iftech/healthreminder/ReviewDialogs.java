@@ -121,6 +121,15 @@ final class ReviewDialogs {
     }
 
     /** 统一走滚轮选时间；确认后回写到记录。 */
+    static void editTime(final Activity activity, final String dayKey, final int index,
+                         final long oldAt, final OnSaved onSaved) {
+        openTimeWheel(activity, dayKey, secondsOfDay(oldAt), picked -> {
+            long newAt = withSeconds(dayKey, picked);
+            if (newAt > 0L && newAt != oldAt) ReviewStore.updateAt(activity, dayKey, index, newAt);
+            if (onSaved != null) onSaved.onSaved();
+        });
+    }
+
     private static void openTimeWheel(final Activity activity, final String dayKey, int seconds,
                                       final OnSeconds onPicked) {
         WheelPicker.time(activity, "记录时间", "确定", seconds, false, value -> {

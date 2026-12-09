@@ -198,6 +198,12 @@ public final class ReviewReminderActivity extends Activity {
             LinearLayout.LayoutParams timeParams = new LinearLayout.LayoutParams(dp(44), -2);
             timeParams.rightMargin = dp(10);
             row.addView(time, timeParams);
+            time.setContentDescription("长按修改记录时间");
+            time.setOnLongClickListener(v -> {
+                ReviewDialogs.editTime(this, ReviewStore.dayKey(), index, item.at,
+                        this::reloadEntries);
+                return true;
+            });
         } else {
             // 没时间的旧记录也占住时间列，文字才会和下面几条对齐
             View gap = new View(this);
