@@ -1,7 +1,7 @@
 {
-    "versionCode": 253,
-    "versionName": "0.3.0-beta240",
-    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta240/rest-bean.apk",
-    "sha256": "847b53b3d8147327f4c7cc0d3acc8e4e8864ed5ebd972bdf4ccc29fcc0fbf25b",
-    "notes": "悬浮窗复盘新增常用语句菜单；支持添加提示语、单条复制、点击填入复盘框和长按删除。"
+    "versionCode": 254,
+    "versionName": "0.3.0-beta241",
+    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta241/rest-bean.apk",
+    "sha256": "65ef38b16a46cbe81e75e0d7f250774c45d1f2eaca926047a8478945bea364eb",
+    "notes": "修复任务总览提醒无法弹出任务总览页面的问题：后台提醒改用系统 FullScreenIntent，避免后台直接启动 Activity 被系统拦截。"
 }
