@@ -3,6 +3,7 @@ package io.iftech.healthreminder;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.ClipData;
+import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.drawable.GradientDrawable;
@@ -406,6 +407,14 @@ public final class BoardActivity extends Activity {
         }
         row.addView(title, titleParams);
 
+        // 宝箱任务单击直接进编辑页，和任务页点行同一个子任务界面（横向子任务、可滑动）。
+        if (isTask && !selectMode) {
+            int ruleId = FocusStore.ruleIdForBoardItem(this, item.id);
+            if (ruleId >= 0) {
+                title.setOnClickListener(v -> openSubtaskEditor(item, ruleId));
+            }
+        }
+
         if (selectMode) {
             if (selectable) row.setOnClickListener(v -> toggleSelected(item));
         } else {
@@ -453,6 +462,13 @@ public final class BoardActivity extends Activity {
             box.addView(subRow);
         }
         return box;
+    }
+
+    /** 打开和任务页一致的子任务编辑界面。 */
+    private void openSubtaskEditor(BoardStore.Item item, int ruleId) {
+        startActivity(new Intent(this, SubtaskActivity.class)
+                .putExtra(SubtaskActivity.EXTRA_PARENT_ID, ruleId)
+                .putExtra(SubtaskActivity.EXTRA_PARENT_TITLE, item.title));
     }
 
     private void toggleDone(BoardStore.Item item) {

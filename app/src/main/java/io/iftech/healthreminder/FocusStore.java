@@ -390,6 +390,17 @@ final class FocusStore {
         return ruleId;
     }
 
+    /** 宝箱里的一条任务背后的规则 id；还没有就现建一条，方便点进去直接写子任务。 */
+    static int ruleIdForBoardItem(Context context, long boardId) {
+        Idea target = null;
+        for (Idea idea : ideas(context)) {
+            if (idea.boardId == boardId) { target = idea; break; }
+        }
+        if (target == null) return -1;
+        if (target.ruleId >= 0) return target.ruleId;
+        return ensureIdeaRule(context, target);
+    }
+
     static ReminderSettings.Rule createTaskRule(Context context, String title) {
         ArrayList<Integer> points = new ArrayList<>();
         points.add(9 * 3600);

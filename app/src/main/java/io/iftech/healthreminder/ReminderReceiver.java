@@ -119,7 +119,7 @@ public final class ReminderReceiver extends BroadcastReceiver {
             Log.i(TAG, "screen-off alarm session started rule=" + rule.id);
         }
         scheduleNextSafely(context, rule.id);
-        if (rule.isTaskAllModule() && TaskOverviewReminderActivity.allTasksDone(context)) {
+        if (rule.isTaskAllModule() && allTasksDone(context)) {
             // 今日任务都做完了，不再弹总览页，下一个闹钟照常排。
             ReminderDebug.note(context, "总览提醒跳过：今日任务已全部完成 rule=" + rule.id);
             return;
@@ -135,6 +135,17 @@ public final class ReminderReceiver extends BroadcastReceiver {
         } catch (RuntimeException error) {
             Log.e(TAG, "unable to schedule next alarm rule=" + ruleId, error);
         }
+    }
+
+    /** 今天任务是否全部完成；总览提醒看任务清单本身，不看任务单独的提醒开关。 */
+    private static boolean allTasksDone(Context context) {
+        boolean hasTask = false;
+        long dayStart = ReminderRecord.dayStart(System.currentTimeMillis());
+        for (ReminderSettings.Rule task : Tasks.today(context)) {
+            hasTask = true;
+            if (!ReminderRecord.completedOn(context, ReminderSettings.MODULE_TASK, task.title, dayStart)) return false;
+        }
+        return hasTask;
     }
 
     private static void postSafely(Context context, String action, int ruleId) {
@@ -215,7 +226,7 @@ public final class ReminderReceiver extends BroadcastReceiver {
         if (action == null) action = ReminderSettings.nextType(context);
         ReminderSettings.Rule rule = ReminderSettings.ruleById(context, ruleId);
         Class<?> target = ReminderActivity.class;
-        if (rule != null && rule.isTaskAllModule()) target = TaskOverviewReminderActivity.class;
+        if (rule != null && rule.isTaskAllModule()) target = LockScreenTaskActivity.class;
         else if (rule != null && rule.isTaskModule()) target = TaskReminderActivity.class;
         else if (rule != null && rule.isReviewModule()) target = ReviewReminderActivity.class;
         Intent open = new Intent(context, target).putExtra("action", action).putExtra("rule_id", ruleId)
@@ -226,6 +237,8 @@ public final class ReminderReceiver extends BroadcastReceiver {
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         // 复用原来已经验证过的复盘霸屏链路：由悬浮窗/全屏通知决定如何拉起页面，
         // 页面目标仍按模块选择，任务总览只替换成自己的任务页面。
+        // 复盘沿用已验证的链路（悬浮页不接管，直接进整页）。
+        // 任务总览同理直接进整页霸屏，但页面用任务霸屏页本身，不先弹提醒卡也不另写页面。
         boolean covered = (rule != null && (rule.isReviewModule() || rule.isTaskAllModule()))
                 ? false : ReminderOverlayWindow.show(context, action, ruleId);
         ReminderDebug.note(context, "post rule=" + ruleId + " title=" + action
