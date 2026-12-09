@@ -1119,6 +1119,10 @@ public final class FocusBubbleService extends Service {
             fillReview();
             return;
         }
+        if (boardTab == 4) {
+            fillCopyBoard();
+            return;
+        }
 
         final LinearLayout content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
@@ -1160,7 +1164,7 @@ public final class FocusBubbleService extends Service {
         if (tabBar == null) return;
         tabBar.clearFocus();
         tabBar.removeAllViewsInLayout();
-        String[] names = {"现在", "任务", "宝箱", "复盘"};
+        String[] names = {"现在", "任务", "宝箱", "复盘", "复制"};
         for (int i = 0; i < names.length; i++) {
             final int index = i;
             boolean active = boardTab == i;
@@ -1564,11 +1568,6 @@ public final class FocusBubbleService extends Service {
         head.setGravity(Gravity.CENTER_VERTICAL);
         head.addView(FormKit.text(viewContext, "今天 · 复盘", 10, UiPalette.MUTED, true),
                 new LinearLayout.LayoutParams(0, -2, 1f));
-        TextView phrases = FormKit.text(viewContext, "语句", 10, UiPalette.ACCENT, true);
-        phrases.setPadding(dp(6), dp(4), dp(6), dp(4));
-        phrases.setContentDescription("管理复盘常用语句");
-        phrases.setOnClickListener(v -> showReviewPhrases());
-        head.addView(phrases);
         TextView copy = FormKit.text(viewContext, "复制", 10, UiPalette.ACCENT, true);
         copy.setPadding(dp(6), dp(4), dp(2), dp(4));
         copy.setContentDescription("复制今天的复盘");
@@ -1651,7 +1650,77 @@ public final class FocusBubbleService extends Service {
         slotBox.addView(row, new LinearLayout.LayoutParams(-1, -2));
     }
 
-    /** 悬浮窗复盘右上角的常用语句菜单：每条语句都能直接复制，也能填入当前输入框。 */
+    /** 独立的复制板块：常用语句只负责保存和复制，不和复盘输入混在一起。 */
+    private void fillCopyBoard() {
+        LinearLayout head = new LinearLayout(this);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        head.addView(FormKit.text(viewContext, "可复制的语句", 10, UiPalette.MUTED, true),
+                new LinearLayout.LayoutParams(0, -2, 1f));
+        TextView add = FormKit.text(viewContext, "＋", 17, UiPalette.ACCENT, true);
+        add.setGravity(Gravity.CENTER);
+        add.setContentDescription("添加可复制语句");
+        add.setOnClickListener(v -> addCopyPhrase());
+        head.addView(add, new LinearLayout.LayoutParams(dp(30), dp(28)));
+        slotBox.addView(head, new LinearLayout.LayoutParams(-1, -2));
+
+        List<String> phrases = ReviewStore.phrases(this);
+        if (phrases.isEmpty()) {
+            TextView empty = FormKit.text(viewContext, "点右侧＋添加语句", 11, UiPalette.MUTED, false);
+            empty.setPadding(0, dp(8), 0, dp(4));
+            slotBox.addView(empty);
+            return;
+        }
+        for (final String phrase : phrases) {
+            LinearLayout row = new LinearLayout(this);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(0, dp(5), 0, dp(2));
+            TextView text = FormKit.text(viewContext, phrase, 12, UiPalette.INK, false);
+            text.setMaxLines(2);
+            text.setEllipsize(TextUtils.TruncateAt.END);
+            row.addView(text, new LinearLayout.LayoutParams(0, -2, 1f));
+            TextView copy = FormKit.text(viewContext, "复制", 11, UiPalette.ACCENT, true);
+            copy.setPadding(dp(8), dp(4), 0, dp(4));
+            copy.setOnClickListener(v -> {
+                ClipboardManager manager = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+                if (manager != null) manager.setPrimaryClip(ClipData.newPlainText("可复制语句", phrase));
+                Toast.makeText(this, "已复制", Toast.LENGTH_SHORT).show();
+            });
+            row.addView(copy, new LinearLayout.LayoutParams(-2, -2));
+            row.setOnLongClickListener(v -> {
+                ReviewStore.removePhrase(this, phrase);
+                render();
+                return true;
+            });
+            slotBox.addView(row, new LinearLayout.LayoutParams(-1, -2));
+        }
+    }
+
+    private void addCopyPhrase() {
+        final EditText field = FormKit.textInput(this, "输入要保存的语句", "");
+        LinearLayout box = new LinearLayout(this);
+        box.setPadding(dp(20), dp(6), dp(20), 0);
+        box.addView(field, new LinearLayout.LayoutParams(-1, -2));
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle("添加语句")
+                .setView(box)
+                .setNegativeButton("取消", null)
+                .setPositiveButton("保存", null)
+                .create();
+        dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+                .setOnClickListener(v -> {
+                    String value = field.getText() == null ? "" : field.getText().toString().trim();
+                    if (value.isEmpty()) {
+                        Toast.makeText(this, "先写一句", Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    ReviewStore.addPhrase(this, value);
+                    dialog.dismiss();
+                    render();
+                }));
+        FormKit.showStyled(this, dialog);
+    }
+
+    /** 旧的常用语对话框保留给其他入口，不再挂在复盘标题旁边。 */
     private void showReviewPhrases() {
         LinearLayout list = new LinearLayout(this);
         list.setOrientation(LinearLayout.VERTICAL);
