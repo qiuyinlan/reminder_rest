@@ -1,7 +1,7 @@
 {
-    "versionCode": 252,
-    "versionName": "0.3.0-beta239",
-    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta239/rest-bean.apk",
-    "sha256": "504d13d3113bc1e70ad13f752bed00d90d7f97a5e9f493a52bf553e1fb74ef82",
-    "notes": "首页新增任务与复盘独立提醒区，普通提醒事项单独展示；提醒卡继续显示并刷新距离下次提醒的倒计时。"
+    "versionCode": 253,
+    "versionName": "0.3.0-beta240",
+    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta240/rest-bean.apk",
+    "sha256": "847b53b3d8147327f4c7cc0d3acc8e4e8864ed5ebd972bdf4ccc29fcc0fbf25b",
+    "notes": "悬浮窗复盘新增常用语句菜单；支持添加提示语、单条复制、点击填入复盘框和长按删除。"
 }
