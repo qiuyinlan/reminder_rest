@@ -70,23 +70,20 @@ public final class TaskOverviewReminderActivity extends Activity {
         renderTasks();
     }
 
-    /** 今天所有任务都勾完了吗（或压根没任务）；闹钟到点时用它决定要不要再弹。 */
+    /** 今天任务是否全部完成；总览提醒看任务清单本身，不看任务的单独提醒开关。 */
     static boolean allTasksDone(android.content.Context context) {
         long dayStart = ReminderRecord.dayStart(System.currentTimeMillis());
         for (ReminderSettings.Rule task : Tasks.today(context)) {
-            if (!task.enabled) continue;
             if (!ReminderRecord.completedOn(context, ReminderSettings.MODULE_TASK, task.title, dayStart)) return false;
         }
+        // 没有任务或全部已完成时，不再重复弹总览页。
         return true;
     }
 
     private void renderTasks() {
         listContainer.removeAllViews();
-        // 只列开着单独提醒的任务：关掉提醒的条目只留在任务清单里，不能再从总览页弹出来
-        List<ReminderSettings.Rule> shown = new ArrayList<>();
-        for (ReminderSettings.Rule task : Tasks.all(this)) {
-            if (task.enabled) shown.add(task);
-        }
+        // 总览页展示今天任务清单里的任务；任务的 enabled 只控制单独提醒，不应隐藏总览内容。
+        List<ReminderSettings.Rule> shown = new ArrayList<>(Tasks.today(this));
         int doneCount = 0;
         for (ReminderSettings.Rule task : shown) {
             if (ReminderRecord.completedOn(this, ReminderSettings.MODULE_TASK, task.title, dayStart)) doneCount++;
