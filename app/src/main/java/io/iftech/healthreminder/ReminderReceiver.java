@@ -243,8 +243,11 @@ public final class ReminderReceiver extends BroadcastReceiver {
         // 屏幕亮着时也尽量把霸屏页拉起来：前台或拿到悬浮窗权限时，
         // 系统允许从后台启动 Activity。任务 / 卡片提醒以前只发通知，
         // 看起来就像「霸屏失效」。
-        if (!covered && interactive
-                && (directPage || ReminderApplication.isInForeground() || Settings.canDrawOverlays(context))) {
+        // 后台直接 startActivity 会被 Android 拒绝；只有 App 本身在前台时才直接切页。
+        // 后台 / 息屏统一交给下面的 FullScreenIntent，由系统负责拉起任务总览页。
+        boolean canStartActivity = ReminderApplication.isInForeground()
+                || (!directPage && Settings.canDrawOverlays(context));
+        if (!covered && interactive && canStartActivity) {
             try {
                 context.startActivity(open);
                 NotificationManagerCompat.from(context).cancel(703);
