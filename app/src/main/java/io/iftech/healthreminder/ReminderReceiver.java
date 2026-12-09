@@ -224,10 +224,11 @@ public final class ReminderReceiver extends BroadcastReceiver {
         Intent dismissed = new Intent(context, ReminderReceiver.class).setAction(ACTION_STOP_ALARM_VIBRATION);
         PendingIntent delete = PendingIntent.getBroadcast(context, 704, dismissed,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-        // 所有模块都用同一套悬浮霸屏页：以前只给身体模块，任务和卡片就只剩一条通知。
-        // 复盘不走悬浮页：它要直接弹整页要求写一句，少点一层。
-        boolean covered = (rule != null && rule.isReviewModule())
-                ? false : ReminderOverlayWindow.show(context, action, ruleId);
+        // 任务总览要直接打开任务清单页，不能先显示悬浮中间卡；否则悬浮卡一成功，
+        // 下面的 TaskOverviewReminderActivity 就永远不会被打开。
+        // 复盘同样直接进整页；普通身体/单任务提醒才使用悬浮霸屏卡。
+        boolean directPage = rule != null && (rule.isTaskAllModule() || rule.isReviewModule());
+        boolean covered = directPage ? false : ReminderOverlayWindow.show(context, action, ruleId);
         ReminderDebug.note(context, "post rule=" + ruleId + " title=" + action
                 + " module=" + (rule == null ? "" : rule.module)
                 + " target=" + target.getSimpleName()
@@ -243,13 +244,15 @@ public final class ReminderReceiver extends BroadcastReceiver {
         // 系统允许从后台启动 Activity。任务 / 卡片提醒以前只发通知，
         // 看起来就像「霸屏失效」。
         if (!covered && interactive
-                && (ReminderApplication.isInForeground() || Settings.canDrawOverlays(context))) {
+                && (directPage || ReminderApplication.isInForeground() || Settings.canDrawOverlays(context))) {
             try {
                 context.startActivity(open);
                 NotificationManagerCompat.from(context).cancel(703);
                 ReminderDebug.note(context, "直接启动霸屏页 rule=" + ruleId + " target=" + target.getSimpleName());
                 return;
-            } catch (RuntimeException ignored) { }
+            } catch (RuntimeException error) {
+                Log.w(TAG, "unable to launch reminder page directly target=" + target.getSimpleName(), error);
+            }
         }
         String title = ReminderActivity.titleFor(action);
         String message = ReminderSettings.reminderMessage(context, ruleId, action);
