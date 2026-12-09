@@ -1,7 +1,7 @@
 {
-    "versionCode": 257,
-    "versionName": "0.3.0-beta244",
-    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta244/rest-bean.apk",
-    "sha256": "3b4b4467e0908b5b589f766f2b6b1b3b7936501d520a505223c7854c145381b1",
-    "notes": "恢复已验证的复盘霸屏提醒链路，任务总览页面沿用同一套全屏提醒入口。"
+    "versionCode": 258,
+    "versionName": "0.3.0-beta245",
+    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta245/rest-bean.apk",
+    "sha256": "07f9fc3cc129e0a5926e74472499610913d6c2f589c36f96a7c5776fd2eef805",
+    "notes": "任务总览到点直接打开任务霸屏页（和任务提醒同一个页面），不再先弹提醒卡；宝箱任务单击进入子任务编辑，子任务横向可滑动。"
 }
