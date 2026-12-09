@@ -224,11 +224,10 @@ public final class ReminderReceiver extends BroadcastReceiver {
         Intent dismissed = new Intent(context, ReminderReceiver.class).setAction(ACTION_STOP_ALARM_VIBRATION);
         PendingIntent delete = PendingIntent.getBroadcast(context, 704, dismissed,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-        // 任务总览要直接打开任务清单页，不能先显示悬浮中间卡；否则悬浮卡一成功，
-        // 下面的 TaskOverviewReminderActivity 就永远不会被打开。
-        // 复盘同样直接进整页；普通身体/单任务提醒才使用悬浮霸屏卡。
-        boolean directPage = rule != null && (rule.isTaskAllModule() || rule.isReviewModule());
-        boolean covered = directPage ? false : ReminderOverlayWindow.show(context, action, ruleId);
+        // 复用原来已经验证过的复盘霸屏链路：由悬浮窗/全屏通知决定如何拉起页面，
+        // 页面目标仍按模块选择，任务总览只替换成自己的任务页面。
+        boolean covered = (rule != null && (rule.isReviewModule() || rule.isTaskAllModule()))
+                ? false : ReminderOverlayWindow.show(context, action, ruleId);
         ReminderDebug.note(context, "post rule=" + ruleId + " title=" + action
                 + " module=" + (rule == null ? "" : rule.module)
                 + " target=" + target.getSimpleName()
@@ -243,11 +242,8 @@ public final class ReminderReceiver extends BroadcastReceiver {
         // 屏幕亮着时也尽量把霸屏页拉起来：前台或拿到悬浮窗权限时，
         // 系统允许从后台启动 Activity。任务 / 卡片提醒以前只发通知，
         // 看起来就像「霸屏失效」。
-        // 后台直接 startActivity 会被 Android 拒绝；只有 App 本身在前台时才直接切页。
-        // 后台 / 息屏统一交给下面的 FullScreenIntent，由系统负责拉起任务总览页。
-        boolean canStartActivity = ReminderApplication.isInForeground()
-                || (!directPage && Settings.canDrawOverlays(context));
-        if (!covered && interactive && canStartActivity) {
+        if (!covered && interactive
+                && (ReminderApplication.isInForeground() || Settings.canDrawOverlays(context))) {
             try {
                 context.startActivity(open);
                 NotificationManagerCompat.from(context).cancel(703);
