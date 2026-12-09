@@ -1,10 +1,13 @@
 package io.iftech.healthreminder;
 
+import android.app.AlertDialog;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -1561,6 +1564,11 @@ public final class FocusBubbleService extends Service {
         head.setGravity(Gravity.CENTER_VERTICAL);
         head.addView(FormKit.text(viewContext, "今天 · 复盘", 10, UiPalette.MUTED, true),
                 new LinearLayout.LayoutParams(0, -2, 1f));
+        TextView phrases = FormKit.text(viewContext, "语句", 10, UiPalette.ACCENT, true);
+        phrases.setPadding(dp(6), dp(4), dp(6), dp(4));
+        phrases.setContentDescription("管理复盘常用语句");
+        phrases.setOnClickListener(v -> showReviewPhrases());
+        head.addView(phrases);
         TextView copy = FormKit.text(viewContext, "复制", 10, UiPalette.ACCENT, true);
         copy.setPadding(dp(6), dp(4), dp(2), dp(4));
         copy.setContentDescription("复制今天的复盘");
@@ -1641,6 +1649,77 @@ public final class FocusBubbleService extends Service {
         plusParams.leftMargin = dp(6);
         row.addView(plus, plusParams);
         slotBox.addView(row, new LinearLayout.LayoutParams(-1, -2));
+    }
+
+    /** 悬浮窗复盘右上角的常用语句菜单：每条语句都能直接复制，也能填入当前输入框。 */
+    private void showReviewPhrases() {
+        LinearLayout list = new LinearLayout(this);
+        list.setOrientation(LinearLayout.VERTICAL);
+        list.setPadding(dp(20), dp(4), dp(20), 0);
+        renderReviewPhraseRows(list);
+
+        EditText addField = FormKit.textInput(this, "新增一句提示语", "");
+        list.addView(addField, new LinearLayout.LayoutParams(-1, -2));
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle("复盘语句")
+                .setView(list)
+                .setNegativeButton("关闭", null)
+                .setPositiveButton("添加", null)
+                .create();
+        dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+                .setOnClickListener(v -> {
+                    String value = addField.getText() == null ? "" : addField.getText().toString().trim();
+                    if (value.isEmpty()) {
+                        Toast.makeText(this, "先写一句提示语", Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    ReviewStore.addPhrase(this, value);
+                    dialog.dismiss();
+                    showReviewPhrases();
+                }));
+        FormKit.showStyled(this, dialog);
+    }
+
+    private void renderReviewPhraseRows(LinearLayout list) {
+        List<String> phrases = ReviewStore.phrases(this);
+        if (phrases.isEmpty()) {
+            TextView empty = FormKit.text(viewContext, "还没有常用语句", 12, UiPalette.MUTED, false);
+            empty.setPadding(0, dp(4), 0, dp(10));
+            list.addView(empty);
+            return;
+        }
+        for (final String phrase : phrases) {
+            LinearLayout row = new LinearLayout(this);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(0, dp(4), 0, dp(4));
+            TextView text = FormKit.text(viewContext, phrase, 12, UiPalette.INK, false);
+            text.setMaxLines(2);
+            text.setEllipsize(TextUtils.TruncateAt.END);
+            text.setOnClickListener(v -> insertReviewPhrase(phrase));
+            row.addView(text, new LinearLayout.LayoutParams(0, -2, 1f));
+            TextView copy = FormKit.text(viewContext, "复制", 11, UiPalette.ACCENT, true);
+            copy.setPadding(dp(8), dp(4), 0, dp(4));
+            copy.setContentDescription("复制提示语");
+            copy.setOnClickListener(v -> {
+                ClipboardManager manager = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+                if (manager != null) manager.setPrimaryClip(ClipData.newPlainText("复盘提示语", phrase));
+                Toast.makeText(this, "已复制", Toast.LENGTH_SHORT).show();
+            });
+            row.addView(copy, new LinearLayout.LayoutParams(-2, -2));
+            row.setOnLongClickListener(v -> {
+                ReviewStore.removePhrase(this, phrase);
+                Toast.makeText(this, "已删除", Toast.LENGTH_SHORT).show();
+                return true;
+            });
+            list.addView(row, new LinearLayout.LayoutParams(-1, -2));
+        }
+    }
+
+    private void insertReviewPhrase(String phrase) {
+        if (reviewInput == null || phrase == null || phrase.isEmpty()) return;
+        reviewInput.setText(phrase);
+        reviewInput.setSelection(phrase.length());
+        grabWindowFocus();
     }
 
     /** 写一句复盘：拼在今天那句后面，并把下次提醒推到明天。 */
