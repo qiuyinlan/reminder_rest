@@ -151,37 +151,21 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
             body.addView(questView, questParams);
         }
 
-        // 现在页记下的想法、每日复盘规则都不属于普通提醒事项
-        List<ReminderSettings.Rule> rules = ReminderSettings.listedRules(this);
+        // 首页把「任务总览 / 每日复盘」作为一个独立区块，不能和身体提醒混在一起。
+        List<ReminderSettings.Rule> homeRules = homeReminderRules();
+        List<ReminderSettings.Rule> focusRules = new ArrayList<>();
+        List<ReminderSettings.Rule> bodyRules = new ArrayList<>();
+        for (ReminderSettings.Rule rule : homeRules) {
+            if (rule.isTaskAllModule() || rule.isReviewModule()) focusRules.add(rule);
+            else bodyRules.add(rule);
+        }
         addDailyBodyNote();
 
-        LinearLayout sectionHead = row();
-        sectionHead.setPadding(0, dp(22), 0, dp(10));
-        TextView sectionTitle = label("提醒事项", 18, INK, true);
-        sectionTitle.setLetterSpacing(0.02f);
-        sectionHead.addView(sectionTitle, new LinearLayout.LayoutParams(0, -2, 1));
-        TextView manageItems = label("管理", 12, GREEN, true);
-        manageItems.setGravity(Gravity.CENTER);
-        manageItems.setLetterSpacing(0.04f);
-        manageItems.setPadding(dp(13), dp(7), dp(13), dp(7));
-        manageItems.setBackground(round(UiPalette.SOFT, 14));
-        manageItems.setOnClickListener(v -> startActivity(new Intent(this, ItemsActivity.class)));
-        sectionHead.addView(manageItems);
-        body.addView(sectionHead);
-        LinearLayout schedule = new LinearLayout(this);
-        schedule.setOrientation(LinearLayout.VERTICAL);
-        schedule.setPadding(0, 0, 0, 0);
-        schedule.setBackgroundColor(Color.TRANSPARENT);
-        boolean addedBuiltIn = false;
-        for (ReminderSettings.Rule rule : rules) {
-            addRuleRow(schedule, rule);
-            addedBuiltIn = true;
-        }
-        if (!addedBuiltIn) addEmptyMessage(schedule, "还没有提醒事项，请到事项页添加。");
-        body.addView(schedule, full());
+        addReminderSection(body, "任务与复盘", focusRules, "还没有开启任务总览或每日复盘提醒。", false);
+        addReminderSection(body, "其他提醒事项", bodyRules, "还没有提醒事项，请到事项页添加。", true);
 
         // 提醒运行状态放最下面，不抢首页视觉
-        addTodayStatusCard(rules);
+        addTodayStatusCard(homeRules);
 
         LinearLayout nav = BottomNavigationBar.create(this, BottomNavigationBar.HOME, null,
                 () -> { startActivity(new Intent(this, TaskActivity.class)); overridePendingTransition(0, 0); },
@@ -193,6 +177,48 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
         navParams.rightMargin = dp(14);
         navParams.bottomMargin = dp(10);
         screen.addView(nav, navParams);
+    }
+
+    private List<ReminderSettings.Rule> homeReminderRules() {
+        List<Integer> ideaIds = FocusStore.ideaRuleIds(this);
+        ArrayList<ReminderSettings.Rule> result = new ArrayList<>();
+        for (ReminderSettings.Rule rule : ReminderSettings.rules(this)) {
+            if (ideaIds.contains(rule.id)) continue;
+            if (rule.isBodyModule() || rule.isTaskAllModule() || rule.isReviewModule()) {
+                if (rule.isReviewModule() && !ReviewStore.visible(this)) continue;
+                result.add(rule);
+            }
+        }
+        return result;
+    }
+
+    private void addReminderSection(LinearLayout body, String title,
+                                    List<ReminderSettings.Rule> rules, String emptyText,
+                                    boolean showManage) {
+        LinearLayout sectionHead = row();
+        sectionHead.setPadding(0, dp(22), 0, dp(10));
+        TextView sectionTitle = label(title, 18, INK, true);
+        sectionTitle.setLetterSpacing(0.02f);
+        sectionHead.addView(sectionTitle, new LinearLayout.LayoutParams(0, -2, 1));
+        if (showManage) {
+            TextView manageItems = label("管理", 12, GREEN, true);
+            manageItems.setGravity(Gravity.CENTER);
+            manageItems.setLetterSpacing(0.04f);
+            manageItems.setPadding(dp(13), dp(7), dp(13), dp(7));
+            manageItems.setBackground(round(UiPalette.SOFT, 14));
+            manageItems.setOnClickListener(v -> startActivity(new Intent(this, ItemsActivity.class)));
+            sectionHead.addView(manageItems);
+        }
+        body.addView(sectionHead);
+        LinearLayout schedule = new LinearLayout(this);
+        schedule.setOrientation(LinearLayout.VERTICAL);
+        schedule.setBackgroundColor(Color.TRANSPARENT);
+        if (rules.isEmpty()) {
+            addEmptyMessage(schedule, emptyText);
+        } else {
+            for (ReminderSettings.Rule rule : rules) addRuleRow(schedule, rule);
+        }
+        body.addView(schedule, full());
     }
 
     /** 身体记录：默认折叠成一行入口，点开才出现输入框；经期已移出首页。 */
