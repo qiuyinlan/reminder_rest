@@ -239,8 +239,11 @@ public final class ReminderReceiver extends BroadcastReceiver {
         // 页面目标仍按模块选择，任务总览只替换成自己的任务页面。
         // 复盘沿用已验证的链路（悬浮页不接管，直接进整页）。
         // 任务总览同理直接进整页霸屏，但页面用任务霸屏页本身，不先弹提醒卡也不另写页面。
-        boolean covered = (rule != null && (rule.isReviewModule() || rule.isTaskAllModule()))
-                ? false : ReminderOverlayWindow.show(context, action, ruleId);
+        // 只有身体类提醒（喝水/久坐这类）用悬浮窗；复盘、任务总览、单个任务
+        // 全部走同一条已验证的链路：直接拉整页，失败再退全屏通知。
+        boolean taskLike = rule != null
+                && (rule.isTaskModule() || rule.isTaskAllModule() || rule.isReviewModule());
+        boolean covered = taskLike ? false : ReminderOverlayWindow.show(context, action, ruleId);
         ReminderDebug.note(context, "post rule=" + ruleId + " title=" + action
                 + " module=" + (rule == null ? "" : rule.module)
                 + " target=" + target.getSimpleName()
@@ -255,8 +258,9 @@ public final class ReminderReceiver extends BroadcastReceiver {
         // 屏幕亮着时也尽量把霸屏页拉起来：前台或拿到悬浮窗权限时，
         // 系统允许从后台启动 Activity。任务 / 卡片提醒以前只发通知，
         // 看起来就像「霸屏失效」。
-        if (!covered && interactive
-                && (ReminderApplication.isInForeground() || Settings.canDrawOverlays(context))) {
+        boolean directAllowed = !covered && interactive
+                && (ReminderApplication.isInForeground() || Settings.canDrawOverlays(context));
+        if (directAllowed) {
             try {
                 context.startActivity(open);
                 NotificationManagerCompat.from(context).cancel(703);
@@ -264,7 +268,15 @@ public final class ReminderReceiver extends BroadcastReceiver {
                 return;
             } catch (RuntimeException error) {
                 Log.w(TAG, "unable to launch reminder page directly target=" + target.getSimpleName(), error);
+                ReminderDebug.note(context, "直接拉起失败 rule=" + ruleId + " target="
+                        + target.getSimpleName() + " err=" + error.getClass().getSimpleName());
             }
+        } else if (!covered) {
+            ReminderDebug.note(context, "没有直接拉起 rule=" + ruleId
+                    + " interactive=" + interactive
+                    + " foreground=" + ReminderApplication.isInForeground()
+                    + " overlayPerm=" + Settings.canDrawOverlays(context)
+                    + "，改走全屏通知");
         }
         String title = ReminderActivity.titleFor(action);
         String message = ReminderSettings.reminderMessage(context, ruleId, action);

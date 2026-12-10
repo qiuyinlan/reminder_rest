@@ -142,6 +142,33 @@ public final class ReminderDiagnosticsActivity extends Activity {
         });
         content.addView(testAlarm, topMargin(9));
 
+        TextView testTask = button("测试任务霸屏", false);
+        testTask.setOnClickListener(v -> {
+            ReminderSettings.Rule target = null;
+            for (ReminderSettings.Rule rule : Tasks.today(this)) {
+                if (rule.enabled) { target = rule; break; }
+            }
+            if (target == null) {
+                Toast.makeText(this, "还没有任务，先加一条", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            ReminderDebug.note(this, "手动点击测试任务霸屏 rule=" + target.id + " title=" + target.title);
+            ReminderReceiver.post(this, target.title, target.id);
+        });
+        content.addView(testTask, topMargin(9));
+
+        TextView testReview = button("测试复盘霸屏", false);
+        testReview.setOnClickListener(v -> {
+            ReminderSettings.Rule review = ReviewStore.rule(this);
+            if (review == null) {
+                Toast.makeText(this, "还没有复盘提醒", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            ReminderDebug.note(this, "手动点击测试复盘霸屏 rule=" + review.id);
+            ReminderReceiver.post(this, review.title, review.id);
+        });
+        content.addView(testReview, topMargin(9));
+
         TextView testNotify = button("测试通知/全屏", false);
         testNotify.setOnClickListener(v -> {
             ReminderDebug.note(this, "手动点击测试通知");

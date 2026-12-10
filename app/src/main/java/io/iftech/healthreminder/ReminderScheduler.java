@@ -331,7 +331,10 @@ final class ReminderScheduler {
     private static long calculateNext(Context context, ReminderSettings.Rule rule) {
         long now = System.currentTimeMillis();
         if (rule.isOnceSchedule()) {
-            return rule.onceAt > now ? rule.onceAt : 0L;
+            if (rule.onceAt > now) return rule.onceAt;
+            // 单次任务的时间已经过去、又还没做：今天补一次提醒。
+            // 以前这里直接返回 0，等于加完任务永远不响，看起来就是「任务不霸屏」。
+            return overdueOnceAt(context, rule, now);
         }
         if (rule.isWeeklySchedule()) {
             return nextWeekly(rule, now);
@@ -353,6 +356,23 @@ final class ReminderScheduler {
             return ReminderScheduleMath.nextTime(rule.timePointsSeconds, now, false);
         }
         return nextTime(rule, now);
+    }
+
+    /** 过期未完成的单次任务：当天最多补一次提醒，一分钟后再响。 */
+    private static long overdueOnceAt(Context context, ReminderSettings.Rule rule, long now) {
+        if (!ReminderSettings.schedulesAlarm(rule)) return 0L;
+        if (!Tasks.isForToday(rule, now)) return 0L;
+        if (!rule.remindAfterTarget
+                && ReminderSettings.completedToday(context, rule.id) >= rule.dailyTarget) {
+            return 0L;
+        }
+        String today = new java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US)
+                .format(new java.util.Date(now));
+        String key = "overdue_" + rule.id;
+        if (today.equals(schedulePrefs(context).getString(key, ""))) return 0L;
+        schedulePrefs(context).edit().putString(key, today).apply();
+        ReminderDebug.note(context, "单次任务已过期，补一次提醒 rule=" + rule.id + " title=" + rule.title);
+        return now + 60_000L;
     }
 
     /** 每周重复：在指定星期 + 指定时间点里找下一个触发时刻；找不到返回 0。 */
