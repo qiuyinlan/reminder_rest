@@ -1,7 +1,7 @@
 {
-    "versionCode": 265,
-    "versionName": "0.3.0-beta253",
-    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta253/rest-bean.apk",
-    "sha256": "373eb197b2ec67b045e4d3819c22b8b5dd0e1f02718dba839c34e8ce69c4218d",
-    "notes": "修悬浮窗「可复制的语句」点＋闪退（Service 弹窗改挂悬浮窗 token）；每条语句补「删除」按钮，删前弹确认；长按也走确认删除。"
+    "versionCode": 266,
+    "versionName": "0.3.0-beta254",
+    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta254/rest-bean.apk",
+    "sha256": "6de8412832e3b0074b9741b6f7e84b079050ed5b75f27a2bef573303ccd4d3bf",
+    "notes": "首页今日任务不再重复显示同一条任务（只留主任务那一行 + 一条横向子任务）；悬浮窗收起态和展开态的任务名字号统一，不会再突然变大。"
 }
