@@ -227,8 +227,10 @@ public final class ReminderReceiver extends BroadcastReceiver {
         if (action == null) action = ReminderSettings.nextType(context);
         ReminderSettings.Rule rule = ReminderSettings.ruleById(context, ruleId);
         Class<?> target = ReminderActivity.class;
-        if (rule != null && rule.isTaskAllModule()) target = LockScreenTaskActivity.class;
-        else if (rule != null && rule.isTaskModule()) target = TaskReminderActivity.class;
+        // 任务（单个 / 总览）统一进任务整页，和 App 里的任务页一模一样
+        if (rule != null && (rule.isTaskAllModule() || rule.isTaskModule())) {
+            target = LockScreenTaskActivity.class;
+        }
         else if (rule != null && rule.isReviewModule()) target = ReviewReminderActivity.class;
         Intent open = new Intent(context, target).putExtra("action", action).putExtra("rule_id", ruleId)
                 .putExtra("reminder_fullscreen", true)
