@@ -15,6 +15,7 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.WindowManager;
 import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -159,10 +160,11 @@ public final class BoardActivity extends Activity {
         row.addView(text("宝箱", 26, UiPalette.INK, true),
                 new LinearLayout.LayoutParams(0, -2, 1f));
         if (!items.isEmpty()) {
-            TextView select = text(selectMode ? "完成" : "多选", 12, UiPalette.ACCENT, true);
-            select.setPadding(dp(8), dp(6), dp(8), dp(6));
+            View select = checkIconButton(selectMode);
             select.setOnClickListener(v -> toggleSelectMode());
-            row.addView(select);
+            LinearLayout.LayoutParams selectParams = new LinearLayout.LayoutParams(dp(34), dp(34));
+            selectParams.rightMargin = dp(4);
+            row.addView(select, selectParams);
             TextView wipe = text("清空", 12, UiPalette.MUTED, true);
             wipe.setPadding(dp(8), dp(6), dp(2), dp(6));
             wipe.setOnClickListener(v -> confirmClear());
@@ -175,6 +177,39 @@ public final class BoardActivity extends Activity {
         metaParams.topMargin = dp(3);
         head.addView(meta, metaParams);
         return head;
+    }
+
+    /** 宝箱图标按钮：绿底圆角 + 画出来的宝箱，替换原来的「抽一个」文字按钮。 */
+    private View drawButton() {
+        FrameLayout wrap = new FrameLayout(this);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setCornerRadius(dp(13));
+        bg.setColor(UiPalette.ACCENT);
+        wrap.setBackground(bg);
+        wrap.setContentDescription("抽一个");
+
+        ChestIconView chest = new ChestIconView(this);
+        chest.setUnlocked(true);
+        FrameLayout.LayoutParams chestParams =
+                new FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER);
+        wrap.addView(chest, chestParams);
+        return wrap;
+    }
+
+    /** 多选图标按钮：框框里一个勾；选中态实心。 */
+    private View checkIconButton(boolean active) {
+        FrameLayout wrap = new FrameLayout(this);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setCornerRadius(dp(10));
+        bg.setColor(active ? UiPalette.ACCENT : Color.TRANSPARENT);
+        bg.setStroke(dp(1), active ? UiPalette.ACCENT : UiPalette.INK);
+        wrap.setBackground(bg);
+        wrap.setContentDescription(active ? "完成多选" : "多选");
+
+        TextView tick = text("✓", 15, active ? Color.WHITE : UiPalette.INK, true);
+        tick.setGravity(Gravity.CENTER);
+        wrap.addView(tick, new FrameLayout.LayoutParams(-1, -1, Gravity.CENTER));
+        return wrap;
     }
 
     // ------------------------------------------------------------ 抽一下
@@ -198,12 +233,9 @@ public final class BoardActivity extends Activity {
         top.setGravity(Gravity.CENTER_VERTICAL);
         top.addView(text("抽一下", 14, UiPalette.INK, true),
                 new LinearLayout.LayoutParams(0, -2, 1f));
-        TextView draw = text("抽一个", 12, Color.WHITE, true);
-        draw.setGravity(Gravity.CENTER);
-        draw.setPadding(dp(12), dp(6), dp(12), dp(6));
-        draw.setBackground(FormKit.round(this, UiPalette.ACCENT, 12));
+        View draw = drawButton();
         draw.setOnClickListener(v -> drawOne());
-        top.addView(draw);
+        top.addView(draw, new LinearLayout.LayoutParams(dp(40), dp(40)));
         card.addView(top);
 
         BoardStore.Item drawn = drawnItem();

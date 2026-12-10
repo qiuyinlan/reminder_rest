@@ -1412,6 +1412,10 @@ public final class TaskActivity extends Activity {
             if (willDone) cb.postDelayed(this::reload, 240);
             else reload();
         });
+        cb.setOnLongClickListener(v -> {
+            showHabitMenu(habit);
+            return true;
+        });
 
         // 标题
         TextView title = text(habit.title, 15, done ? UiPalette.MUTED : UiPalette.INK, false);
@@ -1457,6 +1461,16 @@ public final class TaskActivity extends Activity {
                 row.addView(badge, badgeParams);
             }
         }
+
+        // 行尾「⋯」：和其他分类头一样，点开就能改颜色 / 编辑 / 删除
+        TextView more = text("⋯", 18, UiPalette.MUTED, true);
+        more.setGravity(Gravity.CENTER);
+        more.setPadding(dp(8), 0, dp(2), 0);
+        more.setContentDescription("微习惯菜单：颜色、编辑、删除");
+        more.setOnClickListener(v -> showHabitMenu(habit));
+        LinearLayout.LayoutParams moreParams = new LinearLayout.LayoutParams(-2, dp(30));
+        moreParams.leftMargin = dp(4);
+        row.addView(more, moreParams);
 
         // 和普通任务一致：点一下进子任务
         final int habitParentId = Habits.parentId(habit.id);
