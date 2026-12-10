@@ -105,7 +105,8 @@ public final class ReminderReceiver extends BroadcastReceiver {
             ReminderScheduler.pauseForScreenOff(context);
             return;
         }
-        if (ReminderSettings.usageOnly(context) && !rule.specificTimeMode) {
+        boolean fixedWindow = rule.specificTimeMode || rule.isTaskAllModule() || rule.isReviewModule();
+        if (ReminderSettings.usageOnly(context) && !fixedWindow) {
             long recent = UsageAccess.recentMillis(context, System.currentTimeMillis() - rule.intervalSeconds * 1_000L, System.currentTimeMillis());
             if (recent == 0) {
                 scheduleNextSafely(context, rule.id);
@@ -230,6 +231,7 @@ public final class ReminderReceiver extends BroadcastReceiver {
         else if (rule != null && rule.isTaskModule()) target = TaskReminderActivity.class;
         else if (rule != null && rule.isReviewModule()) target = ReviewReminderActivity.class;
         Intent open = new Intent(context, target).putExtra("action", action).putExtra("rule_id", ruleId)
+                .putExtra("reminder_fullscreen", true)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
         PendingIntent content = PendingIntent.getActivity(context, 702, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         Intent dismissed = new Intent(context, ReminderReceiver.class).setAction(ACTION_STOP_ALARM_VIBRATION);

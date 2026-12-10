@@ -54,6 +54,9 @@ public final class LockScreenTaskActivity extends Activity {
     private final Runnable autoClose = this::finish;
 
     private long dayStart;
+    /** 由闹钟整页提醒拉起来的（不是锁屏卡片预览），解锁后不要自己消失。 */
+    private boolean fromReminder;
+    private long createdElapsed;
     private boolean habitExpanded = true;
     private boolean habitDoneExpanded = false;
     private boolean completedExpanded = true;
@@ -70,6 +73,8 @@ public final class LockScreenTaskActivity extends Activity {
         }
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         dayStart = ReminderRecord.dayStart(System.currentTimeMillis());
+        fromReminder = getIntent().getBooleanExtra("reminder_fullscreen", false);
+        createdElapsed = android.os.SystemClock.elapsedRealtime();
 
         try {
             NotificationManager manager = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
@@ -139,9 +144,16 @@ public final class LockScreenTaskActivity extends Activity {
         unlockReceiver = new BroadcastReceiver() {
             @Override public void onReceive(Context context, Intent intent) {
                 String action = intent == null ? "" : intent.getAction();
-                if (Intent.ACTION_USER_PRESENT.equals(action) || Intent.ACTION_SCREEN_OFF.equals(action)) {
+                boolean userPresent = Intent.ACTION_USER_PRESENT.equals(action);
+                boolean screenOff = Intent.ACTION_SCREEN_OFF.equals(action);
+                if (screenOff) {
+                    // 刚拉起来时可能收到上一个熄屏广播，别自己把自己关掉
+                    if (android.os.SystemClock.elapsedRealtime() - createdElapsed < 2500L) return;
                     finish();
+                    return;
                 }
+                // 闹钟拉起的总览页是「任务页本身」，解锁后继续留着，别一解锁就没了
+                if (userPresent && !fromReminder) finish();
             }
         };
         IntentFilter filter = new IntentFilter();
