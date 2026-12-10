@@ -14,16 +14,20 @@ import android.widget.TextView;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Random;
 
 /**
- * 任务总览提醒页：一个页面列出全部任务，勾一个记一个，
- * 不再像单个任务提醒那样一次只推一件。
+ * 任务总览提醒页：进来就替主人随机抽一条今天还没做的任务，
+ * 直接铺开在页面上勾；「换一个」再抽一条，抽到的那条被删了就自动换下一条。
  */
 public final class TaskOverviewReminderActivity extends Activity {
     private int ruleId = -1;
     private LinearLayout listContainer;
     private TextView summary;
     private long dayStart;
+    /** 当前抽到的任务 id；-1 表示还没抽 / 没有可抽的。 */
+    private int pickedId = -1;
+    private final Random random = new Random();
 
     @Override
     protected void onCreate(Bundle state) {
@@ -82,55 +86,113 @@ public final class TaskOverviewReminderActivity extends Activity {
 
     private void renderTasks() {
         listContainer.removeAllViews();
-        // 总览页展示今天任务清单里的任务；任务的 enabled 只控制单独提醒，不应隐藏总览内容。
-        List<ReminderSettings.Rule> shown = new ArrayList<>(Tasks.today(this));
-        int doneCount = 0;
-        for (ReminderSettings.Rule task : shown) {
-            if (ReminderRecord.completedOn(this, ReminderSettings.MODULE_TASK, task.title, dayStart)) doneCount++;
+        // 只抽今天还没做的任务；总览看任务清单本身，不看任务的单独提醒开关。
+        List<ReminderSettings.Rule> pool = pendingTasks();
+        int total = Tasks.today(this).size();
+        int doneCount = total - pool.size();
+        summary.setText(total == 0 ? ""
+                : String.format(Locale.getDefault(), "%d/%d", doneCount, total));
+
+        ReminderSettings.Rule picked = null;
+        for (ReminderSettings.Rule task : pool) {
+            if (task.id == pickedId) { picked = task; break; }
         }
-        summary.setText(shown.isEmpty() ? ""
-                : String.format(Locale.getDefault(), "%d/%d", doneCount, shown.size()));
-        if (shown.isEmpty()) {
-            TextView empty = text("没有任务", 14, UiPalette.MUTED, false);
+        if (picked == null && !pool.isEmpty()) {
+            // 第一次进来，或者抽到的那条已经被删 / 已勾掉：自动换一条。
+            picked = pool.get(random.nextInt(pool.size()));
+            pickedId = picked.id;
+        }
+        if (picked == null) {
+            pickedId = -1;
+            TextView empty = text(total == 0 ? "今天没有任务" : "今天的任务都做完啦",
+                    14, UiPalette.MUTED, false);
             empty.setGravity(Gravity.CENTER);
             empty.setPadding(dp(20), dp(30), dp(20), dp(30));
             listContainer.addView(empty, new LinearLayout.LayoutParams(-1, -2));
             return;
         }
-        for (ReminderSettings.Rule task : shown) {
-            listContainer.addView(taskRow(task));
-        }
+
+        listContainer.addView(drawButton(pool.size() > 1));
+        listContainer.addView(taskCard(picked));
+        String hint = picked.title + " · 做完记得勾一下";
+        TextView foot = text(hint, 12, UiPalette.MUTED, false);
+        foot.setGravity(Gravity.CENTER);
+        foot.setPadding(0, dp(6), 0, 0);
+        listContainer.addView(foot, new LinearLayout.LayoutParams(-1, -2));
     }
 
-    private LinearLayout taskRow(ReminderSettings.Rule task) {
-        boolean done = ReminderRecord.completedOn(this, ReminderSettings.MODULE_TASK, task.title, dayStart);
-        LinearLayout card = new LinearLayout(this);
-        card.setOrientation(LinearLayout.HORIZONTAL);
-        card.setGravity(Gravity.CENTER_VERTICAL);
-        card.setPadding(dp(16), dp(14), dp(16), dp(14));
-        card.setBackground(round(Color.WHITE, 16));
+    /** 今天还没勾掉的任务。 */
+    private List<ReminderSettings.Rule> pendingTasks() {
+        List<ReminderSettings.Rule> pending = new ArrayList<>();
+        for (ReminderSettings.Rule task : Tasks.today(this)) {
+            if (!ReminderRecord.completedOn(this, ReminderSettings.MODULE_TASK, task.title, dayStart)) {
+                pending.add(task);
+            }
+        }
+        return pending;
+    }
+
+    /** 顶部「换一个」：从剩下的里面再抽一条，尽量不重复当前这条。 */
+    private LinearLayout drawButton(boolean enabled) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
         params.bottomMargin = dp(10);
+        row.setLayoutParams(params);
+
+        TextView label = text("今天给你抽到这条", 13, UiPalette.MUTED, false);
+        row.addView(label, new LinearLayout.LayoutParams(0, -2, 1f));
+
+        TextView draw = actionButton("换一个", UiPalette.SOFT, UiPalette.INK);
+        draw.setEnabled(enabled);
+        draw.setAlpha(enabled ? 1f : 0.4f);
+        draw.setOnClickListener(v -> {
+            List<ReminderSettings.Rule> pool = pendingTasks();
+            if (pool.size() <= 1) return;
+            ReminderSettings.Rule next;
+            do {
+                next = pool.get(random.nextInt(pool.size()));
+            } while (next.id == pickedId);
+            pickedId = next.id;
+            renderTasks();
+        });
+        row.addView(draw, new LinearLayout.LayoutParams(dp(76), dp(32)));
+        return row;
+    }
+
+    /** 抽到的那条：按任务页的样式铺开，点一下就能勾。 */
+    private LinearLayout taskCard(ReminderSettings.Rule task) {
+        boolean done = ReminderRecord.completedOn(this, ReminderSettings.MODULE_TASK, task.title, dayStart);
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(16), dp(16), dp(16), dp(16));
+        card.setBackground(round(Color.WHITE, 18));
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+        params.bottomMargin = dp(6);
         card.setLayoutParams(params);
+
+        LinearLayout head = new LinearLayout(this);
+        head.setOrientation(LinearLayout.HORIZONTAL);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        card.addView(head);
 
         TextView box = text(done ? "✓" : "", 15, Color.WHITE, true);
         box.setGravity(Gravity.CENTER);
         box.setBackground(round(done ? UiPalette.ACCENT : 0x00000000, 8));
-        card.addView(box, new LinearLayout.LayoutParams(dp(26), dp(26)));
+        head.addView(box, new LinearLayout.LayoutParams(dp(28), dp(28)));
 
-        LinearLayout texts = new LinearLayout(this);
-        texts.setOrientation(LinearLayout.VERTICAL);
-        LinearLayout.LayoutParams textsParams = new LinearLayout.LayoutParams(0, -2, 1f);
-        textsParams.leftMargin = dp(14);
-        card.addView(texts, textsParams);
-
-        TextView name = text(task.title, 16, done ? UiPalette.MUTED : UiPalette.INK, true);
+        TextView name = text(task.title, 19, done ? UiPalette.MUTED : UiPalette.INK, true);
         if (done) name.setPaintFlags(name.getPaintFlags() | android.graphics.Paint.STRIKE_THRU_TEXT_FLAG);
-        texts.addView(name);
+        LinearLayout.LayoutParams nameParams = new LinearLayout.LayoutParams(0, -2, 1f);
+        nameParams.leftMargin = dp(14);
+        head.addView(name, nameParams);
+
         String hint = task.isOnceSchedule() ? "今天一次"
                 : task.specificTimeMode ? "固定时间 · " + timeText(task) : "每 " + intervalText(task) + " 一次";
-        texts.addView(text(hint, 12, UiPalette.MUTED, false));
-
+        TextView hintView = text(hint, 12, UiPalette.MUTED, false);
+        hintView.setPadding(dp(42), dp(6), 0, 0);
+        card.addView(hintView);
         card.setOnClickListener(v -> toggle(task, done));
         return card;
     }

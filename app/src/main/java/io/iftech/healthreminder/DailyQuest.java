@@ -97,9 +97,9 @@ final class DailyQuest {
             String source = goalSource(context, i);
             int target = goalTarget(context, i);
             boolean habit = "habit".equals(source);
-            String title = habit
-                    ? "完成 " + target + " 个微习惯"
-                    : "完成 " + target + " 项任务";
+            // 别再写「完成 N 个微习惯 / N 项任务」那种字数式目标：
+            // 首页直接显示抽到的那条，这里的 title 只用于总结和统计。
+            String title = habit ? "微习惯 · " + target + " 个" : "任务 · " + target + " 项";
             String icon = habit ? "📖" : (target <= 1 ? "📚" : "🃏");
             list.add(new Quest("goal" + i, icon, title, source, target));
         }

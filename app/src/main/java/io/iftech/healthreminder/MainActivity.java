@@ -521,68 +521,92 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
         lvBadge.setBackground(round(UiPalette.PALE, 9));
         head.addView(lvBadge);
 
-        // ---------- 任务行：可点果冻豆圆圈 ----------
-        int index = 0;
-        for (final DailyQuest.Quest quest : DailyQuest.quests(this)) {
-            int progress = Math.min(DailyQuest.questProgress(this, quest), quest.target);
-            final boolean done = progress >= quest.target;
-
-            android.widget.FrameLayout rowWrap = new android.widget.FrameLayout(this);
-            LinearLayout.LayoutParams wrapParams = new LinearLayout.LayoutParams(-1, -2);
-            wrapParams.topMargin = dp(9);
-            questCard.addView(rowWrap, wrapParams);
-
-            LinearLayout rowBody = new LinearLayout(this);
-            rowBody.setOrientation(LinearLayout.VERTICAL);
-
-            LinearLayout topLine = new LinearLayout(this);
-            topLine.setGravity(Gravity.CENTER_VERTICAL);
-            rowBody.addView(topLine, new LinearLayout.LayoutParams(-1, -2));
-
-            // 跳转按钮（点了去任务页完成，不是就地勾选）
-            final TextView bean = jumpButton(done);
-            topLine.addView(bean, new LinearLayout.LayoutParams(dp(24), dp(24)));
-
-            final TextView questTitle = label(quest.title, 15, done ? UiPalette.MUTED : INK, done);
-            questTitle.setPadding(dp(10), 0, 0, 0);
-            if (done) {
-                questTitle.setPaintFlags(questTitle.getPaintFlags()
-                        | android.graphics.Paint.STRIKE_THRU_TEXT_FLAG);
+        // ---------- 任务行：直接显示系统抽到的那一条，可「换一个」 ----------
+        long dayStart = GameProgress.dayStart(System.currentTimeMillis());
+        List<ReminderSettings.Rule> pending = new ArrayList<>();
+        for (ReminderSettings.Rule rule : Tasks.today(this)) {
+            if (!ReminderRecord.completedOn(this, ReminderSettings.MODULE_TASK, rule.title, dayStart)) {
+                pending.add(rule);
             }
-            topLine.addView(questTitle, new LinearLayout.LayoutParams(0, -2, 1));
-
-            final TextView state = label(done ? "已完成" : progress + "/" + quest.target,
-                    13, done ? Color.WHITE : UiPalette.ACCENT, true);
-            if (done) {
-                state.setPadding(dp(9), dp(3), dp(9), dp(3));
-                state.setBackground(greenPill(10));
-            }
-            topLine.addView(state);
-
-            // 行底细分段进度条（最少一格，完成就亮）
-            if (quest.target >= 1) {
-                SegmentBarView bar = new SegmentBarView(this);
-                bar.setSegments(quest.target, progress, 0xff4caf7d, 0xffddede3);
-                LinearLayout.LayoutParams barParams = new LinearLayout.LayoutParams(-1, dp(4));
-                barParams.topMargin = dp(4);
-                barParams.leftMargin = dp(32);
-                rowBody.addView(bar, barParams);
-            }
-
-            rowWrap.addView(rowBody, new android.widget.FrameLayout.LayoutParams(-1, -2));
-            final CelebrationView rowFx = new CelebrationView(this);
-            rowWrap.addView(rowFx, new android.widget.FrameLayout.LayoutParams(-1, dp(56)));
-
-            // 点按钮：弹一下 → 去任务页
-            bean.setOnClickListener(v -> {
-                AnimKit.pop(bean, 1.3f);
-                rowFx.burst(0xff6fe3a8);
-                SoundKit.tick(this);
-                bean.postDelayed(
-                        () -> startActivity(new Intent(this, TaskActivity.class)), 260);
-            });
-            index++;
         }
+        int storedId = getSharedPreferences("home_pick", MODE_PRIVATE).getInt("picked_task_id", -1);
+        ReminderSettings.Rule picked = null;
+        for (ReminderSettings.Rule rule : pending) {
+            if (rule.id == storedId) { picked = rule; break; }
+        }
+        if (picked == null && !pending.isEmpty()) {
+            // 抽到的那条被删了 / 勾掉了，自动换一条
+            picked = pending.get(new java.util.Random().nextInt(pending.size()));
+            getSharedPreferences("home_pick", MODE_PRIVATE).edit()
+                    .putInt("picked_task_id", picked.id).apply();
+        } else if (picked == null) {
+            getSharedPreferences("home_pick", MODE_PRIVATE).edit()
+                    .putInt("picked_task_id", -1).apply();
+        }
+
+        android.widget.FrameLayout rowWrap = new android.widget.FrameLayout(this);
+        LinearLayout.LayoutParams wrapParams = new LinearLayout.LayoutParams(-1, -2);
+        wrapParams.topMargin = dp(9);
+        questCard.addView(rowWrap, wrapParams);
+
+        LinearLayout rowBody = new LinearLayout(this);
+        rowBody.setOrientation(LinearLayout.VERTICAL);
+
+        LinearLayout topLine = new LinearLayout(this);
+        topLine.setGravity(Gravity.CENTER_VERTICAL);
+        rowBody.addView(topLine, new LinearLayout.LayoutParams(-1, -2));
+
+        final TextView bean = jumpButton(false);
+        topLine.addView(bean, new LinearLayout.LayoutParams(dp(24), dp(24)));
+
+        final ReminderSettings.Rule shown = picked;
+        final String shownTitle = picked == null
+                ? (pending.isEmpty() && Tasks.today(this).isEmpty() ? "今天没有任务" : "今天的任务都做完啦")
+                : picked.title.ifBlank { "未命名任务" };
+        TextView questTitle = label(shownTitle, 15, picked == null ? UiPalette.MUTED : INK, false);
+        questTitle.setPadding(dp(10), 0, 0, 0);
+        questTitle.setSingleLine(true);
+        questTitle.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        topLine.addView(questTitle, new LinearLayout.LayoutParams(0, -2, 1));
+
+        if (picked != null && pending.size() > 1) {
+            TextView draw = label("换一个", 12, UiPalette.ACCENT, true);
+            draw.setGravity(Gravity.CENTER);
+            draw.setPadding(dp(10), dp(4), dp(10), dp(4));
+            draw.setBackground(round(UiPalette.PALE, 10));
+            draw.setOnClickListener(v -> {
+                List<ReminderSettings.Rule> pool = new ArrayList<>();
+                long start = GameProgress.dayStart(System.currentTimeMillis());
+                for (ReminderSettings.Rule rule : Tasks.today(this)) {
+                    if (rule.id != shown.id
+                            && !ReminderRecord.completedOn(this, ReminderSettings.MODULE_TASK,
+                                    rule.title, start)) {
+                        pool.add(rule);
+                    }
+                }
+                if (pool.isEmpty()) return;
+                ReminderSettings.Rule next = pool.get(new java.util.Random().nextInt(pool.size()));
+                getSharedPreferences("home_pick", MODE_PRIVATE).edit()
+                        .putInt("picked_task_id", next.id).apply();
+                AnimKit.pop(draw, 1.2f);
+                render();
+            });
+            AnimKit.press(draw);
+            topLine.addView(draw);
+        }
+
+        rowWrap.addView(rowBody, new android.widget.FrameLayout.LayoutParams(-1, -2));
+        final CelebrationView rowFx = new CelebrationView(this);
+        rowWrap.addView(rowFx, new android.widget.FrameLayout.LayoutParams(-1, dp(56)));
+
+        // 点箭头：弹一下 → 去任务页
+        bean.setOnClickListener(v -> {
+            AnimKit.pop(bean, 1.3f);
+            rowFx.burst(0xff6fe3a8);
+            SoundKit.tick(this);
+            bean.postDelayed(
+                    () -> startActivity(new Intent(this, TaskActivity.class)), 260);
+        });
 
         // ---------- 领取按钮 ----------
         if (DailyQuest.bonusAvailable(this)) {
@@ -613,30 +637,6 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
             claimParams.topMargin = dp(10);
             questCard.addView(claim, claimParams);
 
-        } else if (!DailyQuest.allQuestsDone(this)) {
-            ReminderSettings.Rule recommend = pickRecommendation();
-            if (recommend != null) {
-                LinearLayout tip = new LinearLayout(this);
-                tip.setGravity(Gravity.CENTER_VERTICAL);
-                tip.setPadding(dp(12), dp(7), dp(7), dp(7));
-                tip.setBackground(round(UiPalette.PALE, 14));
-                LinearLayout.LayoutParams tipParams = new LinearLayout.LayoutParams(-1, -2);
-                tipParams.topMargin = dp(8);
-                questCard.addView(tip, tipParams);
-
-                TextView tipText = label("推荐  " + recommend.title, 12, INK, false);
-                tipText.setSingleLine(true);
-                tipText.setEllipsize(android.text.TextUtils.TruncateAt.END);
-                tip.addView(tipText, new LinearLayout.LayoutParams(0, -2, 1));
-
-                TextView go = label("去做", 12, Color.WHITE, true);
-                go.setGravity(Gravity.CENTER);
-                go.setPadding(dp(13), dp(6), dp(13), dp(6));
-                go.setBackground(greenPill(12));
-                go.setOnClickListener(v -> startActivity(new Intent(this, TaskActivity.class)));
-                AnimKit.press(go);
-                tip.addView(go);
-            }
         }
 
         // ---------- 冲刺 ----------
