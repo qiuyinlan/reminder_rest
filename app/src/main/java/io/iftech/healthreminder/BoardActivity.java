@@ -15,6 +15,7 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.WindowManager;
 import android.widget.EditText;
+import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -436,32 +437,75 @@ public final class BoardActivity extends Activity {
         }
         box.addView(row);
 
-        for (final BoardStore.Sub sub : item.subs) {
-            LinearLayout subRow = new LinearLayout(this);
-            subRow.setGravity(Gravity.CENTER_VERTICAL);
-            LinearLayout.LayoutParams subRowParams = new LinearLayout.LayoutParams(-1, -2);
-            subRowParams.leftMargin = dp(40);
-            subRowParams.rightMargin = dp(10);
-            subRow.setLayoutParams(subRowParams);
-            TextView mark = text(sub.done ? "✓" : "·", 12,
-                    sub.done ? UiPalette.ACCENT : UiPalette.MUTED, true);
-            subRow.addView(mark, new LinearLayout.LayoutParams(dp(16), dp(16)));
+        // 子任务和任务页一样横着排、可左右滑，不再一行一条竖着占地方
+        if (isTask && !item.subs.isEmpty()) {
+            box.addView(buildSubtaskFlow(item));
+        }
+        return box;
+    }
+
+    /** 宝箱任务的子任务条：横向滚动，和任务页 buildSubtaskFlow 同一个样子。 */
+    private View buildSubtaskFlow(final BoardStore.Item item) {
+        HorizontalScrollView scroll = new HorizontalScrollView(this);
+        scroll.setHorizontalScrollBarEnabled(false);
+        scroll.setFillViewport(false);
+        LinearLayout.LayoutParams scrollParams = new LinearLayout.LayoutParams(-1, -2);
+        scrollParams.leftMargin = dp(38);
+        scrollParams.rightMargin = dp(8);
+        scrollParams.bottomMargin = dp(4);
+        scroll.setLayoutParams(scrollParams);
+        scroll.setMinimumHeight(dp(32));
+        scroll.setPadding(dp(2), 0, dp(2), dp(2));
+
+        LinearLayout flow = new LinearLayout(this);
+        flow.setOrientation(LinearLayout.HORIZONTAL);
+        flow.setGravity(Gravity.CENTER_VERTICAL);
+
+        for (int i = 0; i < item.subs.size(); i++) {
+            final BoardStore.Sub sub = item.subs.get(i);
+
+            LinearLayout subBox = new LinearLayout(this);
+            subBox.setOrientation(LinearLayout.HORIZONTAL);
+            subBox.setGravity(Gravity.CENTER_VERTICAL);
+            subBox.setMinimumHeight(dp(30));
+            subBox.setPadding(dp(2), dp(2), dp(4), dp(2));
+
+            GradientDrawable cbShape = new GradientDrawable();
+            cbShape.setCornerRadius(dp(3));
+            cbShape.setColor(sub.done ? UiPalette.ACCENT : Color.TRANSPARENT);
+            cbShape.setStroke(dp(1), sub.done ? Color.TRANSPARENT : UiPalette.ACCENT);
+            TextView cb = text(sub.done ? "✓" : "", 9, sub.done ? Color.WHITE : UiPalette.ACCENT, true);
+            cb.setGravity(Gravity.CENTER);
+            cb.setBackground(cbShape);
+            subBox.addView(cb, new LinearLayout.LayoutParams(dp(15), dp(15)));
+
             TextView subTitle = text(sub.title, 13,
                     sub.done ? UiPalette.MUTED : UiPalette.INK, false);
-            subTitle.setPaintFlags(sub.done
-                    ? subTitle.getPaintFlags() | Paint.STRIKE_THRU_TEXT_FLAG
-                    : subTitle.getPaintFlags() & ~Paint.STRIKE_THRU_TEXT_FLAG);
-            LinearLayout.LayoutParams subParams = new LinearLayout.LayoutParams(0, -2, 1f);
-            subParams.leftMargin = dp(4);
-            subRow.addView(subTitle, subParams);
-            subRow.setOnClickListener(v -> {
+            if (sub.done) {
+                subTitle.setPaintFlags(subTitle.getPaintFlags() | Paint.STRIKE_THRU_TEXT_FLAG);
+            }
+            LinearLayout.LayoutParams subParams = new LinearLayout.LayoutParams(-2, -2);
+            subParams.leftMargin = dp(6);
+            subBox.addView(subTitle, subParams);
+
+            subBox.setOnClickListener(v -> {
                 sub.done = !sub.done;
                 persist();
                 render();
             });
-            box.addView(subRow);
+            flow.addView(subBox, new LinearLayout.LayoutParams(-2, -2));
+
+            if (i < item.subs.size() - 1) {
+                TextView arrow = text("→", 11, UiPalette.DISABLED, false);
+                LinearLayout.LayoutParams arrowParams = new LinearLayout.LayoutParams(-2, -2);
+                arrowParams.leftMargin = dp(6);
+                arrowParams.rightMargin = dp(6);
+                flow.addView(arrow, arrowParams);
+            }
         }
-        return box;
+
+        scroll.addView(flow, new HorizontalScrollView.LayoutParams(-2, -2));
+        return scroll;
     }
 
     /** 打开和任务页一致的子任务编辑界面。 */
