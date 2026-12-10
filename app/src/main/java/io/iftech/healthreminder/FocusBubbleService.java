@@ -1679,20 +1679,51 @@ public final class FocusBubbleService extends Service {
             text.setEllipsize(TextUtils.TruncateAt.END);
             row.addView(text, new LinearLayout.LayoutParams(0, -2, 1f));
             TextView copy = FormKit.text(viewContext, "复制", 11, UiPalette.ACCENT, true);
-            copy.setPadding(dp(8), dp(4), 0, dp(4));
+            copy.setPadding(dp(8), dp(4), dp(6), dp(4));
+            copy.setContentDescription("复制这句");
             copy.setOnClickListener(v -> {
                 ClipboardManager manager = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
                 if (manager != null) manager.setPrimaryClip(ClipData.newPlainText("可复制语句", phrase));
                 Toast.makeText(this, "已复制", Toast.LENGTH_SHORT).show();
             });
             row.addView(copy, new LinearLayout.LayoutParams(-2, -2));
+            TextView del = FormKit.text(viewContext, "删除", 11, UiPalette.WARN, true);
+            del.setPadding(dp(4), dp(4), 0, dp(4));
+            del.setContentDescription("删除这句");
+            del.setOnClickListener(v -> confirmRemovePhrase(phrase));
+            row.addView(del, new LinearLayout.LayoutParams(-2, -2));
             row.setOnLongClickListener(v -> {
-                ReviewStore.removePhrase(this, phrase);
-                render();
+                confirmRemovePhrase(phrase);
                 return true;
             });
             slotBox.addView(row, new LinearLayout.LayoutParams(-1, -2));
         }
+    }
+
+    /**
+     * Service 里弹 AlertDialog 必须挂到悬浮窗 token 上，
+     * 直接用 Service 当 Context 会抛 BadTokenException（表现就是点＋闪退）。
+     */
+    private void showServiceDialog(AlertDialog dialog) {
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().setType(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY);
+        }
+        FormKit.showStyled(this, dialog);
+    }
+
+    /** 删除语句前先问一句，误点也不会丢。 */
+    private void confirmRemovePhrase(final String phrase) {
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle("删掉这句？")
+                .setMessage(phrase)
+                .setNegativeButton("留着", null)
+                .setPositiveButton("删除", (d, w) -> {
+                    ReviewStore.removePhrase(this, phrase);
+                    render();
+                    Toast.makeText(this, "已删除", Toast.LENGTH_SHORT).show();
+                })
+                .create();
+        showServiceDialog(dialog);
     }
 
     private void addCopyPhrase() {
@@ -1717,7 +1748,7 @@ public final class FocusBubbleService extends Service {
                     dialog.dismiss();
                     render();
                 }));
-        FormKit.showStyled(this, dialog);
+        showServiceDialog(dialog);
     }
 
     /** 旧的常用语对话框保留给其他入口，不再挂在复盘标题旁边。 */
@@ -1746,7 +1777,7 @@ public final class FocusBubbleService extends Service {
                     dialog.dismiss();
                     showReviewPhrases();
                 }));
-        FormKit.showStyled(this, dialog);
+        showServiceDialog(dialog);
     }
 
     private void renderReviewPhraseRows(LinearLayout list) {
