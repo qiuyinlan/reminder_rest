@@ -1,7 +1,7 @@
 {
-    "versionCode": 260,
-    "versionName": "0.3.0-beta247",
-    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta247/rest-bean.apk",
-    "sha256": "5b70382d4c23766f4ebea91ef40d2046d454276e07aa9e9e9d9ff544129f1d49",
-    "notes": "任务提醒改成和复盘同一条霸屏链路（不再先走悬浮窗），过期的单次任务会补一次提醒；诊断页新增「测试任务霸屏 / 测试复盘霸屏」两个按钮，日志里能看到每次都走了哪条分支。"
+    "versionCode": 261,
+    "versionName": "0.3.0-beta249",
+    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta249/rest-bean.apk",
+    "sha256": "85d4a61c7ec88e8c66b8980b0c19c5d075980edb6c58ed77fe5ac8cb2ef5a901",
+    "notes": "宝箱里的任务现在和任务页一样，子任务直接在行下横着排、可左右滑动，点一下就能勾；不再一行一条竖着占地方。"
 }
