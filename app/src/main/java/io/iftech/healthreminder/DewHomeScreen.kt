@@ -461,18 +461,69 @@ private fun DrawnQuestRow(
         }
         val item = current
         if (item != null && !done) {
-            PickedItemCard(
+            // 只补一行子任务，不再重复一遍任务名
+            SubtaskStrip(
                 context = context,
                 item = item,
                 onChanged = {
                     tick++
                     onRefresh()
-                },
-                onHide = {
-                    hidden = true
-                    PickedStore.setHidden(context, storeKey, true)
                 }
             )
+        }
+    }
+}
+
+/** 主任务下面那一条横向子任务：跟任务页一样横着滑，点一下勾掉。 */
+@Composable
+private fun SubtaskStrip(context: Context, item: DrawnItem, onChanged: () -> Unit) {
+    val parentId = if (item.kind == KIND_HABIT) Habits.parentId(item.id) else item.id
+    val dayStart = GameProgress.dayStart(System.currentTimeMillis())
+    val subs = remember(item.id, item.kind) { Subtasks.of(context, parentId) }
+    if (subs.isEmpty()) return
+    Box(Modifier.padding(start = 34.dp, top = 6.dp)) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(10.dp))
+                .background(Dew.Surface.copy(alpha = 0.55f))
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 8.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            subs.forEachIndexed { index, sub ->
+                val subDone = Subtasks.doneToday(context, parentId, sub.title, dayStart)
+                Row(
+                    Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .clickable {
+                            Subtasks.toggle(context, parentId, sub.title, !subDone, dayStart)
+                            onChanged()
+                        }
+                        .padding(horizontal = 3.dp, vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    SubCheck(done = subDone)
+                    Spacer(Modifier.width(5.dp))
+                    Text(
+                        sub.title,
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            fontSize = 13.sp,
+                            lineHeight = 18.sp
+                        ),
+                        color = if (subDone) Dew.InkFaint else Dew.Ink,
+                        textDecoration = if (subDone) TextDecoration.LineThrough else null
+                    )
+                }
+                if (index != subs.lastIndex) {
+                    Text(
+                        "→",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Dew.InkFaint,
+                        modifier = Modifier.padding(horizontal = 6.dp)
+                    )
+                }
+            }
         }
     }
 }

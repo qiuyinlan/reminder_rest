@@ -1023,7 +1023,8 @@ public final class FocusBubbleService extends Service {
         for (FocusStore.TaskSlot slot : new FocusStore.TaskSlot[]{main, sub1, sub2}) {
             if (slot.isEmpty()) continue;
             any = true;
-            TextView name = FormKit.text(viewContext, slot.title, 12, UiPalette.INK, true);
+            // 收起态和展开态用同一个字号，避免展开后突然变大
+            TextView name = FormKit.text(viewContext, slot.title, 11, UiPalette.INK, true);
             name.setMaxLines(1);
             name.setEllipsize(TextUtils.TruncateAt.END);
             name.setMaxWidth(dp(170));
