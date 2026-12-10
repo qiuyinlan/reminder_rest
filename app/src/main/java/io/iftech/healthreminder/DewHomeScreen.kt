@@ -84,6 +84,7 @@ fun DewHomeScreen(
     val bonusReady = remember(tick) { DailyQuest.bonusAvailable(context) }
     val remindersOn = remember(tick) { ReminderSettings.enabled(context) }
 
+    val quests = remember(tick) { DailyQuest.quests(context) }
     val totalDone = habitDone + taskDone
     // 进度条按今天实际要做的事算，不再用「完成 N 个微习惯 + N 项任务」这种字数目标
     val totalTarget = remember(tick) {
