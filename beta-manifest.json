@@ -1,7 +1,7 @@
 {
-    "versionCode": 266,
-    "versionName": "0.3.0-beta254",
-    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta254/rest-bean.apk",
-    "sha256": "6de8412832e3b0074b9741b6f7e84b079050ed5b75f27a2bef573303ccd4d3bf",
-    "notes": "首页今日任务不再重复显示同一条任务（只留主任务那一行 + 一条横向子任务）；悬浮窗收起态和展开态的任务名字号统一，不会再突然变大。"
+    "versionCode": 267,
+    "versionName": "0.3.0-beta255",
+    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta255/rest-bean.apk",
+    "sha256": "0a4fd12fbc2aa18026161ecf6b820ebfc0b9c07c5d150b966891052672eebe6f",
+    "notes": "首页今日任务各行的随机任务互不重复：给每行分一条没被其他行占用的任务/微习惯，点「换」也会避开其他行已经显示的那几条；池子不够时宁可空着也不重复。"
 }
