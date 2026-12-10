@@ -16,6 +16,7 @@ import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
 import android.widget.Button;
+import android.widget.FrameLayout;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.HorizontalScrollView;
@@ -405,14 +406,19 @@ public final class TaskActivity extends Activity {
         title.setLetterSpacing(0.01f);
         row.addView(title, new LinearLayout.LayoutParams(0, -2, 1f));
 
-        TextView board = text("宝箱", 13, UiPalette.MUTED, true);
-        board.setGravity(Gravity.CENTER);
-        board.setPadding(dp(13), dp(7), dp(13), dp(7));
-        board.setBackground(FormKit.round(this, UiPalette.PALE, 12));
+        // 宝箱入口：画出来的宝箱图标，代替原来的「宝箱」文字按钮
+        FrameLayout board = new FrameLayout(this);
+        GradientDrawable boardBg = new GradientDrawable();
+        boardBg.setCornerRadius(dp(12));
+        boardBg.setColor(UiPalette.PALE);
+        board.setBackground(boardBg);
         board.setContentDescription("宝箱：不紧急的先丢进来");
+        ChestIconView chest = new ChestIconView(this);
+        chest.setUnlocked(true);
+        board.addView(chest, new FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER));
         board.setOnClickListener(v ->
                 startActivity(new Intent(this, BoardActivity.class)));
-        LinearLayout.LayoutParams boardParams = new LinearLayout.LayoutParams(-2, -2);
+        LinearLayout.LayoutParams boardParams = new LinearLayout.LayoutParams(dp(38), dp(34));
         boardParams.rightMargin = dp(8);
         row.addView(board, boardParams);
 
@@ -427,16 +433,24 @@ public final class TaskActivity extends Activity {
         row.addView(now, nowParams);
 
         if (!ReminderSettings.MODULE_BOARD.equals(module)) {
-            TextView select = text(selectMode ? "取消" : "选择", 13, UiPalette.ACCENT, true);
-            select.setGravity(Gravity.CENTER);
-            select.setPadding(dp(11), dp(7), dp(11), dp(7));
-            select.setBackground(FormKit.round(this, UiPalette.PALE, 12));
+            // 多选入口：框框里一个勾的图标，进入多选后变成实心
+            FrameLayout select = new FrameLayout(this);
+            GradientDrawable selectBg = new GradientDrawable();
+            selectBg.setCornerRadius(dp(10));
+            selectBg.setColor(selectMode ? UiPalette.ACCENT : UiPalette.PALE);
+            selectBg.setStroke(dp(1), selectMode ? UiPalette.ACCENT : UiPalette.DISABLED);
+            select.setBackground(selectBg);
+            select.setContentDescription(selectMode ? "取消选择" : "选择任务");
+            TextView tick = text("✓", 14,
+                    selectMode ? Color.WHITE : UiPalette.ACCENT, true);
+            tick.setGravity(Gravity.CENTER);
+            select.addView(tick, new FrameLayout.LayoutParams(-1, -1, Gravity.CENTER));
             select.setOnClickListener(v -> {
                 selectMode = !selectMode;
                 selectedIds.clear();
                 reload();
             });
-            LinearLayout.LayoutParams selectParams = new LinearLayout.LayoutParams(-2, -2);
+            LinearLayout.LayoutParams selectParams = new LinearLayout.LayoutParams(dp(34), dp(34));
             selectParams.rightMargin = dp(6);
             row.addView(select, selectParams);
         }
