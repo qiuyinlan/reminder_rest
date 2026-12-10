@@ -1282,8 +1282,9 @@ public final class TaskActivity extends Activity {
             habitExpanded = !habitExpanded;
             reload();
         });
+        // 和其他分类一样，长按这一栏就能改颜色；新建习惯也收进同一个菜单
         habitHeader.setOnLongClickListener(v -> {
-            addHabit();
+            showHabitSectionMenu();
             return true;
         });
         section.addView(habitHeader);
@@ -1504,6 +1505,36 @@ public final class TaskActivity extends Activity {
             wrapper.addView(buildSubtaskFlow(habitParentId, habitSubs, dayStart, bandKind));
         }
         return wrapper;
+    }
+
+    /** 微习惯这一栏的长按菜单：新建习惯 / 统一换颜色（和其他分类一致）。 */
+    private void showHabitSectionMenu() {
+        FormKit.options(this, "微习惯", new String[]{"新建习惯", "换颜色"}, -1, which -> {
+            if (which == 0) {
+                addHabit();
+            } else {
+                pickHabitSectionColor();
+            }
+        });
+    }
+
+    /** 给所有微习惯统一换一个颜色（单个的在行尾「⋯」里改）。 */
+    private void pickHabitSectionColor() {
+        final List<Habits.Habit> all = Habits.all(this);
+        if (all.isEmpty()) {
+            Toast.makeText(this, "还没有微习惯", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        int current = all.get(0).color;
+        AlertDialog picker = ItemColorPicker.build(this, current, kind -> {
+            for (Habits.Habit habit : all) {
+                habit.color = kind;
+                Habits.update(this, habit);
+            }
+            reload();
+            Toast.makeText(this, "微习惯颜色已更新", Toast.LENGTH_SHORT).show();
+        });
+        picker.show();
     }
 
     /** 微习惯长按菜单：改颜色 / 编辑 / 删除。 */
