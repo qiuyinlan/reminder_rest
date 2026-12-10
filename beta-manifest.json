@@ -1,7 +1,7 @@
 {
-    "versionCode": 264,
-    "versionName": "0.3.0-beta252",
-    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta252/rest-bean.apk",
-    "sha256": "56eaa7e82dd3ae00053b1275e65e00e98ee0e16246973eb1e63b9caa60136db0",
-    "notes": "首页今日任务恢复成按目标条数铺开（设 3 条就显示 3 行），每行直接是系统抽到的真实任务/微习惯；右边「换」再抽一条，「隐藏」点了真的会收起来，收起后点「换」还能再抽。"
+    "versionCode": 265,
+    "versionName": "0.3.0-beta253",
+    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta253/rest-bean.apk",
+    "sha256": "373eb197b2ec67b045e4d3819c22b8b5dd0e1f02718dba839c34e8ce69c4218d",
+    "notes": "修悬浮窗「可复制的语句」点＋闪退（Service 弹窗改挂悬浮窗 token）；每条语句补「删除」按钮，删前弹确认；长按也走确认删除。"
 }
