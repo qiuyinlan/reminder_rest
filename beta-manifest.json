@@ -1,7 +1,7 @@
 {
-    "versionCode": 258,
-    "versionName": "0.3.0-beta245",
-    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta245/rest-bean.apk",
-    "sha256": "07f9fc3cc129e0a5926e74472499610913d6c2f589c36f96a7c5776fd2eef805",
-    "notes": "任务总览到点直接打开任务霸屏页（和任务提醒同一个页面），不再先弹提醒卡；宝箱任务单击进入子任务编辑，子任务横向可滑动。"
+    "versionCode": 259,
+    "versionName": "0.3.0-beta246",
+    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta246/rest-bean.apk",
+    "sha256": "c211e4e3c00e6e767e76009879d13917648a0d0f467ec78bb16060c478593b21",
+    "notes": "首页今日任务和霸屏页都改成「系统直接抽一条给你做」：进页面就自动出现一条今天还没做的任务，点「换一个」重新抽，抽到的那条被删掉或勾掉后自动换成下一条；去掉了「完成 N 个微习惯 / N 项任务」这种字数目标。"
 }
