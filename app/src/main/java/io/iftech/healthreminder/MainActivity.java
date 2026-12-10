@@ -522,7 +522,6 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
         head.addView(lvBadge);
 
         // ---------- 任务行：直接显示系统抽到的那一条，可「换一个」 ----------
-        long dayStart = GameProgress.dayStart(System.currentTimeMillis());
         List<ReminderSettings.Rule> pending = new ArrayList<>();
         for (ReminderSettings.Rule rule : Tasks.today(this)) {
             if (!ReminderRecord.completedOn(this, ReminderSettings.MODULE_TASK, rule.title, dayStart)) {
