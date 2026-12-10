@@ -1,7 +1,7 @@
 {
-    "versionCode": 262,
-    "versionName": "0.3.0-beta250",
-    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta250/rest-bean.apk",
-    "sha256": "ae9435893e6b07d48e5761f77f2a4867e0e9d11692955fae100ee436ecc2e4bc",
-    "notes": "宝箱页：抽一个换成宝箱图标按钮，多选换成「框里一个勾」的图标按钮；微习惯行右边加了「⋯」，点开就能选颜色/编辑/删除（勾选框长按也能进菜单）。"
+    "versionCode": 263,
+    "versionName": "0.3.0-beta251",
+    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta251/rest-bean.apk",
+    "sha256": "ddac50928f0d141c3cc2c34ec75aacbf49debe66c3ee50b1e839c4cb157e726c",
+    "notes": "单个任务到点和总览提醒一样，都直接弹任务整页（和 App 里任务页一模一样），不再弹那张只有一条的提醒卡；任务/总览/复盘三条都走同一个已验证的全屏链路。"
 }
