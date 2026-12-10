@@ -562,7 +562,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
         final ReminderSettings.Rule shown = picked;
         final String shownTitle = picked == null
                 ? (pending.isEmpty() && Tasks.today(this).isEmpty() ? "今天没有任务" : "今天的任务都做完啦")
-                : picked.title.ifBlank { "未命名任务" };
+                : (picked.title == null || picked.title.trim().isEmpty() ? "未命名任务" : picked.title);
         TextView questTitle = label(shownTitle, 15, picked == null ? UiPalette.MUTED : INK, false);
         questTitle.setPadding(dp(10), 0, 0, 0);
         questTitle.setSingleLine(true);
