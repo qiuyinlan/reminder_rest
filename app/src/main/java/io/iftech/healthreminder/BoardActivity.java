@@ -257,6 +257,11 @@ public final class BoardActivity extends Activity {
         body.setPadding(0, 0, 0, dp(8));
         card.addView(body);
 
+        // 抽出的宝箱任务也直接展示子任务，和任务页一样横向排列、可左右滑动。
+        if (drawn.type == BoardStore.TYPE_TASK && !drawn.subs.isEmpty()) {
+            card.addView(buildSubtaskFlow(drawn));
+        }
+
         LinearLayout actions = new LinearLayout(this);
         actions.setGravity(Gravity.CENTER_VERTICAL);
         if (drawn.type == BoardStore.TYPE_TASK) {
