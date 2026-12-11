@@ -1,7 +1,7 @@
 {
-    "versionCode": 269,
-    "versionName": "0.3.0-beta257",
-    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta257/rest-bean.apk",
-    "sha256": "8f99e9bbfe582c864e075a7814bbc4d51fc8b3994118c96c6c5a114fb98a56a5",
-    "notes": "微习惯那一栏长按现在和其他分类一样能改颜色：长按弹「新建习惯 / 换颜色」菜单，换颜色会把这一组微习惯统一换色；单个微习惯仍可在行尾「⋯」里单独改。"
+    "versionCode": 270,
+    "versionName": "0.3.0-beta258",
+    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta258/rest-bean.apk",
+    "sha256": "12302168ad0368ec7c1cc11636d7dce6c3fed5a835771eec78792db8f707c08c",
+    "notes": "宝箱抽出的任务卡现在直接横向展示子任务，和任务页保持一致并支持左右滑动。"
 }
