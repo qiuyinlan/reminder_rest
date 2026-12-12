@@ -2041,8 +2041,10 @@ public final class TaskActivity extends Activity {
                 }
             });
             // 长按出操作面板：上移 / 下移 / 进行中 / 已完成 / 删除
-            final View.OnLongClickListener rowMenu =
-                    v -> showRowMenu(task, dragScope, dayStart, done);
+            final View.OnLongClickListener rowMenu = v -> {
+                showRowMenu(task, dragScope, dayStart, done);
+                return true;
+            };
             wrapper.setOnLongClickListener(rowMenu);
             box.setOnLongClickListener(rowMenu);
             title.setOnLongClickListener(rowMenu);
