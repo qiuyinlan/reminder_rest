@@ -817,8 +817,9 @@ public final class TaskActivity extends Activity {
                 otherOn ? "隐藏其他日期任务" : "显示其他日期任务",
                 autoColors ? "分类颜色 · 自动分配" : "分类颜色 · 不区分（素白）",
                 "重置今日",
+                "复制今天任务情况",
                 "清空全部任务"};
-        FormKit.options(this, null, labels, 8, which -> {
+        FormKit.options(this, null, labels, 9, which -> {
             if (which == 0) toggleLockScreenCard();
             else if (which == 1) LockScreenCardService.preview(this);
             else if (which == 2) setOverviewEnabled(!overviewOn);
@@ -837,8 +838,72 @@ public final class TaskActivity extends Activity {
                 Toast.makeText(this, next ? "分类颜色：自动分配" : "分类颜色：不区分，卡片素白",
                         Toast.LENGTH_SHORT).show();
             } else if (which == 7) confirmResetToday();
+            else if (which == 8) copyTodaySummary();
             else confirmClearAll();
         });
+    }
+
+    /** 把今天的任务按分类拼成一段文字复制走，带完成状态和进行中标记。 */
+    private void copyTodaySummary() {
+        if (ReminderSettings.MODULE_BOARD.equals(module)) {
+            Toast.makeText(this, "宝箱页没有任务分类", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        long dayStart = ReminderRecord.dayStart(System.currentTimeMillis());
+        List<Integer> ideaIds = FocusStore.ideaRuleIds(this);
+        List<TaskCategories.Category> cats = TaskCategories.all(this);
+
+        List<ReminderSettings.Rule> tasks = new ArrayList<>();
+        for (ReminderSettings.Rule task : Tasks.today(this)) {
+            if (ideaIds.contains(task.id)) continue;
+            tasks.add(task);
+        }
+
+        StringBuilder sb = new StringBuilder();
+        sb.append(new java.text.SimpleDateFormat("M月d日", Locale.CHINA)
+                .format(new java.util.Date())).append(" 任务情况\n");
+
+        int doneCount = 0;
+        for (ReminderSettings.Rule task : tasks) {
+            if (ReminderRecord.completedOn(this, ReminderSettings.MODULE_TASK,
+                    task.title, dayStart)) doneCount++;
+        }
+        sb.append("完成 ").append(doneCount).append(" / ").append(tasks.size()).append('\n');
+
+        boolean wroteAny = false;
+        for (TaskCategories.Category cat : cats) {
+            List<ReminderSettings.Rule> inCat = new ArrayList<>();
+            for (ReminderSettings.Rule task : tasks) {
+                int catId = task.categoryId;
+                boolean known = false;
+                for (TaskCategories.Category c : cats) {
+                    if (c.id == catId) { known = true; break; }
+                }
+                if ((known ? catId : 0) == cat.id) inCat.add(task);
+            }
+            if (inCat.isEmpty()) continue;
+            wroteAny = true;
+            sb.append('\n').append(cat.name).append('\n');
+            for (ReminderSettings.Rule task : inCat) {
+                boolean done = ReminderRecord.completedOn(this,
+                        ReminderSettings.MODULE_TASK, task.title, dayStart);
+                sb.append(done ? "✓ " : "□ ").append(
+                        task.title.isEmpty() ? "未命名任务" : task.title);
+                if (!done && TaskProgress.isInProgress(this, task.id, dayStart)) {
+                    sb.append("（进行中）");
+                }
+                sb.append('\n');
+            }
+        }
+        if (!wroteAny) sb.append("\n今天没有任务\n");
+
+        android.content.ClipboardManager manager =
+                (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+        if (manager != null) {
+            manager.setPrimaryClip(android.content.ClipData.newPlainText(
+                    "今日任务", sb.toString().trim()));
+        }
+        Toast.makeText(this, "已复制今天任务情况", Toast.LENGTH_SHORT).show();
     }
 
     /** 锁屏任务卡开关：靠全屏通知拉起卡片页。 */
@@ -1901,9 +1966,20 @@ public final class TaskActivity extends Activity {
             row.setBackground(rowBg);
         }
 
-        TextView title = TaskRowKit.title(this,
+        final TextView title = TaskRowKit.title(this,
                 task.title.isEmpty() ? "未命名任务" : task.title, done);
         row.addView(title, TaskRowKit.titleParams(this));
+
+        // 进行中：任务名后面跟一个小标记
+        if (TaskProgress.isInProgress(this, task.id, dayStart)) {
+            TextView doing = text("进行中", 10, Color.WHITE, true);
+            doing.setGravity(Gravity.CENTER);
+            doing.setPadding(dp(7), dp(2), dp(7), dp(2));
+            doing.setBackground(FormKit.round(this, UiPalette.ACCENT, 8));
+            LinearLayout.LayoutParams doingParams = new LinearLayout.LayoutParams(-2, -2);
+            doingParams.leftMargin = dp(6);
+            row.addView(doing, doingParams);
+        }
 
         // 过了原来那天还没做、顺延到今天的任务，给个小标记
         if (isCarriedOver(task, dayStart)) {
@@ -1955,20 +2031,6 @@ public final class TaskActivity extends Activity {
                 toggleSelected(task.id);
                 return true;
             });
-        } else if (dragScope != null) {
-            // 长按进入拖动；轻点还是进子任务
-            wrapper.setTag(VerticalDragSort.TAG_ROW);
-            VerticalDragSort sort = new VerticalDragSort(wrapper, new VerticalDragSort.Target() {
-                @Override public void onTap() { openSubtasks(task); }
-
-                @Override public void onDragEnd(int steps) {
-                    TaskOrder.move(TaskActivity.this, module, dragScope, task.id, steps);
-                    reload();
-                }
-            });
-            wrapper.setOnTouchListener(sort);
-            // 只接管主任务行：子任务横向滚动条必须保留自己的滑动
-            attachDragToChildren(row, sort);
         } else {
             wrapper.setOnClickListener(v -> {
                 if (done) {
@@ -1978,10 +2040,12 @@ public final class TaskActivity extends Activity {
                     openSubtasks(task);
                 }
             });
-            wrapper.setOnLongClickListener(v -> {
-                showTaskMenu(task);
-                return true;
-            });
+            // 长按出操作面板：上移 / 下移 / 进行中 / 已完成 / 删除
+            final View.OnLongClickListener rowMenu =
+                    v -> showRowMenu(task, dragScope, dayStart, done);
+            wrapper.setOnLongClickListener(rowMenu);
+            box.setOnLongClickListener(rowMenu);
+            title.setOnLongClickListener(rowMenu);
         }
         return wrapper;
     }
@@ -2182,6 +2246,7 @@ public final class TaskActivity extends Activity {
             ReminderRecord.finish(this, java.util.UUID.randomUUID().toString(), task.title,
                     ReminderRecord.KIND_DONE, now, now, "任务清单勾选", module);
             ReminderSettings.markCompleted(this, task.id, Math.max(1, task.dailyTarget));
+            TaskProgress.clear(this, task.id, dayStart);
         }
         if (delayReload) {
             box().postDelayed(this::reload, 340);
@@ -2243,16 +2308,88 @@ public final class TaskActivity extends Activity {
                 .putExtra(SubtaskActivity.EXTRA_PARENT_ID, task.id));
     }
 
+    /**
+     * 长按任务行：上移 / 下移 / 进行中 / 已完成 / 删除。
+     * 排序改成按钮式，不再实时拖动。
+     */
+    private void showRowMenu(final ReminderSettings.Rule task, final List<Integer> dragScope,
+                             final long dayStart, final boolean done) {
+        final boolean doing = TaskProgress.isInProgress(this, task.id, dayStart);
+        final boolean canMove = dragScope != null && dragScope.size() > 1;
+        final int position = canMove ? dragScope.indexOf(task.id) : -1;
+
+        List<String> labels = new ArrayList<>();
+        final List<Integer> codes = new ArrayList<>();
+        if (canMove && position > 0) {
+            labels.add("↑ 上移");
+            codes.add(1);
+        }
+        if (canMove && position >= 0 && position < dragScope.size() - 1) {
+            labels.add("↓ 下移");
+            codes.add(2);
+        }
+        labels.add(doing ? "取消进行中" : "标记进行中");
+        codes.add(3);
+        labels.add(done ? "取消已完成" : "标记已完成");
+        codes.add(4);
+        labels.add("删除任务");
+        codes.add(5);
+
+        FormKit.options(this, task.title.isEmpty() ? "未命名任务" : task.title,
+                labels.toArray(new String[0]), labels.size() - 1, which -> {
+                    int code = codes.get(which);
+                    if (code == 1) {
+                        TaskOrder.move(this, module, dragScope, task.id, -1);
+                        reload();
+                    } else if (code == 2) {
+                        TaskOrder.move(this, module, dragScope, task.id, 1);
+                        reload();
+                    } else if (code == 3) {
+                        TaskProgress.set(this, task.id, dayStart, !doing);
+                        reload();
+                    } else if (code == 4) {
+                        toggleDone(task, done, dayStart,
+                                Subtasks.allCompleted(this, task.id, dayStart));
+                    } else {
+                        confirmDelete(task);
+                    }
+                });
+    }
+
+    /** 选一个日期，把任务改到那天去。 */
+    private void pickTaskDate(final ReminderSettings.Rule task) {
+        CalendarPicker.show(this, Calendar.getInstance(), picked -> {
+            Calendar cal = (Calendar) picked.clone();
+            int seconds = task.timePointsSeconds.isEmpty()
+                    ? 9 * 3600 : task.timePointsSeconds.get(0);
+            cal.set(Calendar.HOUR_OF_DAY, Math.max(0, Math.min(23, seconds / 3600)));
+            cal.set(Calendar.MINUTE, Math.max(0, Math.min(59, (seconds % 3600) / 60)));
+            cal.set(Calendar.SECOND, 0);
+            cal.set(Calendar.MILLISECOND, 0);
+            List<Integer> points = new ArrayList<>();
+            points.add(seconds);
+            ReminderSettings.upsertRule(this,
+                    task.withSchedule(true, points, 0, cal.getTimeInMillis()));
+            ReminderScheduler.update(this);
+            reload();
+            Toast.makeText(this, "已改到 "
+                    + new java.text.SimpleDateFormat("M月d日", Locale.CHINA)
+                    .format(cal.getTime()), Toast.LENGTH_SHORT).show();
+        });
+    }
+
     private void showTaskMenu(final ReminderSettings.Rule task) {
         String toggleLabel = task.enabled ? "关闭单独提醒" : "开启单独提醒";
         FormKit.options(this, task.title.isEmpty() ? "未命名任务" : task.title,
                 new String[]{"改名字", "分类 · " + getCategoryName(task.categoryId),
-                        "颜色 · " + ItemColorPicker.describe(task.color), toggleLabel, "删除任务"},
-                4, which -> {
+                        "颜色 · " + ItemColorPicker.describe(task.color), "更改任务日期",
+                        toggleLabel, "删除任务"},
+                5, which -> {
                     if (which == 0) renameTask(task);
                     else if (which == 1) changeCategory(task);
                     else if (which == 2) pickTaskColor(task);
-                    else if (which == 3) {
+                    else if (which == 3) pickTaskDate(task);
+                    else if (which == 4) {
                         ReminderSettings.upsertRule(this, task.withEnabled(!task.enabled));
                         reload();
                     } else confirmDelete(task);
