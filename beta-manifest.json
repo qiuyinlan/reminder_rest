@@ -1,7 +1,7 @@
 {
-    "versionCode": 273,
-    "versionName": "0.3.0-beta261",
-    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta261/rest-bean.apk",
-    "sha256": "543d3e3e7663104f43f5f72b30bd7b30be80dc44e634a607469f536ebcd6805c",
-    "notes": "任务长按改为按钮式操作面板：上移、下移调整顺序，不再实时拖动。"
+    "versionCode": 274,
+    "versionName": "0.3.0-beta262",
+    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta262/rest-bean.apk",
+    "sha256": "9ff1fb1a714d5ea3165c98382164f6b925a8b6610e116a21084b15bfe20b39e0",
+    "notes": "悬浮窗「复盘」和「复制」分区的文字大小统一成和「现在」「任务」一致。"
 }
