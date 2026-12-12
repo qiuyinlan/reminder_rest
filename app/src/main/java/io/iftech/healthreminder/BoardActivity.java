@@ -547,6 +547,15 @@ public final class BoardActivity extends Activity {
 
     /** 打开和任务页一致的子任务编辑界面。 */
     private void openSubtaskEditor(BoardStore.Item item, int ruleId) {
+        // 宝箱的子任务存在 BoardStore 里，进任务式编辑页前先补齐，不然点进去是空的
+        java.util.Set<String> existing = new java.util.HashSet<>();
+        for (ReminderSettings.Rule sub : Subtasks.of(this, ruleId)) existing.add(sub.title);
+        int step = existing.size();
+        for (BoardStore.Sub sub : item.subs) {
+            if (sub.title == null || sub.title.trim().isEmpty()) continue;
+            if (!existing.add(sub.title)) continue;
+            Subtasks.add(this, ruleId, sub.title, step++);
+        }
         startActivity(new Intent(this, SubtaskActivity.class)
                 .putExtra(SubtaskActivity.EXTRA_PARENT_ID, ruleId)
                 .putExtra(SubtaskActivity.EXTRA_PARENT_TITLE, item.title));

@@ -1019,28 +1019,39 @@ public final class FocusBubbleService extends Service {
 
         long dayStart = ReminderRecord.dayStart(System.currentTimeMillis());
         List<Integer> doingIds = TaskProgress.ids(this, dayStart);
-        List<String> names = new ArrayList<>();
+        List<ReminderSettings.Rule> doing = new ArrayList<>();
         for (ReminderSettings.Rule task : Tasks.today(this)) {
             if (!doingIds.contains(task.id)) continue;
             if (ReminderRecord.completedOn(this, ReminderSettings.MODULE_TASK, task.title, dayStart)) continue;
-            names.add(task.title.isEmpty() ? "未命名任务" : task.title);
+            doing.add(task);
         }
 
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
-        for (int i = 0; i < Math.min(3, names.size()); i++) {
+        for (int i = 0; i < Math.min(3, doing.size()); i++) {
+            final ReminderSettings.Rule task = doing.get(i);
+            LinearLayout line = new LinearLayout(this);
+            line.setOrientation(LinearLayout.HORIZONTAL);
+            line.setGravity(Gravity.CENTER_VERTICAL);
+            line.addView(buildCheckBox("完成 " + task.title,
+                            v -> completeTaskRule(task)),
+                    new LinearLayout.LayoutParams(dp(14), dp(14)));
             // 收起态和展开态用同一个字号，避免展开后突然变大
-            TextView name = FormKit.text(viewContext, names.get(i), 11, UiPalette.INK, true);
+            TextView name = FormKit.text(viewContext, task.title, 11, UiPalette.INK, true);
             name.setMaxLines(1);
             name.setEllipsize(TextUtils.TruncateAt.END);
-            name.setMaxWidth(dp(170));
-            box.addView(name, new LinearLayout.LayoutParams(-2, -2));
+            name.setMaxWidth(dp(150));
+            LinearLayout.LayoutParams nameParams = new LinearLayout.LayoutParams(-2, -2);
+            nameParams.leftMargin = dp(6);
+            line.addView(name, nameParams);
+            line.setOnClickListener(v -> toggleExpand());
+            box.addView(line, new LinearLayout.LayoutParams(-2, -2));
         }
-        if (names.size() > 3) {
-            box.addView(FormKit.text(viewContext, "还有 " + (names.size() - 3) + " 件",
+        if (doing.size() > 3) {
+            box.addView(FormKit.text(viewContext, "还有 " + (doing.size() - 3) + " 件",
                     10, UiPalette.MUTED, false));
         }
-        if (names.isEmpty()) {
+        if (doing.isEmpty()) {
             box.addView(FormKit.text(viewContext, "没有进行中的任务", 11, UiPalette.MUTED, false));
         }
         box.setContentDescription("展开任务列表");
@@ -1523,7 +1534,7 @@ public final class FocusBubbleService extends Service {
                 slotBox.addView(head);
                 if (boardPendingOpen) {
                     for (BoardStore.Item item : pending) {
-                        slotBox.addView(buildChestRow(item));
+                        slotBox.addView(buildChestBlock(item));
                     }
                 }
             }
@@ -1543,7 +1554,7 @@ public final class FocusBubbleService extends Service {
                 slotBox.addView(head);
                 if (boardDoneOpen) {
                     for (BoardStore.Item item : finished) {
-                        slotBox.addView(buildChestRow(item));
+                        slotBox.addView(buildChestBlock(item));
                     }
                 }
             }
@@ -1860,6 +1871,78 @@ public final class FocusBubbleService extends Service {
         nameParams.leftMargin = task ? dp(7) : dp(8);
         row.addView(name, nameParams);
         return row;
+    }
+
+    /** 宝箱条目 + 横着排的子任务（和任务页一样可左右滑）。 */
+    private View buildChestBlock(final BoardStore.Item item) {
+        LinearLayout block = new LinearLayout(this);
+        block.setOrientation(LinearLayout.VERTICAL);
+        block.addView(buildChestRow(item), new LinearLayout.LayoutParams(-1, -2));
+        if (item.type == BoardStore.TYPE_TASK && !item.subs.isEmpty()) {
+            View flow = buildChestSubtaskFlow(item);
+            if (flow != null) block.addView(flow, new LinearLayout.LayoutParams(-1, -2));
+        }
+        return block;
+    }
+
+    /** 宝箱子任务：横向滚动的小勾选框链，点一下切换完成。 */
+    private View buildChestSubtaskFlow(final BoardStore.Item item) {
+        HorizontalScrollView scroll = new HorizontalScrollView(this);
+        scroll.setHorizontalScrollBarEnabled(false);
+        scroll.setFillViewport(false);
+        scroll.setPadding(dp(22), 0, dp(4), dp(2));
+        scroll.setMinimumHeight(dp(28));
+
+        LinearLayout flow = new LinearLayout(this);
+        flow.setOrientation(LinearLayout.HORIZONTAL);
+        flow.setGravity(Gravity.CENTER_VERTICAL);
+
+        for (int i = 0; i < item.subs.size(); i++) {
+            final BoardStore.Sub sub = item.subs.get(i);
+
+            LinearLayout subBox = new LinearLayout(this);
+            subBox.setOrientation(LinearLayout.HORIZONTAL);
+            subBox.setGravity(Gravity.CENTER_VERTICAL);
+            subBox.setMinimumHeight(dp(26));
+            subBox.setPadding(dp(1), dp(2), dp(3), dp(2));
+
+            GradientDrawable cbShape = new GradientDrawable();
+            cbShape.setCornerRadius(dp(3));
+            cbShape.setColor(sub.done ? UiPalette.ACCENT : Color.TRANSPARENT);
+            cbShape.setStroke(dp(1), sub.done ? Color.TRANSPARENT : UiPalette.ACCENT);
+            TextView cb = FormKit.text(viewContext, sub.done ? "✓" : "", 9,
+                    sub.done ? Color.WHITE : UiPalette.ACCENT, true);
+            cb.setGravity(Gravity.CENTER);
+            cb.setBackground(cbShape);
+            subBox.addView(cb, new LinearLayout.LayoutParams(dp(13), dp(13)));
+
+            TextView subTitle = FormKit.text(viewContext, sub.title, 10,
+                    sub.done ? UiPalette.MUTED : UiPalette.INK, false);
+            if (sub.done) {
+                subTitle.setPaintFlags(subTitle.getPaintFlags()
+                        | android.graphics.Paint.STRIKE_THRU_TEXT_FLAG);
+            }
+            LinearLayout.LayoutParams subParams = new LinearLayout.LayoutParams(-2, -2);
+            subParams.leftMargin = dp(4);
+            subBox.addView(subTitle, subParams);
+
+            subBox.setOnClickListener(v -> {
+                BoardStore.setSubDone(FocusBubbleService.this, item.id, sub.title, !sub.done);
+                render();
+            });
+            flow.addView(subBox, new LinearLayout.LayoutParams(-2, -2));
+
+            if (i < item.subs.size() - 1) {
+                TextView arrow = FormKit.text(viewContext, "→", 9, UiPalette.DISABLED, false);
+                LinearLayout.LayoutParams arrowParams = new LinearLayout.LayoutParams(-2, -2);
+                arrowParams.leftMargin = dp(4);
+                arrowParams.rightMargin = dp(4);
+                flow.addView(arrow, arrowParams);
+            }
+        }
+
+        scroll.addView(flow, new HorizontalScrollView.LayoutParams(-2, -2));
+        return scroll;
     }
 
     /** 宝箱分区底部的一行输入，直接往宝箱加一条。 */

@@ -197,6 +197,20 @@ final class BoardStore {
         }
     }
 
+    /** 勾掉/取消一条子任务（按标题匹配）。 */
+    static void setSubDone(Context context, long id, String subTitle, boolean done) {
+        List<Item> items = load(context);
+        for (Item item : items) {
+            if (item.id != id) continue;
+            for (Sub sub : item.subs) {
+                if (!sub.title.equals(subTitle)) continue;
+                sub.done = done;
+                save(context, items);
+                return;
+            }
+        }
+    }
+
     static void remove(Context context, long id) {
         List<Item> items = load(context);
         for (int i = items.size() - 1; i >= 0; i--) {
