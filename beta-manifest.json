@@ -1,7 +1,7 @@
 {
-    "versionCode": 272,
-    "versionName": "0.3.0-beta260",
-    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta260/rest-bean.apk",
-    "sha256": "8cab86d6d772cef8a8cb37c905f0aa79f6e14091ec4d34aac7fc6bcdf9e19342",
-    "notes": "本版修复首页任务无法直接勾选的问题，首页可直接标记完成并自动切换下一条任务。"
+    "versionCode": 273,
+    "versionName": "0.3.0-beta261",
+    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta261/rest-bean.apk",
+    "sha256": "543d3e3e7663104f43f5f72b30bd7b30be80dc44e634a607469f536ebcd6805c",
+    "notes": "任务长按改为按钮式操作面板：上移、下移调整顺序，不再实时拖动。"
 }
