@@ -1,7 +1,7 @@
 {
-    "versionCode": 270,
-    "versionName": "0.3.0-beta258",
-    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta258/rest-bean.apk",
-    "sha256": "12302168ad0368ec7c1cc11636d7dce6c3fed5a835771eec78792db8f707c08c",
-    "notes": "宝箱抽出的任务卡现在直接横向展示子任务，和任务页保持一致并支持左右滑动。"
+    "versionCode": 271,
+    "versionName": "0.3.0-beta259",
+    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta259/rest-bean.apk",
+    "sha256": "06bb7340559c83fc26791d90435df334c4c84c4e8d3b18915a24c42da81b3379",
+    "notes": "本版修复首页任务无法直接勾选的问题，首页可直接标记完成并自动切换下一条任务。"
 }
