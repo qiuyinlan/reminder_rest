@@ -1578,7 +1578,7 @@ public final class FocusBubbleService extends Service {
 
         List<ReviewStore.Entry> entries = ReviewStore.today(this);
         if (entries.isEmpty()) {
-            TextView empty = FormKit.text(viewContext, "今天还没写。", 12, UiPalette.MUTED, false);
+            TextView empty = FormKit.text(viewContext, "今天还没写。", 11, UiPalette.MUTED, false);
             empty.setPadding(0, dp(4), 0, dp(2));
             slotBox.addView(empty);
         } else {
@@ -1597,7 +1597,7 @@ public final class FocusBubbleService extends Service {
                     timeParams.rightMargin = dp(6);
                     line.addView(time, timeParams);
                 }
-                TextView text = FormKit.text(viewContext, entry.text, 12, UiPalette.INK, false);
+                TextView text = FormKit.text(viewContext, entry.text, 11, UiPalette.INK, false);
                 text.setMaxLines(2);
                 text.setEllipsize(TextUtils.TruncateAt.END);
                 line.addView(text, new LinearLayout.LayoutParams(0, -2, 1f));
@@ -1675,7 +1675,7 @@ public final class FocusBubbleService extends Service {
             LinearLayout row = new LinearLayout(this);
             row.setGravity(Gravity.CENTER_VERTICAL);
             row.setPadding(0, dp(5), 0, dp(2));
-            TextView text = FormKit.text(viewContext, phrase, 12, UiPalette.INK, false);
+            TextView text = FormKit.text(viewContext, phrase, 11, UiPalette.INK, false);
             text.setMaxLines(2);
             text.setEllipsize(TextUtils.TruncateAt.END);
             row.addView(text, new LinearLayout.LayoutParams(0, -2, 1f));
