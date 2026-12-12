@@ -963,9 +963,9 @@ public final class FocusBubbleService extends Service {
             fillTabBar();
             fillSlotStatus(); // 按顶部选中的分区渲染
             if (nowBox != null) {
-                nowBox.setVisibility(boardTab == 0 ? View.VISIBLE : View.GONE);
+                nowBox.setVisibility(boardTab == 1 ? View.VISIBLE : View.GONE);
             }
-            if (boardTab == 0) {
+            if (boardTab == 1) {
                 fillIdeas();
                 applyInputMode();
                 updateMusicButton();
@@ -1010,33 +1010,43 @@ public final class FocusBubbleService extends Service {
         }
     }
 
-    /** 收起态：只列任务名，点一下展开大窗（小窗不放进 App 的按钮）。 */
+    /** 收起态：列正在做的任务名，点一下展开大窗。 */
     private void fillMiniBox(FocusStore.TaskSlot main, FocusStore.TaskSlot sub1,
                              FocusStore.TaskSlot sub2) {
         if (miniBox == null) return;
         miniBox.clearFocus();
         miniBox.removeAllViewsInLayout();
 
-        LinearLayout names = new LinearLayout(this);
-        names.setOrientation(LinearLayout.VERTICAL);
-        boolean any = false;
-        for (FocusStore.TaskSlot slot : new FocusStore.TaskSlot[]{main, sub1, sub2}) {
-            if (slot.isEmpty()) continue;
-            any = true;
+        long dayStart = ReminderRecord.dayStart(System.currentTimeMillis());
+        List<Integer> doingIds = TaskProgress.ids(this, dayStart);
+        List<String> names = new ArrayList<>();
+        for (ReminderSettings.Rule task : Tasks.today(this)) {
+            if (!doingIds.contains(task.id)) continue;
+            if (ReminderRecord.completedOn(this, ReminderSettings.MODULE_TASK, task.title, dayStart)) continue;
+            names.add(task.title.isEmpty() ? "未命名任务" : task.title);
+        }
+
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        for (int i = 0; i < Math.min(3, names.size()); i++) {
             // 收起态和展开态用同一个字号，避免展开后突然变大
-            TextView name = FormKit.text(viewContext, slot.title, 11, UiPalette.INK, true);
+            TextView name = FormKit.text(viewContext, names.get(i), 11, UiPalette.INK, true);
             name.setMaxLines(1);
             name.setEllipsize(TextUtils.TruncateAt.END);
             name.setMaxWidth(dp(170));
-            names.addView(name, new LinearLayout.LayoutParams(-2, -2));
+            box.addView(name, new LinearLayout.LayoutParams(-2, -2));
         }
-        if (!any) {
-            names.addView(FormKit.text(viewContext, "还没挑任务", 11, UiPalette.MUTED, false));
+        if (names.size() > 3) {
+            box.addView(FormKit.text(viewContext, "还有 " + (names.size() - 3) + " 件",
+                    10, UiPalette.MUTED, false));
         }
-        names.setContentDescription("展开任务列表");
-        names.setPadding(0, dp(2), 0, dp(2));
-        names.setOnClickListener(v -> toggleExpand());
-        miniBox.addView(names, new LinearLayout.LayoutParams(-2, -2));
+        if (names.isEmpty()) {
+            box.addView(FormKit.text(viewContext, "没有进行中的任务", 11, UiPalette.MUTED, false));
+        }
+        box.setContentDescription("展开任务列表");
+        box.setPadding(0, dp(2), 0, dp(2));
+        box.setOnClickListener(v -> toggleExpand());
+        miniBox.addView(box, new LinearLayout.LayoutParams(-2, -2));
     }
 
     /** 统一样式的方框，点一下执行 onClick。 */
@@ -1108,64 +1118,30 @@ public final class FocusBubbleService extends Service {
         if (slotBox == null) return;
         slotBox.clearFocus();
         slotBox.removeAllViewsInLayout();
-        if (boardTab == 1) {
+        if (boardTab == 0) {
             fillTaskBoard();
             return;
         }
-        if (boardTab == 2) {
+        if (boardTab == 1) {
             fillChest();
             return;
         }
-        if (boardTab == 3) {
+        if (boardTab == 2) {
             fillReview();
             return;
         }
-        if (boardTab == 4) {
+        if (boardTab == 3) {
             fillCopyBoard();
             return;
         }
-
-        final LinearLayout content = new LinearLayout(this);
-        content.setOrientation(LinearLayout.VERTICAL);
-
-        FocusStore.TaskSlot main = FocusStore.getMain(this);
-        FocusStore.TaskSlot sub1 = FocusStore.getSub1(this);
-        FocusStore.TaskSlot sub2 = FocusStore.getSub2(this);
-
-        // 只列「现在」页的槽位任务（主线 + 支线），任务页的不在这里重复
-        long dayStart = ReminderRecord.dayStart(System.currentTimeMillis());
-        if (!main.isEmpty()) {
-            content.addView(buildSlotStatusRow("主线", main));
-            View subs = buildSubtaskBlock(main.ruleId, dayStart);
-            if (subs != null) content.addView(subs);
-        }
-        if (!sub1.isEmpty()) {
-            content.addView(buildSlotStatusRow("支线 1", sub1));
-            View subs = buildSubtaskBlock(sub1.ruleId, dayStart);
-            if (subs != null) content.addView(subs);
-        }
-        if (!sub2.isEmpty()) {
-            content.addView(buildSlotStatusRow("支线 2", sub2));
-            View subs = buildSubtaskBlock(sub2.ruleId, dayStart);
-            if (subs != null) content.addView(subs);
-        }
-
-        if (content.getChildCount() == 0) {
-            TextView empty = FormKit.text(viewContext, "还没选任务", 11, UiPalette.MUTED, false);
-            empty.setPadding(0, dp(4), 0, dp(4));
-            content.addView(empty);
-        }
-
-        // 外层 expandScroll 统一滚动，这里不再套一层
-        slotBox.addView(content, new LinearLayout.LayoutParams(-1, -2));
     }
 
-    /** 顶部三个切换片。 */
+    /** 顶部分区切换片。 */
     private void fillTabBar() {
         if (tabBar == null) return;
         tabBar.clearFocus();
         tabBar.removeAllViewsInLayout();
-        String[] names = {"现在", "任务", "宝箱", "复盘", "复制"};
+        String[] names = {"任务", "宝箱", "复盘", "复制"};
         for (int i = 0; i < names.length; i++) {
             final int index = i;
             boolean active = boardTab == i;
@@ -1200,12 +1176,17 @@ public final class FocusBubbleService extends Service {
         boolean showHabits = bubbleCategoryFilter == -2 || onlyHabits;
 
         List<ReminderSettings.Rule> pending = new ArrayList<>();
+        List<ReminderSettings.Rule> doing = new ArrayList<>();
+        List<Integer> ideaIds = FocusStore.ideaRuleIds(this);
+        List<Integer> doingIds = TaskProgress.ids(this, dayStart);
         if (!onlyHabits) {
             for (ReminderSettings.Rule task : Tasks.today(this)) {
+                if (ideaIds.contains(task.id)) continue;
                 if (ReminderRecord.completedOn(this, ReminderSettings.MODULE_TASK, task.title, dayStart)) continue;
                 int catId = catIds.contains(task.categoryId) ? task.categoryId : 0;
                 if (bubbleCategoryFilter >= 0 && catId != bubbleCategoryFilter) continue;
-                pending.add(task);
+                if (doingIds.contains(task.id)) doing.add(task);
+                else pending.add(task);
             }
         }
         List<Habits.Habit> habits = new ArrayList<>();
@@ -1217,15 +1198,25 @@ public final class FocusBubbleService extends Service {
 
         slotBox.addView(buildTaskCategoryNav(cats), new LinearLayout.LayoutParams(-1, -2));
 
-        if (pending.isEmpty() && habits.isEmpty()) {
+        if (pending.isEmpty() && habits.isEmpty() && doing.isEmpty()) {
             String emptyText = bubbleCategoryFilter == -3 ? "今天没有微习惯"
                     : bubbleCategoryFilter >= 0 ? "这个分类今天没有任务" : "今天都做完了";
             TextView empty = FormKit.text(viewContext, emptyText, 11, UiPalette.MUTED, false);
             empty.setPadding(0, dp(4), 0, dp(4));
             slotBox.addView(empty);
         }
+        if (!doing.isEmpty()) {
+            slotBox.addView(buildBoardSectionLabel("正在做"));
+            for (final ReminderSettings.Rule task : doing) {
+                slotBox.addView(buildTaskBoardRow(task.title, task.id, true,
+                        v -> completeTaskRule(task)));
+                View subs = buildSubtaskBlock(task.id, dayStart);
+                if (subs != null) slotBox.addView(subs);
+            }
+        }
         if (!pending.isEmpty()) {
-            slotBox.addView(buildBoardSectionLabel("任务"));
+            if (!doing.isEmpty()) slotBox.addView(buildBoardSectionLabel("其他任务"));
+            else slotBox.addView(buildBoardSectionLabel("任务"));
             for (final ReminderSettings.Rule task : pending) {
                 slotBox.addView(buildTaskBoardRow(task.title, task.id, v -> completeTaskRule(task)));
                 View subs = buildSubtaskBlock(task.id, dayStart);
@@ -1289,6 +1280,12 @@ public final class FocusBubbleService extends Service {
     }
 
     private View buildTaskBoardRow(String title, final int ruleId, View.OnClickListener onCheck) {
+        return buildTaskBoardRow(title, ruleId, false, onCheck);
+    }
+
+    /** 任务行；inProgress=true 时在名字后面带一个「进行中」小标。 */
+    private View buildTaskBoardRow(String title, final int ruleId, boolean inProgress,
+                                   View.OnClickListener onCheck) {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
@@ -1304,20 +1301,13 @@ public final class FocusBubbleService extends Service {
         nameParams.leftMargin = dp(7);
         row.addView(name, nameParams);
 
-        // 右边箭头：设为当前主线任务并切换到「现在」分区（切换后给撤回条）
-        if (ruleId >= 0) {
-            TextView toNow = FormKit.text(viewContext, "›", 11, UiPalette.MUTED, true);
-            toNow.setGravity(Gravity.CENTER);
-            toNow.setPadding(dp(4), 0, dp(2), 0);
-            toNow.setContentDescription("设为现在正在做的事");
-            toNow.setOnClickListener(v -> {
-                FocusStore.TaskSlot previous = FocusStore.getMain(FocusBubbleService.this);
-                FocusStore.setMain(FocusBubbleService.this, title, ruleId, 0);
-                boardTab = 0;
-                render();
-                showSetCurrentUndo(title, previous);
-            });
-            row.addView(toNow, new LinearLayout.LayoutParams(dp(20), dp(28)));
+        if (inProgress) {
+            TextView tag = FormKit.text(viewContext, "进行中", 9,
+                    Color.WHITE, true);
+            tag.setGravity(Gravity.CENTER);
+            tag.setPadding(dp(6), dp(1), dp(6), dp(1));
+            tag.setBackground(FormKit.round(this, UiPalette.ACCENT, 7));
+            row.addView(tag);
         }
         return row;
     }
@@ -1410,6 +1400,7 @@ public final class FocusBubbleService extends Service {
         ReminderRecord.finish(this, java.util.UUID.randomUUID().toString(), task.title,
                 ReminderRecord.KIND_DONE, now, now, "悬浮窗完成", ReminderSettings.MODULE_TASK);
         ReminderSettings.markCompleted(this, task.id, Math.max(1, task.dailyTarget));
+        TaskProgress.clear(this, task.id, dayStart);
 
         for (String key : new String[]{FocusStore.KEY_MAIN, FocusStore.KEY_SUB1, FocusStore.KEY_SUB2}) {
             FocusStore.TaskSlot slot = slotOf(key);
@@ -2386,13 +2377,12 @@ public final class FocusBubbleService extends Service {
     private void openCurrentTab() {
         Intent intent;
         if (boardTab == 1) {
-            intent = new Intent(this, TaskActivity.class);
-        } else if (boardTab == 2) {
             intent = new Intent(this, BoardActivity.class);
-        } else if (boardTab == 3) {
+        } else if (boardTab == 2) {
             intent = new Intent(this, ReviewReminderActivity.class);
         } else {
-            intent = new Intent(this, FocusActivity.class);
+            // 「任务」和「复制」都进任务页
+            intent = new Intent(this, TaskActivity.class);
         }
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
         try {
