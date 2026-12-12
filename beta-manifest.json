@@ -1,7 +1,7 @@
 {
-    "versionCode": 276,
-    "versionName": "0.3.0-beta264",
-    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta264/rest-bean.apk",
-    "sha256": "5b76110b1e963ae6fd904a084d547b45bfd2878b54e9348d421f6e7b9217df90",
-    "notes": "宝箱任务在悬浮窗里也显示子任务，横向可滑动，点一下就勾掉。"
+    "versionCode": 277,
+    "versionName": "0.3.0-beta265",
+    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta265/rest-bean.apk",
+    "sha256": "88f46bf819a2cb75707e3763e2f1cb2debc6a9cac4f0cf9504d72391de03c980",
+    "notes": "复制今天任务情况时，已完成的任务也会列进去（✓ 标记），微习惯和今天完成过但已不在清单里的条目也一并记录。"
 }
