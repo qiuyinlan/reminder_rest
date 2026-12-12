@@ -555,8 +555,11 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
         topLine.setGravity(Gravity.CENTER_VERTICAL);
         rowBody.addView(topLine, new LinearLayout.LayoutParams(-1, -2));
 
-        final TextView bean = jumpButton(false);
-        topLine.addView(bean, new LinearLayout.LayoutParams(dp(24), dp(24)));
+        final boolean shownDone = picked != null && ReminderRecord.completedOn(
+                this, ReminderSettings.MODULE_TASK, picked.title, dayStart);
+        final TextView bean = TaskRowKit.circleCheck(this, shownDone, null);
+        LinearLayout.LayoutParams checkParams = new LinearLayout.LayoutParams(dp(24), dp(24));
+        topLine.addView(bean, checkParams);
 
         final ReminderSettings.Rule shown = picked;
         final String shownTitle = picked == null
@@ -598,13 +601,18 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
         final CelebrationView rowFx = new CelebrationView(this);
         rowWrap.addView(rowFx, new android.widget.FrameLayout.LayoutParams(-1, dp(56)));
 
-        // 点箭头：弹一下 → 去任务页
+        // 首页直接勾选：写入和任务页相同的完成记录
         bean.setOnClickListener(v -> {
-            AnimKit.pop(bean, 1.3f);
-            rowFx.burst(0xff6fe3a8);
-            SoundKit.tick(this);
-            bean.postDelayed(
-                    () -> startActivity(new Intent(this, TaskActivity.class)), 260);
+            if (shown == null) return;
+            boolean done = ReminderRecord.completedOn(
+                    this, ReminderSettings.MODULE_TASK, shown.title, dayStart);
+            TaskInlineToggle.setMainDone(this, shown, dayStart, !done);
+            AnimKit.pop(bean, 1.2f);
+            if (!done) {
+                rowFx.burst(0xff6fe3a8);
+                SoundKit.tick(this);
+            }
+            render();
         });
 
         // ---------- 领取按钮 ----------

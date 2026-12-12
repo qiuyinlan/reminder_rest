@@ -3,6 +3,7 @@ package io.iftech.healthreminder;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.graphics.Typeface;
+import android.text.InputType;
 import android.view.Gravity;
 import android.widget.EditText;
 import android.widget.LinearLayout;
@@ -79,16 +80,34 @@ final class SleepDialogs {
     /** 第二步：想记一句就写，不想记直接跳过。 */
     private static void showNote(final Activity activity, final Calendar day,
                                  final OnSaved onSaved) {
-        final EditText input = FormKit.textInput(activity, "睡得好不好，随便写一句", SleepLog.note(activity, day));
-        input.setMinLines(2);
-        input.setMaxLines(5);
+        final EditText input = FormKit.textInput(activity, "比如：昨晚睡得很沉，早上醒来精神不错",
+                SleepLog.note(activity, day));
+        // 备注必须换行，不能沿用单行输入框的横向滚动，否则文字会被推到屏幕左侧看不见。
+        input.setInputType(InputType.TYPE_CLASS_TEXT
+                | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+                | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        input.setSingleLine(false);
+        input.setHorizontallyScrolling(false);
+        input.setGravity(Gravity.TOP | Gravity.START);
+        input.setMinLines(4);
+        input.setMaxLines(6);
+        input.setPadding(dp(activity, 14), dp(activity, 12), dp(activity, 14), dp(activity, 12));
+
+        LinearLayout content = new LinearLayout(activity);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(activity, 18), dp(activity, 4), dp(activity, 18), dp(activity, 2));
+        TextView guide = FormKit.text(activity, "写下今天的睡眠感受，不超过几句话就好",
+                12, UiPalette.MUTED, false);
+        guide.setPadding(0, 0, 0, dp(activity, 8));
+        content.addView(guide, new LinearLayout.LayoutParams(-1, -2));
+        content.addView(input, new LinearLayout.LayoutParams(-1, dp(activity, 132)));
 
         AlertDialog dialog = new AlertDialog.Builder(activity)
-                .setTitle("要记一句吗")
-                .setView(input)
+                .setTitle("记录睡眠感受")
+                .setView(content)
                 .setNegativeButton("跳过", null)
                 .setPositiveButton("保存", (d, which) -> {
-                    SleepLog.setNote(activity, day, input.getText().toString());
+                    SleepLog.setNote(activity, day, input.getText().toString().trim());
                     if (onSaved != null) onSaved.onSaved();
                 })
                 .create();
