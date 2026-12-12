@@ -863,14 +863,24 @@ public final class TaskActivity extends Activity {
         sb.append(new java.text.SimpleDateFormat("M月d日", Locale.CHINA)
                 .format(new java.util.Date())).append(" 任务情况\n");
 
+        List<Habits.Habit> habits = new ArrayList<>();
+        int habitDone = 0;
+        for (Habits.Habit habit : Habits.all(this)) {
+            if (!habit.isScheduledForToday()) continue;
+            habits.add(habit);
+            if (Habits.isCompletedToday(this, habit.id, dayStart)) habitDone++;
+        }
+
         int doneCount = 0;
         for (ReminderSettings.Rule task : tasks) {
             if (ReminderRecord.completedOn(this, ReminderSettings.MODULE_TASK,
                     task.title, dayStart)) doneCount++;
         }
-        sb.append("完成 ").append(doneCount).append(" / ").append(tasks.size()).append('\n');
+        sb.append("完成 ").append(doneCount + habitDone)
+                .append(" / ").append(tasks.size() + habits.size()).append('\n');
 
         boolean wroteAny = false;
+        java.util.Set<String> listed = new java.util.HashSet<>();
         for (TaskCategories.Category cat : cats) {
             List<ReminderSettings.Rule> inCat = new ArrayList<>();
             for (ReminderSettings.Rule task : tasks) {
@@ -887,6 +897,7 @@ public final class TaskActivity extends Activity {
             for (ReminderSettings.Rule task : inCat) {
                 boolean done = ReminderRecord.completedOn(this,
                         ReminderSettings.MODULE_TASK, task.title, dayStart);
+                listed.add(task.title);
                 sb.append(done ? "✓ " : "□ ").append(
                         task.title.isEmpty() ? "未命名任务" : task.title);
                 if (!done && TaskProgress.isInProgress(this, task.id, dayStart)) {
@@ -895,6 +906,33 @@ public final class TaskActivity extends Activity {
                 sb.append('\n');
             }
         }
+
+        // 微习惯也算今日任务情况的一部分
+        if (!habits.isEmpty()) {
+            wroteAny = true;
+            sb.append('\n').append("微习惯").append('\n');
+            for (Habits.Habit habit : habits) {
+                boolean done = Habits.isCompletedToday(this, habit.id, dayStart);
+                listed.add(habit.title);
+                sb.append(done ? "✓ " : "□ ").append(habit.title).append('\n');
+            }
+        }
+
+        // 今天完成过、但已经不在清单里的（删了/改名了）：也要留一条记录
+        List<String> extras = new ArrayList<>();
+        for (ReminderRecord record : ReminderRecord.all(this)) {
+            if (!ReminderRecord.KIND_DONE.equals(record.kind)) continue;
+            if (!ReminderSettings.MODULE_TASK.equals(record.module)) continue;
+            if (record.endedAt < dayStart || record.endedAt >= dayStart + 24 * 60 * 60 * 1000L) continue;
+            if (listed.contains(record.action) || extras.contains(record.action)) continue;
+            extras.add(record.action);
+        }
+        if (!extras.isEmpty()) {
+            wroteAny = true;
+            sb.append('\n').append("其他已完成").append('\n');
+            for (String title : extras) sb.append("✓ ").append(title).append('\n');
+        }
+
         if (!wroteAny) sb.append("\n今天没有任务\n");
 
         android.content.ClipboardManager manager =
