@@ -37,8 +37,10 @@ final class ReviewStore {
         }
     }
 
-    /** 复盘里常用的几句，点一下直接填进输入框。 */
-    private static final String KEY_PHRASES = "phrases";
+    /** 悬浮窗「复制」区的提示词，只用于复制，不参与复盘输入。 */
+    private static final String KEY_COPY_PHRASES = "copy_phrases";
+    /** 复盘「一键输入」的快捷语句，和提示词复制区完全分开。 */
+    private static final String KEY_REVIEW_PHRASES = "review_phrases";
     /** 复制今天的复盘时，是否带上今天完成的任务和微习惯。 */
     private static final String KEY_INCLUDE_DONE = "include_done_in_copy";
 
@@ -177,10 +179,25 @@ final class ReviewStore {
         return sb.toString();
     }
 
-    /** 常用的话：复盘时点一下直接填进输入框。 */
-    static List<String> phrases(Context context) {
+    /** 悬浮窗复制区的提示词。旧版共用 phrases 的数据自动迁移到这里。 */
+    static List<String> copyPhrases(Context context) {
+        String raw = prefs(context).getString(KEY_COPY_PHRASES, null);
+        if (raw == null || raw.trim().isEmpty()) {
+            raw = prefs(context).getString("phrases", null);
+            if (raw != null && !raw.trim().isEmpty()) {
+                prefs(context).edit().putString(KEY_COPY_PHRASES, raw).remove("phrases").apply();
+            }
+        }
+        return parsePhrases(raw);
+    }
+
+    /** 复盘「一键输入」的快捷语句，只给复盘页用。 */
+    static List<String> reviewPhrases(Context context) {
+        return parsePhrases(prefs(context).getString(KEY_REVIEW_PHRASES, null));
+    }
+
+    private static List<String> parsePhrases(String raw) {
         List<String> result = new ArrayList<>();
-        String raw = prefs(context).getString(KEY_PHRASES, null);
         if (raw == null || raw.trim().isEmpty()) return result;
         try {
             JSONArray array = new JSONArray(raw);
@@ -192,25 +209,41 @@ final class ReviewStore {
         return result;
     }
 
-    static void addPhrase(Context context, String text) {
+    static void addCopyPhrase(Context context, String text) {
+        addPhrase(context, KEY_COPY_PHRASES, text);
+    }
+
+    static void removeCopyPhrase(Context context, String text) {
+        removePhrase(context, KEY_COPY_PHRASES, text);
+    }
+
+    static void addReviewPhrase(Context context, String text) {
+        addPhrase(context, KEY_REVIEW_PHRASES, text);
+    }
+
+    static void removeReviewPhrase(Context context, String text) {
+        removePhrase(context, KEY_REVIEW_PHRASES, text);
+    }
+
+    private static void addPhrase(Context context, String key, String text) {
         String value = text == null ? "" : text.trim();
         if (value.isEmpty()) return;
-        List<String> list = new ArrayList<>(phrases(context));
+        List<String> list = new ArrayList<>(parsePhrases(prefs(context).getString(key, null)));
         if (list.contains(value)) return;
         list.add(value);
-        savePhrases(context, list);
+        savePhrases(context, key, list);
     }
 
-    static void removePhrase(Context context, String text) {
-        List<String> list = new ArrayList<>(phrases(context));
+    private static void removePhrase(Context context, String key, String text) {
+        List<String> list = new ArrayList<>(parsePhrases(prefs(context).getString(key, null)));
         if (!list.remove(text)) return;
-        savePhrases(context, list);
+        savePhrases(context, key, list);
     }
 
-    private static void savePhrases(Context context, List<String> list) {
+    private static void savePhrases(Context context, String key, List<String> list) {
         JSONArray array = new JSONArray();
         for (String text : list) array.put(text);
-        prefs(context).edit().putString(KEY_PHRASES, array.toString()).apply();
+        prefs(context).edit().putString(key, array.toString()).apply();
     }
 
     private static void write(Context context, String key, List<Entry> list) {

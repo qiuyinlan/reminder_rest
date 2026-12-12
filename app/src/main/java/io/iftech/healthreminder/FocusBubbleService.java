@@ -1664,7 +1664,7 @@ public final class FocusBubbleService extends Service {
         head.addView(add, new LinearLayout.LayoutParams(dp(30), dp(28)));
         slotBox.addView(head, new LinearLayout.LayoutParams(-1, -2));
 
-        List<String> phrases = ReviewStore.phrases(this);
+        List<String> phrases = ReviewStore.copyPhrases(this);
         if (phrases.isEmpty()) {
             TextView empty = FormKit.text(viewContext, "点右侧＋添加语句", 11, UiPalette.MUTED, false);
             empty.setPadding(0, dp(8), 0, dp(4));
@@ -1719,7 +1719,7 @@ public final class FocusBubbleService extends Service {
                 .setMessage(phrase)
                 .setNegativeButton("留着", null)
                 .setPositiveButton("删除", (d, w) -> {
-                    ReviewStore.removePhrase(this, phrase);
+                    ReviewStore.removeCopyPhrase(this, phrase);
                     render();
                     Toast.makeText(this, "已删除", Toast.LENGTH_SHORT).show();
                 })
@@ -1745,7 +1745,7 @@ public final class FocusBubbleService extends Service {
                         Toast.makeText(this, "先写一句", Toast.LENGTH_SHORT).show();
                         return;
                     }
-                    ReviewStore.addPhrase(this, value);
+                    ReviewStore.addCopyPhrase(this, value);
                     dialog.dismiss();
                     render();
                 }));
@@ -1774,7 +1774,7 @@ public final class FocusBubbleService extends Service {
                         Toast.makeText(this, "先写一句提示语", Toast.LENGTH_SHORT).show();
                         return;
                     }
-                    ReviewStore.addPhrase(this, value);
+                    ReviewStore.addCopyPhrase(this, value);
                     dialog.dismiss();
                     showReviewPhrases();
                 }));
@@ -1782,7 +1782,7 @@ public final class FocusBubbleService extends Service {
     }
 
     private void renderReviewPhraseRows(LinearLayout list) {
-        List<String> phrases = ReviewStore.phrases(this);
+        List<String> phrases = ReviewStore.copyPhrases(this);
         if (phrases.isEmpty()) {
             TextView empty = FormKit.text(viewContext, "还没有常用语句", 12, UiPalette.MUTED, false);
             empty.setPadding(0, dp(4), 0, dp(10));
@@ -1808,7 +1808,7 @@ public final class FocusBubbleService extends Service {
             });
             row.addView(copy, new LinearLayout.LayoutParams(-2, -2));
             row.setOnLongClickListener(v -> {
-                ReviewStore.removePhrase(this, phrase);
+                ReviewStore.removeCopyPhrase(this, phrase);
                 Toast.makeText(this, "已删除", Toast.LENGTH_SHORT).show();
                 return true;
             });

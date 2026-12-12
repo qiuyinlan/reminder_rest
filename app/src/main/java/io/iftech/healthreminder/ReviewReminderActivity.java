@@ -281,7 +281,7 @@ public final class ReviewReminderActivity extends Activity {
     private void renderPhrases() {
         if (phraseRow == null) return;
         phraseRow.removeAllViews();
-        List<String> phrases = ReviewStore.phrases(this);
+        List<String> phrases = ReviewStore.reviewPhrases(this);
         for (final String phrase : phrases) {
             TextView chip = FormKit.text(this, phrase, 13, UiPalette.INK, false);
             chip.setSingleLine(true);
@@ -293,7 +293,7 @@ public final class ReviewReminderActivity extends Activity {
             chip.setOnClickListener(v -> insertPhrase(phrase));
             chip.setOnLongClickListener(v -> {
                 FormKit.options(this, phrase, new String[]{"删掉这句"}, 0, index -> {
-                    ReviewStore.removePhrase(this, phrase);
+                    ReviewStore.removeReviewPhrase(this, phrase);
                     renderPhrases();
                 });
                 return true;
@@ -352,7 +352,7 @@ public final class ReviewReminderActivity extends Activity {
                         Toast.makeText(this, "写一句再保存", Toast.LENGTH_SHORT).show();
                         return;
                     }
-                    ReviewStore.addPhrase(this, text);
+                    ReviewStore.addReviewPhrase(this, text);
                     renderPhrases();
                     dialog.dismiss();
                 }));
