@@ -1282,8 +1282,13 @@ public final class FocusBubbleService extends Service {
         if (!doing.isEmpty()) {
             slotBox.addView(buildBoardSectionLabel("正在做"));
             for (final ReminderSettings.Rule task : doing) {
-                slotBox.addView(buildTaskBoardRow(task.title, task.id, true,
-                        v -> completeTaskRule(task)));
+                View rowView = buildTaskBoardRow(task.title, task.id, true,
+                        v -> completeTaskRule(task));
+                rowView.setOnLongClickListener(v -> {
+                    showTaskStatusMenu(task);
+                    return true;
+                });
+                slotBox.addView(rowView);
                 View subs = buildSubtaskBlock(task.id, dayStart);
                 if (subs != null) slotBox.addView(subs);
             }
@@ -1292,7 +1297,12 @@ public final class FocusBubbleService extends Service {
             if (!doing.isEmpty()) slotBox.addView(buildBoardSectionLabel("其他任务"));
             else slotBox.addView(buildBoardSectionLabel("任务"));
             for (final ReminderSettings.Rule task : pending) {
-                slotBox.addView(buildTaskBoardRow(task.title, task.id, v -> completeTaskRule(task)));
+                View rowView = buildTaskBoardRow(task.title, task.id, v -> completeTaskRule(task));
+                rowView.setOnLongClickListener(v -> {
+                    showTaskStatusMenu(task);
+                    return true;
+                });
+                slotBox.addView(rowView);
                 View subs = buildSubtaskBlock(task.id, dayStart);
                 if (subs != null) slotBox.addView(subs);
             }
@@ -1384,6 +1394,37 @@ public final class FocusBubbleService extends Service {
             row.addView(tag);
         }
         return row;
+    }
+
+    /** 悬浮窗里长按任务行：改状态（进行中 / 已完成）。 */
+    private void showTaskStatusMenu(final ReminderSettings.Rule task) {
+        final long dayStart = ReminderRecord.dayStart(System.currentTimeMillis());
+        final boolean doing = TaskProgress.isInProgress(this, task.id, dayStart);
+        String[] items = {doing ? "取消进行中" : "设为进行中", "标记完成"};
+        AlertDialog dialog = new AlertDialog.Builder(this,
+                android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle(task.title.isEmpty() ? "未命名任务" : task.title)
+                .setItems(items, (d, which) -> {
+                    if (which == 0) {
+                        TaskProgress.set(this, task.id, dayStart, !doing);
+                        Toast.makeText(this, doing ? "已取消进行中" : "已设为进行中",
+                                Toast.LENGTH_SHORT).show();
+                        render();
+                    } else {
+                        completeTaskRule(task);
+                    }
+                })
+                .create();
+        android.view.Window window = dialog.getWindow();
+        if (window != null) {
+            // 服务里弹对话框必须改成悬浮窗类型，否则 BadTokenException
+            window.setType(Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                    ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+                    : WindowManager.LayoutParams.TYPE_PHONE);
+        }
+        try {
+            dialog.show();
+        } catch (RuntimeException ignored) { }
     }
 
     /** 最后完成的任务（用于撤回） */
