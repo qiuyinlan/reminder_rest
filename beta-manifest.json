@@ -1,7 +1,7 @@
 {
-    "versionCode": 279,
-    "versionName": "0.3.0-beta267",
-    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta267/rest-bean.apk",
-    "sha256": "96bef6431ed86fda7ed6fa10564016bead848672495a89fc3e014fc4d6db1563",
-    "notes": "悬浮窗点一下直接显示正在做和任务面板；再点顶部标题或空白，才出宝箱/复盘/复制三个菜单。"
+    "versionCode": 280,
+    "versionName": "0.3.0-beta268",
+    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta268/rest-bean.apk",
+    "sha256": "774761909956f5cef3e05320ca40e1706273617a43a221f3ab4cfea8d2c80919",
+    "notes": "悬浮窗单击一次就显示正在做+全部任务（修掉需要点两次才展开全高度的问题）；再点顶部标题/空白才出宝箱/复盘/复制，默认落在提示词页。"
 }
