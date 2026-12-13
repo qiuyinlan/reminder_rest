@@ -1,7 +1,7 @@
 {
-    "versionCode": 277,
-    "versionName": "0.3.0-beta265",
-    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta265/rest-bean.apk",
-    "sha256": "88f46bf819a2cb75707e3763e2f1cb2debc6a9cac4f0cf9504d72391de03c980",
-    "notes": "复制今天任务情况时，已完成的任务也会列进去（✓ 标记），微习惯和今天完成过但已不在清单里的条目也一并记录。"
+    "versionCode": 278,
+    "versionName": "0.3.0-beta266",
+    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta266/rest-bean.apk",
+    "sha256": "123e4e64311eedcea016c154a7f0198fe15cfc006b6612968aa6964dd64bee94",
+    "notes": "修复任务页点任务名没反应：标题补上单击监听，点名字就能进子任务页。"
 }
