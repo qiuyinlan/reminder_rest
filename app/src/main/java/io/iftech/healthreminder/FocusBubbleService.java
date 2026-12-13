@@ -325,13 +325,20 @@ public final class FocusBubbleService extends Service {
         expandScroll.setVisibility(View.GONE);
         card.addView(expandScroll, new LinearLayout.LayoutParams(-1, -2));
 
+        // 顶部细分隔带：做成一条可点的小区域，方便再点一下出菜单
+        LinearLayout dividerWrap = new LinearLayout(this);
+        dividerWrap.setOrientation(LinearLayout.VERTICAL);
+        dividerWrap.setContentDescription("展开或切换分区");
+        dividerWrap.setOnClickListener(v -> toggleTabsRevealed());
+        tabDivider = dividerWrap;
         View line = new View(this);
-        tabDivider = line;
         line.setBackgroundColor(UiPalette.hairline());
         LinearLayout.LayoutParams lineParams = new LinearLayout.LayoutParams(-1, dp(1));
-        lineParams.topMargin = dp(9);
         lineParams.bottomMargin = dp(8);
-        expandBox.addView(line, lineParams);
+        dividerWrap.addView(line, lineParams);
+        LinearLayout.LayoutParams dividerParams = new LinearLayout.LayoutParams(-1, dp(22));
+        dividerParams.topMargin = dp(4);
+        expandBox.addView(dividerWrap, dividerParams);
 
         // 顶部分区切换：默认隐藏，点一下顶部标题和空白才展开（宝箱 / 复盘 / 复制）
         tabBar = new LinearLayout(this);
@@ -960,9 +967,25 @@ public final class FocusBubbleService extends Service {
             tabsRevealed = false;
             boardTab = 0;
         } else {
+            // 第一次点出三个菜单时，直接落到「提示词」（复制）页
             tabsRevealed = true;
+            boardTab = 3;
         }
         render();
+        if (tabsRevealed && expandScroll != null) expandScroll.scrollTo(0, 0);
+    }
+
+    /** 展开区高度：内容多就限高滚动，量过一次不重复设，避免反复触发布局。 */
+    private void applyExpandHeight(int maxHeight) {
+        if (expandScroll == null || expandBox == null) return;
+        int contentHeight = expandBox.getMeasuredHeight();
+        if (contentHeight <= 0) return;
+        android.view.ViewGroup.LayoutParams lp = expandScroll.getLayoutParams();
+        int target = Math.min(contentHeight, maxHeight);
+        if (lp.height == target) return;
+        lp.height = target;
+        expandScroll.setLayoutParams(lp);
+        updateLayout();
     }
 
     private boolean rendering; // 防止 render 重入导致 View 状态不一致
@@ -999,15 +1022,11 @@ public final class FocusBubbleService extends Service {
                 updateMusicButton();
             }
             // 高度跟内容走，最长不超过 300dp（跟以前的展开态差不多高）
-            final int maxHeight = Math.min(dp(300), (int) (screenHeight() * 0.5f));
-            expandScroll.post(() -> {
-                int contentHeight = expandBox.getMeasuredHeight();
-                if (contentHeight <= 0) return;
-                android.view.ViewGroup.LayoutParams lp = expandScroll.getLayoutParams();
-                lp.height = Math.min(contentHeight, maxHeight);
-                expandScroll.setLayoutParams(lp);
-                updateLayout();
-            });
+            final int maxHeight = Math.min(dp(340), (int) (screenHeight() * 0.6f));
+            expandScroll.post(() -> applyExpandHeight(maxHeight));
+            // 第一次展开时子 View 还没量完，高度会算小（只看到「正在做」），
+            // 布局稳定后再补一次，不用再点一下才出全部任务
+            expandScroll.postDelayed(() -> applyExpandHeight(maxHeight), 120);
         }
 
         params.width = expanded ? dp(260) : WindowManager.LayoutParams.WRAP_CONTENT;
@@ -1018,7 +1037,7 @@ public final class FocusBubbleService extends Service {
             int w = dp(260);
             if (params.x + w > sw) params.x = Math.max(0, sw - w);
             if (params.x < 0) params.x = 0;
-            int visibleH = Math.min(dp(300), (int) (sh * 0.5f));
+            int visibleH = Math.min(dp(340), (int) (sh * 0.6f));
             int maxY = Math.max(0, sh - visibleH - dp(8));
             if (params.y > maxY) params.y = maxY;
             if (params.y < 0) params.y = 0;
