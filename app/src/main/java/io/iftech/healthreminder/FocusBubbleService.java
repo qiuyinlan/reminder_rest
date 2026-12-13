@@ -1031,7 +1031,7 @@ public final class FocusBubbleService extends Service {
                 updateMusicButton();
             }
             // 高度跟内容走，最长不超过 300dp（跟以前的展开态差不多高）
-            final int maxHeight = Math.min(dp(340), (int) (screenHeight() * 0.6f));
+            final int maxHeight = Math.min(dp(620), (int) (screenHeight() * 0.78f));
             applyExpandHeight(maxHeight);
             // 兜底：字体/图片异步量完后如果高度还不对，再校一次
             expandScroll.postDelayed(() -> applyExpandHeight(maxHeight), 150);
@@ -1045,7 +1045,7 @@ public final class FocusBubbleService extends Service {
             int w = dp(260);
             if (params.x + w > sw) params.x = Math.max(0, sw - w);
             if (params.x < 0) params.x = 0;
-            int visibleH = Math.min(dp(340), (int) (sh * 0.6f));
+            int visibleH = Math.min(dp(620), (int) (sh * 0.78f));
             int maxY = Math.max(0, sh - visibleH - dp(8));
             if (params.y > maxY) params.y = maxY;
             if (params.y < 0) params.y = 0;
