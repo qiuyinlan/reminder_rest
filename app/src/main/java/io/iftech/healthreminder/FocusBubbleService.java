@@ -89,9 +89,12 @@ public final class FocusBubbleService extends Service {
 
     /** 展开态整块内容的外层滚动容器，任务/想法多了直接滑。 */
     private ScrollView expandScroll;
-    /** 展开态顶部切换：0 现在 / 1 任务 / 2 宝箱 / 3 复盘。 */
+    /** 展开态顶部切换：0 任务 / 1 宝箱 / 2 复盘 / 3 复制。 */
     private int boardTab;
+    /** 顶部三个菜单（宝箱/复盘/复制）是否已点开：默认藏起来，再点顶部标题才出。 */
+    private boolean tabsRevealed;
     private LinearLayout tabBar;
+    private View tabDivider;
     /** 「现在」专属区域（音乐/步骤/想法/输入），切到其它分区时整块隐藏。 */
     private LinearLayout nowBox;
     /** 展开态头部「正在做」右边的放大按钮，点了进 App。 */
@@ -296,6 +299,9 @@ public final class FocusBubbleService extends Service {
             if (expanded) toggleExpand();
         });
         headerBox.addView(head);
+        // 顶部标题 / 空白：收起态点一下展开，展开态再点一下出三个菜单
+        headerBox.setContentDescription("展开或切换分区");
+        headerBox.setOnClickListener(v -> toggleTabsRevealed());
 
         titleView = FormKit.text(viewContext, "", 13, UiPalette.INK, true);
         titleView.setMaxLines(1);
@@ -320,15 +326,17 @@ public final class FocusBubbleService extends Service {
         card.addView(expandScroll, new LinearLayout.LayoutParams(-1, -2));
 
         View line = new View(this);
+        tabDivider = line;
         line.setBackgroundColor(UiPalette.hairline());
         LinearLayout.LayoutParams lineParams = new LinearLayout.LayoutParams(-1, dp(1));
         lineParams.topMargin = dp(9);
         lineParams.bottomMargin = dp(8);
         expandBox.addView(line, lineParams);
 
-        // 顶部分区切换：现在 / 任务 / 宝箱 / 复盘
+        // 顶部分区切换：默认隐藏，点一下顶部标题和空白才展开（宝箱 / 复盘 / 复制）
         tabBar = new LinearLayout(this);
         tabBar.setOrientation(LinearLayout.HORIZONTAL);
+        tabBar.setVisibility(View.GONE);
         LinearLayout.LayoutParams tabParams = new LinearLayout.LayoutParams(-1, -2);
         tabParams.bottomMargin = dp(6);
         expandBox.addView(tabBar, tabParams);
@@ -933,7 +941,27 @@ public final class FocusBubbleService extends Service {
 
     private void toggleExpand() {
         expanded = !expanded;
+        tabsRevealed = false;
+        if (expanded) boardTab = 0;
         if (!expanded) dropWindowFocus();
+        render();
+    }
+
+    /**
+     * 展开态点顶部标题/空白：第一次点出「宝箱 / 复盘 / 复制」三个菜单，
+     * 再点一下收回菜单、回到任务面板。
+     */
+    private void toggleTabsRevealed() {
+        if (!expanded) {
+            toggleExpand();
+            return;
+        }
+        if (tabsRevealed || boardTab != 0) {
+            tabsRevealed = false;
+            boardTab = 0;
+        } else {
+            tabsRevealed = true;
+        }
         render();
     }
 
@@ -1152,10 +1180,18 @@ public final class FocusBubbleService extends Service {
         if (tabBar == null) return;
         tabBar.clearFocus();
         tabBar.removeAllViewsInLayout();
-        String[] names = {"任务", "宝箱", "复盘", "复制"};
+        if (!tabsRevealed) {
+            tabBar.setVisibility(View.GONE);
+            if (tabDivider != null) tabDivider.setVisibility(View.GONE);
+            return;
+        }
+        tabBar.setVisibility(View.VISIBLE);
+        if (tabDivider != null) tabDivider.setVisibility(View.VISIBLE);
+        String[] names = {"宝箱", "复盘", "复制"};
+        final int[] targets = {1, 2, 3};
         for (int i = 0; i < names.length; i++) {
-            final int index = i;
-            boolean active = boardTab == i;
+            final int index = targets[i];
+            boolean active = boardTab == index;
             TextView chip = FormKit.text(viewContext, names[i], 10,
                     active ? Color.WHITE : UiPalette.MUTED, true);
             chip.setGravity(Gravity.CENTER);
