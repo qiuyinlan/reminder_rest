@@ -1,7 +1,7 @@
 {
-    "versionCode": 281,
-    "versionName": "0.3.0-beta269",
-    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta269/rest-bean.apk",
-    "sha256": "80f6ca77d5f29eecfac907e563f6aaf2fea3ea6018d2b163f81d06bead1154d3",
-    "notes": "悬浮窗展开高度改成渲染时自己量内容（不再依赖布局回调），第一下就能看全正在做和全部任务；第二下点顶部出宝箱/复盘/复制，默认提示词页。"
+    "versionCode": 282,
+    "versionName": "0.3.0-beta270",
+    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta270/rest-bean.apk",
+    "sha256": "eb4db949c93fb6955ab5fa781bca6def0cd88f3b3f6ed54f6335dd47f4cf3034",
+    "notes": "悬浮窗任务列表支持长按单个任务改状态：设为进行中 / 取消进行中 / 标记完成。"
 }
