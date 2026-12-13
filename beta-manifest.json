@@ -1,7 +1,7 @@
 {
-    "versionCode": 282,
-    "versionName": "0.3.0-beta270",
-    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta270/rest-bean.apk",
-    "sha256": "eb4db949c93fb6955ab5fa781bca6def0cd88f3b3f6ed54f6335dd47f4cf3034",
-    "notes": "悬浮窗任务列表支持长按单个任务改状态：设为进行中 / 取消进行中 / 标记完成。"
+    "versionCode": 283,
+    "versionName": "0.3.0-beta271",
+    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta271/rest-bean.apk",
+    "sha256": "c9a77097d8cdac7adb954f65f88a95ebe613571d71164ab87a5f35ef04fd68db",
+    "notes": "悬浮窗展开高度自适应：按内容撑开到屏幕 78% 以内，进行中和全部任务一次显示完；超出高度才滚动。"
 }
