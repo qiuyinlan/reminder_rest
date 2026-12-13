@@ -2064,20 +2064,27 @@ public final class TaskActivity extends Activity {
         }
 
         if (selectMode) {
-            wrapper.setOnClickListener(v -> toggleSelected(task.id));
+            final View.OnClickListener tapRow = v -> toggleSelected(task.id);
+            wrapper.setOnClickListener(tapRow);
+            // 标题被长按监听变成了可点击 View，会吃掉事件，必须自己也挂单击
+            title.setOnClickListener(tapRow);
             wrapper.setOnLongClickListener(v -> {
                 toggleSelected(task.id);
                 return true;
             });
         } else {
-            wrapper.setOnClickListener(v -> {
+            final View.OnClickListener tapRow = v -> {
                 if (done) {
                     // 已完成的行：点一下就取消完成，回到未完成列表
                     toggleDone(task, true, dayStart, allSubDone, false);
                 } else {
                     openSubtasks(task);
                 }
-            });
+            };
+            wrapper.setOnClickListener(tapRow);
+            // 标题设过长按监听后会变成可点击 View，单击事件不再冒泡到 wrapper，
+            // 导致点任务名没反应（只有点空白处才进子任务页）。这里补上同一个单击逻辑。
+            title.setOnClickListener(tapRow);
             // 长按出操作面板：上移 / 下移 / 进行中 / 已完成 / 删除
             final View.OnLongClickListener rowMenu = v -> {
                 showRowMenu(task, dragScope, dayStart, done);
@@ -2086,6 +2093,7 @@ public final class TaskActivity extends Activity {
             wrapper.setOnLongClickListener(rowMenu);
             box.setOnLongClickListener(rowMenu);
             title.setOnLongClickListener(rowMenu);
+            more.setOnLongClickListener(rowMenu);
         }
         return wrapper;
     }
