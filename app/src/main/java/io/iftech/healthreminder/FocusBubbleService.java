@@ -975,9 +975,18 @@ public final class FocusBubbleService extends Service {
         if (tabsRevealed && expandScroll != null) expandScroll.scrollTo(0, 0);
     }
 
-    /** 展开区高度：内容多就限高滚动，量过一次不重复设，避免反复触发布局。 */
+    /**
+     * 展开区高度：不等布局，直接按内容自己量一遍再设。
+     * 以前靠 post 后再读 getMeasuredHeight，第一次展开时还量不到内容高度，
+     * 结果只露出「正在做」，要再点一下等下一次 render 才撑开。
+     */
     private void applyExpandHeight(int maxHeight) {
         if (expandScroll == null || expandBox == null) return;
+        int width = expandScroll.getWidth();
+        if (width <= 0) width = dp(260) - card.getPaddingLeft() - card.getPaddingRight();
+        if (width <= 0) return;
+        expandBox.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
         int contentHeight = expandBox.getMeasuredHeight();
         if (contentHeight <= 0) return;
         android.view.ViewGroup.LayoutParams lp = expandScroll.getLayoutParams();
@@ -1023,10 +1032,9 @@ public final class FocusBubbleService extends Service {
             }
             // 高度跟内容走，最长不超过 300dp（跟以前的展开态差不多高）
             final int maxHeight = Math.min(dp(340), (int) (screenHeight() * 0.6f));
-            expandScroll.post(() -> applyExpandHeight(maxHeight));
-            // 第一次展开时子 View 还没量完，高度会算小（只看到「正在做」），
-            // 布局稳定后再补一次，不用再点一下才出全部任务
-            expandScroll.postDelayed(() -> applyExpandHeight(maxHeight), 120);
+            applyExpandHeight(maxHeight);
+            // 兜底：字体/图片异步量完后如果高度还不对，再校一次
+            expandScroll.postDelayed(() -> applyExpandHeight(maxHeight), 150);
         }
 
         params.width = expanded ? dp(260) : WindowManager.LayoutParams.WRAP_CONTENT;
