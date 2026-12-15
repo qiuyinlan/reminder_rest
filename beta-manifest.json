@@ -1,7 +1,7 @@
 {
-    "versionCode": 283,
-    "versionName": "0.3.0-beta271",
-    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta271/rest-bean.apk",
-    "sha256": "c9a77097d8cdac7adb954f65f88a95ebe613571d71164ab87a5f35ef04fd68db",
-    "notes": "悬浮窗展开高度自适应：按内容撑开到屏幕 78% 以内，进行中和全部任务一次显示完；超出高度才滚动。"
+    "versionCode": 284,
+    "versionName": "0.3.0-beta272",
+    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta272/rest-bean.apk",
+    "sha256": "91c69002a9c7b06c270f1fbfacf92fd0e3178824513e7210133507b9ad3a9244",
+    "notes": "睡眠提醒改为「准备睡觉」：关闭提醒、不再等待做完；自愿开启睡眠拦截后，10 分钟收尾再遮挡非白名单应用，起床时间自动结束。"
 }
