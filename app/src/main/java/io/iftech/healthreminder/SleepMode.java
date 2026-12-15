@@ -101,7 +101,8 @@ final class SleepMode {
     static String status(Context c) {
         if (!optedIn(c)) return "未开启";
         if (!AppWatchService.connected()) return "服务未连接 · 未拦截";
-        if (!active(c) || !prefs(c).getBoolean("blocking", false)) return "已授权 · 等待下次睡前确认";
+        if (!active(c)) return "已授权 · 等待下次睡前确认";
+        if (!prefs(c).getBoolean("blocking", false)) return "本次未拦截 · 下次确认时开启";
         return blocking(c) ? "拦截中" : "10 分钟收尾中";
     }
     static void configure(Activity a) {
