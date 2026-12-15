@@ -229,10 +229,11 @@ final class ReminderScheduler {
                 editor.remove(remainingKey(rule.id)).remove(snoozeRemainingKey(rule.id));
                 continue;
             }
+            ReminderSettings.Rule effective = SingleReminder.effective(context, rule);
             long remaining = prefs.getLong(remainingKey(rule.id), -1L);
             long scheduled = scheduledAt(context, rule.id);
-            if (remaining >= 0L || scheduled > 0L || rule.specificTimeMode) {
-                long next = rule.specificTimeMode ? calculateNext(context, rule)
+            if (remaining >= 0L || scheduled > 0L || effective.specificTimeMode) {
+                long next = effective.specificTimeMode ? calculateNext(context, rule)
                         : remaining >= 0L ? now + remaining
                         : scheduled > now ? scheduled : calculateNext(context, rule);
                 setScheduledAt(context, rule.id, next);
@@ -329,7 +330,24 @@ final class ReminderScheduler {
     }
 
     private static long calculateNext(Context context, ReminderSettings.Rule rule) {
+        rule = SingleReminder.effective(context, rule);
         long now = System.currentTimeMillis();
+        if (rule.isHabitModule()) {
+            Habits.Habit habit = SingleReminder.habitForRule(context, rule.id);
+            if (habit == null) return 0L;
+            boolean doneToday = Habits.isCompletedToday(context, habit.id, ReminderRecord.dayStart(now));
+            if (doneToday || !habit.isScheduledForToday()) {
+                long nextStart = nextHabitDayStart(habit, now);
+                if (rule.specificTimeMode && !rule.timePointsSeconds.isEmpty()) {
+                    return nextWeekly(rule, nextStart);
+                }
+                return nextTime(rule, nextStart);
+            }
+            if (rule.specificTimeMode && !rule.timePointsSeconds.isEmpty()) {
+                return nextWeekly(rule, now);
+            }
+            return nextTime(rule, now);
+        }
         if (rule.isOnceSchedule()) {
             if (rule.onceAt > now) return rule.onceAt;
             // 单次任务的时间已经过去、又还没做：今天补一次提醒。
@@ -373,6 +391,24 @@ final class ReminderScheduler {
         schedulePrefs(context).edit().putString(key, today).apply();
         ReminderDebug.note(context, "单次任务已过期，补一次提醒 rule=" + rule.id + " title=" + rule.title);
         return now + 60_000L;
+    }
+
+    /** 微习惯今天不提醒或已打卡时，跳到下一个频率命中的日期起点。 */
+    private static long nextHabitDayStart(Habits.Habit habit, long now) {
+        Calendar day = Calendar.getInstance();
+        day.setTimeInMillis(now);
+        day.add(Calendar.DAY_OF_YEAR, 1);
+        day.set(Calendar.HOUR_OF_DAY, 0);
+        day.set(Calendar.MINUTE, 0);
+        day.set(Calendar.SECOND, 0);
+        day.set(Calendar.MILLISECOND, 0);
+        for (int i = 0; i < 8; i++) {
+            int bit = day.get(Calendar.DAY_OF_WEEK) == Calendar.SUNDAY
+                    ? 64 : 1 << (day.get(Calendar.DAY_OF_WEEK) - Calendar.MONDAY);
+            if ((habit.frequencyMask & bit) != 0) return day.getTimeInMillis();
+            day.add(Calendar.DAY_OF_YEAR, 1);
+        }
+        return day.getTimeInMillis();
     }
 
     /** 每周重复：在指定星期 + 指定时间点里找下一个触发时刻；找不到返回 0。 */

@@ -57,6 +57,7 @@ public final class SleepModeTest {
     }
     private void session(long start, long end, boolean consent, boolean blocking) {
         SleepMode.prefs(app).edit().putLong("start", start).putLong("end", end).putInt("boot", 7)
+                .putLong("elapsed_end", android.os.SystemClock.elapsedRealtime() + 3600000)
                 .putBoolean("consent", consent).putBoolean("blocking", blocking).commit();
     }
     @Test public void graceConsentExpiryAndBootAreFailOpen() {
@@ -76,6 +77,13 @@ public final class SleepModeTest {
         session(now - 1000, now + 3600000, true, true);
         Settings.Global.putInt(app.getContentResolver(), Settings.Global.BOOT_COUNT, 8);
         assertFalse(SleepMode.active(app));
+    }
+    @Test public void elapsedDeadlineCannotBeExtendedByClockChanges() {
+        long now = System.currentTimeMillis();
+        session(now - 1000, now + 3600000, true, true);
+        SleepMode.prefs(app).edit().putLong("elapsed_end", android.os.SystemClock.elapsedRealtime()).commit();
+        assertFalse(SleepMode.active(app));
+        assertEquals(0, SleepMode.prefs(app).getLong("start", 0));
     }
     @Test public void acknowledgmentIsNotDoneOrPendingAndDoesNotExtendOnRepeat() {
         Activity a = Robolectric.buildActivity(Activity.class).setup().get();
@@ -107,6 +115,6 @@ public final class SleepModeTest {
                 .putExtra("rule_id", ReminderSettings.ROUTINE_SLEEP_ID).putExtra("snooze", true));
         assertTrue(SleepMode.active(app));
         assertEquals(0, org.robolectric.Shadows.shadowOf((android.app.NotificationManager)
-                app.getSystemService(Context.NOTIFICATION_SERVICE)).getAllNotifications().length);
+                app.getSystemService(Context.NOTIFICATION_SERVICE)).getAllNotifications().size());
     }
 }

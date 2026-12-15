@@ -162,6 +162,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
         addDailyBodyNote();
 
         addReminderSection(body, "任务与复盘", focusRules, "还没有开启任务总览或每日复盘提醒。", false);
+        addSingleReminderSection(body);
         addReminderSection(body, "其他提醒事项", bodyRules, "还没有提醒事项，请到事项页添加。", true);
 
         // 提醒运行状态放最下面，不抢首页视觉
@@ -219,6 +220,82 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
             for (ReminderSettings.Rule rule : rules) addRuleRow(schedule, rule);
         }
         body.addView(schedule, full());
+    }
+
+    /** 首页任务栏下：只展示显式开了单独提醒的事项和微习惯。 */
+    private void addSingleReminderSection(LinearLayout parent) {
+        List<ReminderSettings.Rule> entries = SingleReminder.homeEntries(this);
+        if (entries.isEmpty()) return;
+        LinearLayout head = row();
+        head.setPadding(0, dp(22), 0, dp(10));
+        head.addView(label("单独提醒", 18, INK, true), new LinearLayout.LayoutParams(0, -2, 1));
+        parent.addView(head);
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(15), dp(4), dp(15), dp(4));
+        card.setBackground(round(Color.WHITE, 17));
+        card.setElevation(dp(1));
+        parent.addView(card, full());
+        for (int i = 0; i < entries.size(); i++) {
+            final ReminderSettings.Rule rule = entries.get(i);
+            if (i > 0) addDivider(card);
+            LinearLayout item = new LinearLayout(this);
+            item.setOrientation(LinearLayout.VERTICAL);
+            item.setPadding(0, dp(12), 0, dp(12));
+            LinearLayout titleLine = row();
+            TextView badge = label(rule.isHabitModule() ? "习惯" : "事项", 10, GREEN, true);
+            badge.setPadding(dp(8), dp(3), dp(8), dp(3));
+            badge.setBackground(round(UiPalette.PALE, 9));
+            titleLine.addView(badge);
+            TextView title = label(rule.title, 15, INK, true);
+            title.setSingleLine(true);
+            title.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            LinearLayout.LayoutParams titleParams = new LinearLayout.LayoutParams(0, -2, 1);
+            titleParams.leftMargin = dp(8);
+            titleLine.addView(title, titleParams);
+            item.addView(titleLine);
+            final TextView countdown = label("", 12, GREEN, true);
+            countdown.setPadding(0, dp(5), 0, 0);
+            item.addView(countdown);
+            final ReminderSettings.Rule displayRule = SingleReminder.effective(this, rule);
+            countdown.post(new Runnable() {
+                @Override public void run() {
+                    if (!countdown.isAttachedToWindow()) return;
+                    long now = System.currentTimeMillis();
+                    if (!ReminderSettings.enabled(MainActivity.this) || !rule.enabled) {
+                        countdown.setText("已暂停");
+                        countdown.setTextColor(MUTED);
+                    } else {
+                        long nextAt = ReminderScheduler.scheduledAt(MainActivity.this, rule.id);
+                        if (nextAt <= 0L && displayRule.specificTimeMode
+                                && !displayRule.timePointsSeconds.isEmpty()) {
+                            nextAt = ReminderScheduleMath.nextTime(displayRule.timePointsSeconds, now, false);
+                        }
+                        if (nextAt <= 0L) nextAt = ReminderScheduler.nextTime(displayRule, now);
+                        if (nextAt <= now) {
+                            ReminderScheduler.reconcileAfterScreenOn(MainActivity.this);
+                            nextAt = ReminderScheduler.scheduledAt(MainActivity.this, rule.id);
+                        }
+                        if (nextAt <= now) {
+                            countdown.setText("未安排");
+                            countdown.setTextColor(MUTED);
+                        } else {
+                            countdown.setText(countdownStyled("还有 " + countdownText(nextAt - now)));
+                            countdown.setTextColor(GREEN);
+                        }
+                    }
+                    countdown.postDelayed(this, 1000);
+                }
+            });
+            item.setOnClickListener(v -> {
+                if (rule.isHabitModule()) {
+                    startActivity(new Intent(MainActivity.this, TaskActivity.class));
+                } else {
+                    openItemEditor(rule.id);
+                }
+            });
+            card.addView(item, full());
+        }
     }
 
     /** 身体记录：默认折叠成一行入口，点开才出现输入框；经期已移出首页。 */
@@ -1263,7 +1340,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
         } else {
             nextAt = ReminderScheduler.scheduledAt(this, rule.id);
             if (nextAt <= 0L) {
-                nextAt = ReminderScheduler.nextTime(rule, System.currentTimeMillis());
+                nextAt = ReminderScheduler.nextTime(SingleReminder.effective(this, rule), System.currentTimeMillis());
             }
             ticking = true;
             nextText = "还有 " + countdownText(nextAt - System.currentTimeMillis());
@@ -1277,7 +1354,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
         countdown.setLetterSpacing(0.02f);
         if (ticking) startCountdown(countdown, rule);
         metaLine.addView(countdown);
-        TextView schedule = label(compactScheduleSummary(rule), 10, MUTED, false);
+        TextView schedule = label(compactScheduleSummary(SingleReminder.effective(this, rule)), 10, MUTED, false);
         schedule.setSingleLine(true);
         schedule.setLetterSpacing(0.02f);
         schedule.setGravity(Gravity.END);
@@ -1352,7 +1429,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
                 countdown.setTextColor(MUTED);
             } else {
                 long refreshedNextAt = ReminderScheduler.scheduledAt(this, rule.id);
-                if (refreshedNextAt <= 0L) refreshedNextAt = ReminderScheduler.nextTime(rule, now);
+                if (refreshedNextAt <= 0L) refreshedNextAt = ReminderScheduler.nextTime(SingleReminder.effective(this, rule), now);
                 countdown.setText(countdownStyled("还有 " + countdownText(refreshedNextAt - now)));
                 countdown.setTextColor(targetReached ? MUTED : GREEN);
             }
@@ -1465,7 +1542,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
                     view.setTextColor(MUTED);
                 } else {
                     long nextAt = ReminderScheduler.scheduledAt(MainActivity.this, rule.id);
-                    if (nextAt <= 0L) nextAt = ReminderScheduler.nextTime(rule, now);
+                    if (nextAt <= 0L) nextAt = ReminderScheduler.nextTime(SingleReminder.effective(MainActivity.this, rule), now);
                     if (nextAt <= now) {
                         ReminderScheduler.reconcileAfterScreenOn(MainActivity.this);
                         nextAt = ReminderScheduler.scheduledAt(MainActivity.this, rule.id);

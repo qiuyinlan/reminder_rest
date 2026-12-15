@@ -66,6 +66,11 @@ public final class ReminderActivity extends Activity {
             return;
         }
         if (action == null) action = "歇一歇";
+        ReminderSettings.Rule habitReminder = ruleId >= 0 ? ReminderSettings.ruleById(this, ruleId) : null;
+        if (habitReminder != null && habitReminder.isHabitModule()) {
+            showHabitReminder(habitReminder);
+            return;
+        }
         setReminderSystemBarBackground();
         reasonFromOverlay = getIntent().getBooleanExtra("enter_reason", false);
         if (reasonFromOverlay) {
@@ -166,8 +171,60 @@ public final class ReminderActivity extends Activity {
         if (ruleId == ReminderSettings.ROUTINE_SLEEP_ID && getIntent().getBooleanExtra("begin_immediately", false)) beginDoing();
     }
 
+    private void showHabitReminder(final ReminderSettings.Rule rule) {
+        ReminderReceiver.stopAlarmVibration(this, "habit reminder opened");
+        ((NotificationManager) getSystemService(NOTIFICATION_SERVICE)).cancel(703);
+        Habits.Habit habit = SingleReminder.habitForRule(this, rule.id);
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setGravity(Gravity.CENTER_HORIZONTAL);
+        root.setPadding(dp(24), dp(28), dp(24), dp(24));
+        root.setBackgroundColor(UiPalette.PAGE);
+        setContentView(root);
+        TextView overline = text("到点打个卡", 13, TEXT_MUTED, true);
+        root.addView(overline);
+        TextView title = text(habit == null ? rule.title : habit.title, 27, TEXT_PRIMARY, true);
+        title.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams titleParams = new LinearLayout.LayoutParams(-1, -2);
+        titleParams.topMargin = dp(18);
+        root.addView(title, titleParams);
+        TextView message = text(rule.reminderMessage.isEmpty() ? "今天也来打个卡吧。" : rule.reminderMessage,
+                15, TEXT_MUTED, false);
+        message.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams messageParams = new LinearLayout.LayoutParams(-1, -2);
+        messageParams.topMargin = dp(12);
+        root.addView(message, messageParams);
+        View spacer = new View(this);
+        root.addView(spacer, new LinearLayout.LayoutParams(1, 0, 1f));
+        Button done = button("打卡", UiPalette.ACCENT, Color.WHITE);
+        done.setOnClickListener(v -> {
+            if (habit != null) {
+                long dayStart = ReminderRecord.dayStart(System.currentTimeMillis());
+                if (!Habits.isCompletedToday(this, habit.id, dayStart)) {
+                    Habits.toggleCompletion(this, habit.id, dayStart, true);
+                }
+            }
+            ReminderScheduler.cancelSnooze(this, rule.id);
+            ReminderScheduler.resetNext(this, rule.id);
+            ReminderScheduler.update(this);
+            finish();
+        });
+        root.addView(done, new LinearLayout.LayoutParams(-1, dp(54)));
+        TextView snooze = text("10 分钟后再提醒", 15, TEXT_PRIMARY, true);
+        snooze.setGravity(Gravity.CENTER);
+        snooze.setBackground(round(UiPalette.SOFT, 14));
+        snooze.setOnClickListener(v -> {
+            ReminderScheduler.scheduleSnooze(this, 10, rule.title, rule.id);
+            finish();
+        });
+        LinearLayout.LayoutParams snoozeParams = new LinearLayout.LayoutParams(-1, dp(48));
+        snoozeParams.topMargin = dp(8);
+        root.addView(snooze, snoozeParams);
+    }
+
     private void beginDoing() {
         if (ruleId == ReminderSettings.ROUTINE_SLEEP_ID) {
+            ReminderReceiver.stopAlarmVibration(this, "bedtime action selected");
             SleepMode.acknowledge(this, action);
             return;
         }
@@ -279,6 +336,7 @@ public final class ReminderActivity extends Activity {
         String note = completionNote == null ? "" : completionNote.getText().toString().trim();
         ReminderRecord.finish(this, sessionId, action, ReminderRecord.KIND_DONE, startedAt, ended, note);
         for (ReminderSettings.Rule rule : ReminderSettings.scheduledRules(this)) {
+            if (!rule.isBodyModule()) continue;
             if (rule.title.equals(action)) {
                 ReminderSettings.markCompleted(this, rule.id, rule.dailyTarget);
                 ReminderScheduler.resetNext(this, rule.id);

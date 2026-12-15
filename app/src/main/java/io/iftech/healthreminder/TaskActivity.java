@@ -1584,7 +1584,7 @@ public final class TaskActivity extends Activity {
         TextView more = text("⋯", 18, UiPalette.MUTED, true);
         more.setGravity(Gravity.CENTER);
         more.setPadding(dp(8), 0, dp(2), 0);
-        more.setContentDescription("微习惯菜单：颜色、编辑、删除");
+        more.setContentDescription("微习惯菜单：单独提醒、颜色、编辑、删除");
         more.setOnClickListener(v -> showHabitMenu(habit));
         LinearLayout.LayoutParams moreParams = new LinearLayout.LayoutParams(-2, dp(30));
         moreParams.leftMargin = dp(4);
@@ -1640,17 +1640,21 @@ public final class TaskActivity extends Activity {
         picker.show();
     }
 
-    /** 微习惯长按菜单：改颜色 / 编辑 / 删除。 */
+    /** 微习惯长按菜单：单独提醒 / 改颜色 / 编辑 / 删除。 */
     private void showHabitMenu(final Habits.Habit habit) {
-        FormKit.options(this, habit.title, new String[]{"颜色", "编辑", "删除"}, 2, which -> {
+        String remindLabel = SingleReminder.habitEnabled(this, habit.id)
+                ? "单独提醒 · 已开" : "单独提醒";
+        FormKit.options(this, habit.title, new String[]{remindLabel, "颜色", "编辑", "删除"}, 3, which -> {
             if (which == 0) {
+                SingleReminderDialog.showHabit(this, habit, this::reload);
+            } else if (which == 1) {
                 AlertDialog picker = ItemColorPicker.build(this, habit.color, kind -> {
                     habit.color = kind;
                     Habits.update(this, habit);
                     reload();
                 });
                 picker.show();
-            } else if (which == 1) {
+            } else if (which == 2) {
                 openHabitEditor(habit);
             } else {
                 new AlertDialog.Builder(this)

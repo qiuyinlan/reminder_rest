@@ -200,6 +200,12 @@ public final class ReminderReceiver extends BroadcastReceiver {
             ReminderSettings.deleteRule(context, ruleId);
             return;
         }
+        if (SingleReminder.isDoneToday(context, currentRule)) {
+            ReminderScheduler.cancelSnooze(context, ruleId);
+            ReminderScheduler.resetNext(context, ruleId);
+            scheduleNextSafely(context, ruleId);
+            return;
+        }
         // 闹钟里带的标题可能来自很早以前的规则（删除后 id 被回收/单次闹钟残留），
         // 以当前规则为准，避免弹出已经删掉的任务名。
         if (action != null && !action.equals(currentRule.title)) {

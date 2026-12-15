@@ -22,8 +22,13 @@ final class SleepMode {
         SharedPreferences p = prefs(c);
         long now = System.currentTimeMillis();
         long start = p.getLong("start", 0), end = p.getLong("end", 0);
-        if (start <= 0 || now < start || now >= end || end - start > MAX_DURATION
-                || p.getInt("boot", -2) != boot(c)) return 0;
+        if (start <= 0) return 0;
+        if (now < start || now >= end || end - start > MAX_DURATION
+                || android.os.SystemClock.elapsedRealtime() >= p.getLong("elapsed_end", 0)
+                || p.getInt("boot", -2) != boot(c)) {
+            p.edit().remove("start").remove("end").putBoolean("blocking", false).apply();
+            return 0;
+        }
         return end;
     }
     static boolean active(Context c) { return endAt(c) > 0; }
@@ -76,8 +81,9 @@ final class SleepMode {
             for (ReminderSettings.Rule rule : ReminderSettings.routineRules(a)) {
                 if (rule.id == ReminderSettings.ROUTINE_WAKE_ID) { wake = rule; break; }
             }
-            prefs(a).edit().putLong("start", now)
-                    .putLong("end", cutoff(wake, now))
+            long end = cutoff(wake, now);
+            prefs(a).edit().putLong("start", now).putLong("end", end)
+                    .putLong("elapsed_end", android.os.SystemClock.elapsedRealtime() + end - now)
                     .putInt("boot", boot(a)).putBoolean("blocking", ready).apply();
             ReminderRecord.finish(a, "bedtime-" + now, action, ReminderRecord.KIND_BEDTIME,
                     now, now, "准备睡觉（非实际入睡）");

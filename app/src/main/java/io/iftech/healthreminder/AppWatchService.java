@@ -100,7 +100,7 @@ public final class AppWatchService extends AccessibilityService {
                 || !event.getClassName().toString().startsWith(getPackageName() + "."))) return;
         foreground = packageName;
         refreshSleep();
-        if (SleepMode.active(this) || !interactive()) return;
+        if (SleepMode.blocking(this) || !interactive()) return;
         long now = System.currentTimeMillis();
         if (!ReminderSettings.blockEnabled(this)
                 || !ReminderSettings.isWithinWindow(this, now)

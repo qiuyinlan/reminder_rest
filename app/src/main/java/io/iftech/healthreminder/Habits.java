@@ -124,9 +124,11 @@ final class Habits {
             }
         }
         save(context, habits, null);
+        SingleReminder.syncHabit(context, habit);
     }
 
     static void delete(Context context, int habitId) {
+        SingleReminder.removeHabit(context, habitId);
         List<Habit> habits = all(context);
         List<Habit> filtered = new ArrayList<>();
         for (Habit h : habits) {
@@ -188,6 +190,7 @@ final class Habits {
                 }
             }
             prefs.edit().putString(key, obj.toString()).apply();
+            SingleReminder.onHabitCompletion(context, habitId, done);
         } catch (JSONException ignored) { }
     }
 

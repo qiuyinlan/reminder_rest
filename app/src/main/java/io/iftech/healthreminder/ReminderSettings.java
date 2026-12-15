@@ -26,6 +26,8 @@ final class ReminderSettings {
     static final String MODULE_BOARD = "board";
     /** 每日复盘：一条固定规则 + 每天一句话，不混进事项列表。 */
     static final String MODULE_REVIEW = "review";
+    /** 微习惯单独提醒：只有用户显式配置后才存在，默认微习惯不排闹钟。 */
+    static final String MODULE_HABIT = "habit";
     static final String KEY_ENABLED = "enabled";
     private static final String PREFS = "reminder_settings";
     private static final String RULES_KEY = "reminder_rules_v2";
@@ -165,6 +167,7 @@ final class ReminderSettings {
         boolean isTaskAllModule() { return MODULE_TASK_ALL.equals(module); }
         boolean isSubtaskModule() { return MODULE_SUBTASK.equals(module); }
         boolean isReviewModule() { return MODULE_REVIEW.equals(module); }
+        boolean isHabitModule() { return MODULE_HABIT.equals(module); }
 
         /** 单次提醒（指定日期时间，只响一次）。 */
         boolean isOnceSchedule() { return onceAt > 0L; }
@@ -366,10 +369,10 @@ final class ReminderSettings {
                 || "habit".equals(module);
     }
 
-    /** 只有这几个模块的规则要排闹钟；白板 / 子任务 / 微习惯不单独响。 */
+    /** 可排闹钟的模块：微习惯只有用户单独配置的规则才存在，其余遗留模块不响。 */
     static boolean schedulesAlarm(Rule rule) {
         return rule.isBodyModule() || rule.isTaskModule()
-                || rule.isTaskAllModule() || rule.isReviewModule();
+                || rule.isTaskAllModule() || rule.isReviewModule() || rule.isHabitModule();
     }
 
     /** 清掉没有界面入口的遗留规则：典型是卡片模块删除后还挂着的每日 9 点提醒。 */
@@ -458,6 +461,7 @@ final class ReminderSettings {
         for (Rule previous : previousRules) {
             Rule updated = findRule(rules, previous.id);
             if (updated == null || !sameRule(previous, updated)) {
+                if (updated == null) SingleReminder.removeBody(context, previous.id);
                 ReminderScheduler.cancelRule(context, previous.id);
             }
         }
@@ -525,6 +529,7 @@ final class ReminderSettings {
     }
 
     static void deleteRule(Context context, int ruleId) {
+        SingleReminder.removeBody(context, ruleId);
         List<Rule> all = new ArrayList<>(rules(context));
         String title = "";
         for (int i = all.size() - 1; i >= 0; i--) {
@@ -694,6 +699,7 @@ final class ReminderSettings {
         // 掉回未达标，完成时间也跟着撤掉，不然复盘里会显示一条假的完成
         if (count < target) editor.remove(doneAtKey(ruleId, now));
         editor.apply();
+        if (count < target) SingleReminder.onOwnerCompletion(context, ruleId);
     }
 
     static boolean markCompleted(Context context, int ruleId, int target) {
@@ -704,6 +710,7 @@ final class ReminderSettings {
         // 达标那一刻记下时间，复盘复制时用
         if (count >= Math.max(1, target)) editor.putLong(doneAtKey(ruleId, now), now);
         editor.apply();
+        if (count >= target) SingleReminder.onOwnerCompletion(context, ruleId);
         // 游戏化：任意一项完成就记一笔「今天有坚持」
         if (GameSettings.isEnabled(context)) {
             GameProgress.markGlobalComplete(context, GameProgress.dayStart(System.currentTimeMillis()));

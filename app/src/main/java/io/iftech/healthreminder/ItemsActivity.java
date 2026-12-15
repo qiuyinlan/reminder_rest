@@ -231,6 +231,14 @@ public final class ItemsActivity extends Activity {
             count.setPadding(dp(9), dp(5), dp(9), dp(5));
             count.setBackground(round(ruleTint(rule), 10));
             titleLine.addView(count);
+            TextView more = text("⋯", 18, MUTED, true);
+            more.setGravity(Gravity.CENTER);
+            more.setPadding(dp(7), 0, dp(2), 0);
+            more.setContentDescription("事项菜单：单独提醒、编辑、删除");
+            more.setOnClickListener(v -> showItemMenu(rule));
+            LinearLayout.LayoutParams moreParams = new LinearLayout.LayoutParams(-2, dp(34));
+            moreParams.leftMargin = dp(3);
+            titleLine.addView(more, moreParams);
             details.addView(titleLine);
             ProgressBar itemProgress = progressBar(rule.dailyTarget, done, ruleInk(rule));
             LinearLayout.LayoutParams itemProgressParams = new LinearLayout.LayoutParams(-1, dp(4));
@@ -449,7 +457,43 @@ public final class ItemsActivity extends Activity {
         return background;
     }
 
+    /** 事项行尾菜单：单独提醒 / 编辑 / 删除。复盘条目不提供单独提醒。 */
+    private void showItemMenu(final ReminderSettings.Rule rule) {
+        boolean canSingle = rule.isBodyModule();
+        if (!canSingle) {
+            FormKit.options(this, rule.title, new String[]{"编辑", "删除"}, 1, which -> {
+                if (which == 0) editRule(rule);
+                else confirmDeleteItem(rule);
+            });
+            return;
+        }
+        String remindLabel = SingleReminder.bodyEnabled(this, rule.id)
+                ? "单独提醒 · 已开" : "单独提醒";
+        FormKit.options(this, rule.title, new String[]{remindLabel, "编辑", "删除"}, 2, which -> {
+            if (which == 0) {
+                SingleReminderDialog.showBody(this, rule, this::renderItems);
+            } else if (which == 1) {
+                editRule(rule);
+            } else {
+                confirmDeleteItem(rule);
+            }
+        });
+    }
+
+    private void confirmDeleteItem(final ReminderSettings.Rule rule) {
+        FormKit.showStyled(this, new AlertDialog.Builder(this)
+                .setTitle("删除事项？")
+                .setMessage(rule.title)
+                .setNegativeButton("取消", null)
+                .setPositiveButton("删除", (dialog, clicked) -> {
+                    ReminderSettings.deleteRule(this, rule.id);
+                    renderItems();
+                })
+                .create());
+    }
+
     private String scheduleSummary(ReminderSettings.Rule rule) {
+        rule = SingleReminder.effective(this, rule);
         if (!rule.specificTimeMode) {
             return MainActivity.clock(rule.start) + " - " + MainActivity.clock(rule.end)
                     + "  ·  " + intervalText(rule.intervalSeconds);
