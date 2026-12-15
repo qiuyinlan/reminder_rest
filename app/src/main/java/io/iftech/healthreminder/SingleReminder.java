@@ -12,10 +12,10 @@ import java.util.List;
 import java.util.TreeSet;
 
 /**
- * 事项（module=body）和微习惯的「单独提醒」。
+ * 事项（module=body）、任务（module=task）和微习惯的「单独提醒」。
  *
- * 事项单独提醒只覆盖该事项的排期，规则 id 不变，所以完成计数、删除和原有提醒都不需要另建一条规则；
- * 未开启时不保存覆盖，原提醒完全照旧。微习惯原本没有排期，开启后才创建一条 module=habit 的规则。
+ * 事项/任务单独提醒只覆盖原规则的排期，规则 id 不变，所以完成计数、删除和原有提醒都不需要另建一条规则；
+ * 未开启或关闭时不用覆盖，原提醒完全照旧。微习惯原本没有排期，开启后才创建一条 module=habit 的规则。
  */
 final class SingleReminder {
     /** 微习惯单独提醒规则的 id 区间，避开任务 id 和 Habits.parentId（专注槽位也用那个 id）。 */
@@ -88,8 +88,17 @@ final class SingleReminder {
         return "body_" + ruleId;
     }
 
+    private static String taskKey(int ruleId) {
+        return "task_" + ruleId;
+    }
+
     private static Spec storedBody(Context context, int ruleId) {
         String json = prefs(context).getString(bodyKey(ruleId), null);
+        return json == null ? null : fromJson(json);
+    }
+
+    private static Spec storedTask(Context context, int ruleId) {
+        String json = prefs(context).getString(taskKey(ruleId), null);
         return json == null ? null : fromJson(json);
     }
 
@@ -130,8 +139,74 @@ final class SingleReminder {
         prefs(context).edit().remove(bodyKey(ruleId)).apply();
     }
 
+    static boolean taskEnabled(Context context, int ruleId) {
+        Spec spec = storedTask(context, ruleId);
+        return spec != null && spec.enabled;
+    }
+
+    /** 没有保存过覆盖时，用任务当前排期预填一份，但默认开关仍是关的。 */
+    static Spec loadTaskForDialog(Context context, ReminderSettings.Rule rule) {
+        Spec stored = storedTask(context, rule.id);
+        if (stored != null) {
+            normalize(stored);
+            return stored;
+        }
+        Spec spec = new Spec();
+        spec.enabled = false;
+        if (rule.isOnceSchedule()) {
+            spec.specificTimeMode = true;
+            if (!rule.timePointsSeconds.isEmpty()) {
+                spec.timePointsSeconds.addAll(rule.timePointsSeconds);
+            } else {
+                java.util.Calendar cal = java.util.Calendar.getInstance();
+                cal.setTimeInMillis(rule.onceAt);
+                spec.timePointsSeconds.add(cal.get(java.util.Calendar.HOUR_OF_DAY) * 3600
+                        + cal.get(java.util.Calendar.MINUTE) * 60);
+            }
+        } else if (rule.specificTimeMode) {
+            spec.specificTimeMode = true;
+            spec.timePointsSeconds.addAll(rule.timePointsSeconds);
+        } else {
+            spec.specificTimeMode = false;
+            spec.intervalSeconds = Math.max(1, rule.intervalSeconds);
+        }
+        normalize(spec);
+        return spec;
+    }
+
+    private static void writeTask(Context context, int ruleId, Spec spec) {
+        try {
+            prefs(context).edit().putString(taskKey(ruleId), toJson(spec).toString()).apply();
+        } catch (JSONException ignored) { }
+    }
+
+    static void saveTask(Context context, int ruleId, Spec spec) {
+        normalize(spec);
+        writeTask(context, ruleId, spec);
+        ReminderScheduler.cancelSnooze(context, ruleId);
+        ReminderScheduler.resetNext(context, ruleId);
+        ReminderScheduler.update(context);
+    }
+
+    /** 只清覆盖配置；规则本身的闹钟由调用方（删除规则/关闭全部）负责取消。 */
+    static void removeTask(Context context, int ruleId) {
+        prefs(context).edit().remove(taskKey(ruleId)).apply();
+    }
+
+    static boolean taskDoneToday(Context context, ReminderSettings.Rule rule) {
+        if (rule == null) return false;
+        return ReminderRecord.completedOn(context, ReminderSettings.MODULE_TASK, rule.title,
+                ReminderRecord.dayStart(System.currentTimeMillis()));
+    }
+
     static ReminderSettings.Rule effective(Context context, ReminderSettings.Rule rule) {
-        if (rule == null || !rule.isBodyModule()) return rule;
+        if (rule == null) return null;
+        if (rule.isBodyModule()) return effectiveBody(context, rule);
+        if (rule.isTaskModule()) return effectiveTask(context, rule);
+        return rule;
+    }
+
+    private static ReminderSettings.Rule effectiveBody(Context context, ReminderSettings.Rule rule) {
         Spec spec = storedBody(context, rule.id);
         if (spec == null || !spec.enabled) return rule;
         normalize(spec);
@@ -144,6 +219,37 @@ final class SingleReminder {
         } else {
             changed = ReminderSettings.Rule.withIntervalSeconds(rule.id, rule.title, 0, 0,
                     spec.intervalSeconds, rule.dailyTarget, rule.remindAfterTarget, rule.enabled);
+        }
+        return changed.withModule(rule.module)
+                .withDeck(rule.deckId, rule.quiz)
+                .withStep(rule.step)
+                .withCategory(rule.categoryId)
+                .withIcon(rule.icon)
+                .withColor(rule.color)
+                .withOverlayArtwork(rule.overlayArtwork)
+                .withReminderMessage(rule.reminderMessage);
+    }
+
+    /** 任务覆盖排期：保留任务的重复方式（单次日期/每周星期），只换时间点或间隔。 */
+    private static ReminderSettings.Rule effectiveTask(Context context, ReminderSettings.Rule rule) {
+        Spec spec = storedTask(context, rule.id);
+        if (spec == null || !spec.enabled) return rule;
+        normalize(spec);
+        if (spec.specificTimeMode && spec.timePointsSeconds.isEmpty()) return rule;
+        int daysMask = 0;
+        long onceAt = 0L;
+        if (rule.isOnceSchedule()) onceAt = rule.onceAt;
+        else if (rule.isWeeklySchedule()) daysMask = rule.daysMask;
+        ReminderSettings.Rule changed;
+        if (spec.specificTimeMode) {
+            changed = ReminderSettings.Rule.withSpecificTimes(rule.id, rule.title, 0, 0,
+                    86400, spec.timePointsSeconds, rule.dailyTarget, rule.remindAfterTarget, true)
+                    .withSchedule(true, spec.timePointsSeconds, daysMask, onceAt);
+        } else {
+            ArrayList<Integer> noPoints = new ArrayList<>();
+            changed = ReminderSettings.Rule.withIntervalSeconds(rule.id, rule.title, 0, 0,
+                    spec.intervalSeconds, rule.dailyTarget, rule.remindAfterTarget, true)
+                    .withSchedule(false, noPoints, daysMask, onceAt);
         }
         return changed.withModule(rule.module)
                 .withDeck(rule.deckId, rule.quiz)
@@ -246,6 +352,9 @@ final class SingleReminder {
             return ReminderSettings.completedToday(context, rule.id) >= rule.dailyTarget
                     && !rule.remindAfterTarget;
         }
+        if (rule.isTaskModule()) {
+            return taskEnabled(context, rule.id) && taskDoneToday(context, rule);
+        }
         return false;
     }
 
@@ -258,10 +367,13 @@ final class SingleReminder {
         ReminderScheduler.update(context);
     }
 
-    /** 事项完成或撤销完成：只有开了单独提醒的事项才需要立即重算倒计时。 */
+    /** 事项/任务完成或撤销完成：只有开了单独提醒的才需要立即重算倒计时。 */
     static void onOwnerCompletion(Context context, int ruleId) {
         ReminderSettings.Rule rule = ReminderSettings.ruleById(context, ruleId);
-        if (rule == null || !rule.isBodyModule() || !bodyEnabled(context, ruleId)) return;
+        if (rule == null) return;
+        boolean single = rule.isBodyModule() ? bodyEnabled(context, ruleId)
+                : rule.isTaskModule() && taskEnabled(context, ruleId);
+        if (!single) return;
         ReminderScheduler.cancelSnooze(context, ruleId);
         ReminderScheduler.resetNext(context, ruleId);
         ReminderScheduler.update(context);
@@ -273,6 +385,8 @@ final class SingleReminder {
         for (ReminderSettings.Rule rule : ReminderSettings.rules(context)) {
             if (rule.isBodyModule()) {
                 if (bodyEnabled(context, rule.id)) result.add(rule);
+            } else if (rule.isTaskModule()) {
+                if (taskEnabled(context, rule.id)) result.add(rule);
             } else if (rule.isHabitModule() && rule.enabled && habitForRule(context, rule.id) != null) {
                 result.add(rule);
             }

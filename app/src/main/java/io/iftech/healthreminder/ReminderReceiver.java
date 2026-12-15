@@ -89,7 +89,7 @@ public final class ReminderReceiver extends BroadcastReceiver {
         int ruleId = receivedRuleId;
         ReminderSettings.Rule rule = null;
         for (ReminderSettings.Rule candidate : ReminderSettings.scheduledRules(context)) {
-            if (candidate.id == ruleId && candidate.enabled) { rule = candidate; break; }
+            if (candidate.id == ruleId && ReminderSettings.active(context, candidate)) { rule = candidate; break; }
         }
         if (rule == null) {
             Log.w(TAG, "ignored alarm with no enabled rule=" + ruleId);
@@ -164,7 +164,7 @@ public final class ReminderReceiver extends BroadcastReceiver {
 
     private static boolean hasEnabledRule(Context context, int ruleId, String action) {
         for (ReminderSettings.Rule rule : ReminderSettings.scheduledRules(context)) {
-            if (!rule.enabled) continue;
+            if (!ReminderSettings.active(context, rule)) continue;
             if (ruleId >= 0 ? rule.id == ruleId : rule.title.equals(action)) return true;
         }
         return false;
@@ -182,7 +182,7 @@ public final class ReminderReceiver extends BroadcastReceiver {
         // rule. Re-check persistence before opening any notification or overlay.
         ReminderSettings.Rule currentRule = null;
         for (ReminderSettings.Rule candidate : ReminderSettings.scheduledRules(context)) {
-            if (candidate.id == ruleId && candidate.enabled) {
+            if (candidate.id == ruleId && ReminderSettings.active(context, candidate)) {
                 currentRule = candidate;
                 break;
             }

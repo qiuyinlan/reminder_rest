@@ -17,23 +17,32 @@ import android.widget.Toast;
 
 import java.util.List;
 
-/** 微习惯和事项共用的「单独提醒」编辑器：具体时间点或每隔 N 分钟。 */
+/** 微习惯、事项和任务共用的「单独提醒」编辑器：具体时间点或每隔 N 分钟。 */
 final class SingleReminderDialog {
+    private static final int KIND_BODY = 0;
+    private static final int KIND_HABIT = 1;
+    private static final int KIND_TASK = 2;
+
     private SingleReminderDialog() { }
 
     static void showBody(Activity activity, ReminderSettings.Rule rule, Runnable onSaved) {
         show(activity, rule.title, SingleReminder.loadBodyForDialog(activity, rule.id),
-                false, rule.id, null, onSaved);
+                KIND_BODY, rule.id, null, false, onSaved);
     }
 
     static void showHabit(Activity activity, Habits.Habit habit, Runnable onSaved) {
         show(activity, habit.title, SingleReminder.loadHabitForDialog(activity, habit.id),
-                true, habit.id, habit, onSaved);
+                KIND_HABIT, habit.id, habit, false, onSaved);
+    }
+
+    static void showTask(Activity activity, ReminderSettings.Rule task, Runnable onSaved) {
+        show(activity, task.title, SingleReminder.loadTaskForDialog(activity, task),
+                KIND_TASK, task.id, null, task.isOnceSchedule(), onSaved);
     }
 
     private static void show(final Activity activity, final String ownerTitle,
-                             final SingleReminder.Spec spec, final boolean isHabit,
-                             final int ownerId, final Habits.Habit habit,
+                             final SingleReminder.Spec spec, final int kind,
+                             final int ownerId, final Habits.Habit habit, final boolean oneOff,
                              final Runnable onSaved) {
         final Context ctx = activity;
         final List<Integer> points = spec.timePointsSeconds;
@@ -50,10 +59,17 @@ final class SingleReminderDialog {
         LinearLayout.LayoutParams enableParams = new LinearLayout.LayoutParams(-1, dp(ctx, 48));
         enableParams.topMargin = dp(ctx, 4);
         form.addView(enable, enableParams);
-        TextView hint = FormKit.text(ctx, isHabit
-                ? "开启后按下面的时间提醒打卡；关闭后不再单独提醒。"
-                : "开启后按下面的时间提醒，事项原提醒暂不响；关闭后恢复原提醒时间。",
-                12, UiPalette.MUTED, false);
+        String hintText;
+        if (kind == KIND_HABIT) {
+            hintText = "开启后按下面的时间提醒打卡；关闭后不再单独提醒。";
+        } else if (kind == KIND_TASK) {
+            hintText = oneOff
+                    ? "开启后只在任务当天按下面的时间提醒，原提醒暂不响；关闭后恢复原提醒时间。"
+                    : "开启后按下面的时间提醒，任务原提醒暂不响；关闭后恢复原提醒时间。";
+        } else {
+            hintText = "开启后按下面的时间提醒，事项原提醒暂不响；关闭后恢复原提醒时间。";
+        }
+        TextView hint = FormKit.text(ctx, hintText, 12, UiPalette.MUTED, false);
         hint.setLineSpacing(dp(ctx, 2), 1f);
         form.addView(hint);
 
@@ -132,7 +148,10 @@ final class SingleReminderDialog {
         intervalRow.addView(minutesInput, inputParams);
         intervalRow.addView(FormKit.text(ctx, "分钟", 15, UiPalette.INK, false));
         intervalSection.addView(intervalRow);
-        TextView intervalHint = FormKit.text(ctx, "全天循环；系统省电可能延迟，不保证精确到分钟。",
+        TextView intervalHint = FormKit.text(ctx,
+                kind == KIND_TASK && oneOff
+                        ? "只在任务当天循环；系统省电可能延迟，不保证精确到分钟。"
+                        : "全天循环；系统省电可能延迟，不保证精确到分钟。",
                 11, UiPalette.MUTED, false);
         intervalHint.setPadding(0, dp(ctx, 6), 0, 0);
         intervalSection.addView(intervalHint);
@@ -193,7 +212,8 @@ final class SingleReminderDialog {
                         }
                     }
                     spec.sortAndDedup();
-                    if (isHabit) SingleReminder.saveHabit(ctx, habit, spec);
+                    if (kind == KIND_HABIT) SingleReminder.saveHabit(ctx, habit, spec);
+                    else if (kind == KIND_TASK) SingleReminder.saveTask(ctx, ownerId, spec);
                     else SingleReminder.saveBody(ctx, ownerId, spec);
                     dialog.dismiss();
                     if (onSaved != null) onSaved.run();

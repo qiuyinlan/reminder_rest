@@ -35,7 +35,7 @@ final class ReminderScheduler {
         if (sessionRuleId >= 0) {
             boolean sessionRuleEnabled = false;
             for (ReminderSettings.Rule rule : rules) {
-                if (rule.id == sessionRuleId && rule.enabled) {
+                if (rule.id == sessionRuleId && ReminderSettings.active(context, rule)) {
                     sessionRuleEnabled = true;
                     break;
                 }
@@ -47,7 +47,7 @@ final class ReminderScheduler {
         for (ReminderSettings.Rule rule : rules) {
             alarms.cancel(pendingIntent(context, rule.id, null));
             alarms.cancel(pendingIntent(context, rule.id, rule.title));
-            if (!enabled || !rule.enabled) cancelSnooze(context, rule.id);
+            if (!enabled || !ReminderSettings.active(context, rule)) cancelSnooze(context, rule.id);
         }
         if (!enabled) {
             cancelSnooze(context, -1);
@@ -60,7 +60,7 @@ final class ReminderScheduler {
             return;
         }
         for (ReminderSettings.Rule rule : rules) {
-            if (rule.enabled) {
+            if (ReminderSettings.active(context, rule)) {
                 if (!ReminderSettings.schedulesAlarm(rule)) {
                     // 白板 / 子任务 / 未知模块：不排闹钟，顺手把旧闹钟清掉。
                     alarms.cancel(pendingIntent(context, rule.id, null));
@@ -108,7 +108,7 @@ final class ReminderScheduler {
     static void refreshSchedulesForClockChange(Context context) {
         android.content.SharedPreferences.Editor editor = schedulePrefs(context).edit();
         for (ReminderSettings.Rule rule : ReminderSettings.scheduledRules(context)) {
-            if (rule.enabled) {
+            if (ReminderSettings.active(context, rule)) {
                 editor.putLong(scheduleKey(rule.id), calculateNext(context, rule))
                         .remove(remainingKey(rule.id));
             } else {
@@ -195,7 +195,7 @@ final class ReminderScheduler {
         android.content.SharedPreferences.Editor editor = schedulePrefs(context).edit()
                 .putBoolean(KEY_SCREEN_OFF_PAUSED, true);
         for (ReminderSettings.Rule rule : ReminderSettings.scheduledRules(context)) {
-            if (!rule.enabled) {
+            if (!ReminderSettings.active(context, rule)) {
                 editor.remove(remainingKey(rule.id)).remove(snoozeRemainingKey(rule.id));
                 continue;
             }
@@ -225,7 +225,7 @@ final class ReminderScheduler {
         android.content.SharedPreferences prefs = schedulePrefs(context);
         android.content.SharedPreferences.Editor editor = prefs.edit().putBoolean(KEY_SCREEN_OFF_PAUSED, false);
         for (ReminderSettings.Rule rule : ReminderSettings.scheduledRules(context)) {
-            if (!rule.enabled || !ReminderSettings.schedulesAlarm(rule)) {
+            if (!ReminderSettings.active(context, rule) || !ReminderSettings.schedulesAlarm(rule)) {
                 editor.remove(remainingKey(rule.id)).remove(snoozeRemainingKey(rule.id));
                 continue;
             }
@@ -270,7 +270,7 @@ final class ReminderScheduler {
         if (alarms == null) return;
         long now = System.currentTimeMillis();
         for (ReminderSettings.Rule rule : ReminderSettings.scheduledRules(context)) {
-            if (!rule.enabled || !ReminderSettings.schedulesAlarm(rule)) continue;
+            if (!ReminderSettings.active(context, rule) || !ReminderSettings.schedulesAlarm(rule)) continue;
             long next = scheduledAt(context, rule.id);
             if (next <= now) next = calculateNext(context, rule);
             setScheduledAt(context, rule.id, next);
@@ -290,7 +290,7 @@ final class ReminderScheduler {
 
     static void scheduleNext(Context context, int ruleId) {
         for (ReminderSettings.Rule rule : ReminderSettings.scheduledRules(context)) {
-            if (rule.id == ruleId && rule.enabled && ReminderSettings.enabled(context)
+            if (rule.id == ruleId && ReminderSettings.active(context, rule) && ReminderSettings.enabled(context)
                     && ReminderSettings.schedulesAlarm(rule)) {
                 scheduleNext(context, rule);
                 return;
@@ -332,6 +332,10 @@ final class ReminderScheduler {
     private static long calculateNext(Context context, ReminderSettings.Rule rule) {
         rule = SingleReminder.effective(context, rule);
         long now = System.currentTimeMillis();
+        if (rule.isTaskModule() && SingleReminder.taskEnabled(context, rule.id)
+                && SingleReminder.taskDoneToday(context, rule)) {
+            return nextTaskAfterDone(rule, now);
+        }
         if (rule.isHabitModule()) {
             Habits.Habit habit = SingleReminder.habitForRule(context, rule.id);
             if (habit == null) return 0L;
@@ -349,12 +353,20 @@ final class ReminderScheduler {
             return nextTime(rule, now);
         }
         if (rule.isOnceSchedule()) {
-            if (rule.onceAt > now) return rule.onceAt;
+            if (!rule.specificTimeMode) {
+                long next = nextOnceInterval(rule, now);
+                if (next > 0L) return next;
+                return overdueOnceAt(context, rule, now);
+            }
+            long next = nextOnceSpecificTime(rule, now);
+            if (next > 0L) return next;
+            if (rule.timePointsSeconds.isEmpty() && rule.onceAt > now) return rule.onceAt;
             // 单次任务的时间已经过去、又还没做：今天补一次提醒。
             // 以前这里直接返回 0，等于加完任务永远不响，看起来就是「任务不霸屏」。
             return overdueOnceAt(context, rule, now);
         }
         if (rule.isWeeklySchedule()) {
+            if (!rule.specificTimeMode) return nextWeeklyInterval(rule, now);
             return nextWeekly(rule, now);
         }
         if (!rule.remindAfterTarget && ReminderSettings.completedToday(context, rule.id) >= rule.dailyTarget) {
@@ -391,6 +403,76 @@ final class ReminderScheduler {
         schedulePrefs(context).edit().putString(key, today).apply();
         ReminderDebug.note(context, "单次任务已过期，补一次提醒 rule=" + rule.id + " title=" + rule.title);
         return now + 60_000L;
+    }
+
+    /** 单次任务当天按多个时间点提醒：只在任务日期内找下一个时间点。 */
+    private static long nextOnceSpecificTime(ReminderSettings.Rule rule, long now) {
+        List<Integer> points = rule.timePointsSeconds;
+        if (points.isEmpty()) return 0L;
+        long dayStart = ReminderRecord.dayStart(rule.onceAt);
+        long dayEnd = dayStart + 24 * 60 * 60 * 1000L;
+        if (now < dayStart) {
+            int first = Integer.MAX_VALUE;
+            for (int point : points) {
+                if (point >= 0 && point < 24 * 60 * 60) first = Math.min(first, point);
+            }
+            return first == Integer.MAX_VALUE ? 0L : dayStart + first * 1000L;
+        }
+        if (now >= dayEnd) return 0L;
+        long next = Long.MAX_VALUE;
+        for (int point : points) {
+            if (point < 0 || point >= 24 * 60 * 60) continue;
+            long candidate = dayStart + point * 1000L;
+            if (candidate > now) next = Math.min(next, candidate);
+        }
+        return next == Long.MAX_VALUE ? 0L : next;
+    }
+
+    /** 单次任务的间隔模式：只在任务当天从零点起每隔 N 分钟响，过完当天不再响。 */
+    private static long nextOnceInterval(ReminderSettings.Rule rule, long now) {
+        long dayStart = ReminderRecord.dayStart(rule.onceAt);
+        long dayEnd = dayStart + 24 * 60 * 60 * 1000L;
+        long intervalMs = Math.max(1, rule.intervalSeconds) * 1000L;
+        long base = Math.max(now, dayStart);
+        if (now >= dayEnd) return 0L;
+        long next = now < dayStart ? dayStart + intervalMs : base + intervalMs;
+        return next < dayEnd ? next : 0L;
+    }
+
+    /** 每周任务的间隔模式：只在命中的星期几从零点起循环，过了当天再等下一个命中日。 */
+    private static long nextWeeklyInterval(ReminderSettings.Rule rule, long nowMillis) {
+        long intervalMs = Math.max(1, rule.intervalSeconds) * 1000L;
+        Calendar base = Calendar.getInstance();
+        for (int dayOffset = 0; dayOffset <= 7; dayOffset++) {
+            base.setTimeInMillis(nowMillis);
+            base.add(Calendar.DAY_OF_YEAR, dayOffset);
+            if (!rule.matchesWeekday(base.get(Calendar.DAY_OF_WEEK))) continue;
+            Calendar start = (Calendar) base.clone();
+            start.set(Calendar.HOUR_OF_DAY, 0);
+            start.set(Calendar.MINUTE, 0);
+            start.set(Calendar.SECOND, 0);
+            start.set(Calendar.MILLISECOND, 0);
+            long dayStart = start.getTimeInMillis();
+            long dayEnd = dayStart + 24 * 60 * 60 * 1000L;
+            long from = Math.max(nowMillis, dayStart);
+            long next = from + intervalMs;
+            if (next < dayEnd) return next;
+        }
+        return 0L;
+    }
+
+    /** 任务开了单独提醒且今天已完成：重复任务跳到下一次，单次任务不再安排。 */
+    private static long nextTaskAfterDone(ReminderSettings.Rule rule, long now) {
+        if (rule.isOnceSchedule()) return 0L;
+        long tomorrow = ReminderRecord.dayStart(now) + 24 * 60 * 60 * 1000L;
+        if (rule.isWeeklySchedule()) {
+            if (!rule.specificTimeMode) return nextWeeklyInterval(rule, tomorrow);
+            return nextWeekly(rule, tomorrow);
+        }
+        if (rule.specificTimeMode && !rule.timePointsSeconds.isEmpty()) {
+            return ReminderScheduleMath.nextTime(rule.timePointsSeconds, now, true);
+        }
+        return nextTime(rule, tomorrow);
     }
 
     /** 微习惯今天不提醒或已打卡时，跳到下一个频率命中的日期起点。 */

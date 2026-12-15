@@ -245,7 +245,8 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
             item.setOrientation(LinearLayout.VERTICAL);
             item.setPadding(0, dp(12), 0, dp(12));
             LinearLayout titleLine = row();
-            TextView badge = label(rule.isHabitModule() ? "习惯" : "事项", 10, GREEN, true);
+            TextView badge = label(rule.isHabitModule() ? "习惯"
+                    : rule.isTaskModule() ? "任务" : "事项", 10, GREEN, true);
             badge.setPadding(dp(8), dp(3), dp(8), dp(3));
             badge.setBackground(round(UiPalette.PALE, 9));
             titleLine.addView(badge);
@@ -264,16 +265,24 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
                 @Override public void run() {
                     if (!countdown.isAttachedToWindow()) return;
                     long now = System.currentTimeMillis();
-                    if (!ReminderSettings.enabled(MainActivity.this) || !rule.enabled) {
+                    boolean taskSingle = rule.isTaskModule()
+                            && SingleReminder.taskEnabled(MainActivity.this, rule.id);
+                    if (!ReminderSettings.enabled(MainActivity.this)
+                            || !ReminderSettings.active(MainActivity.this, rule)) {
                         countdown.setText("已暂停");
                         countdown.setTextColor(MUTED);
+                    } else if (taskSingle && SingleReminder.taskDoneToday(MainActivity.this, rule)) {
+                        countdown.setText("今天已完成");
+                        countdown.setTextColor(GREEN);
                     } else {
                         long nextAt = ReminderScheduler.scheduledAt(MainActivity.this, rule.id);
-                        if (nextAt <= 0L && displayRule.specificTimeMode
+                        if (!rule.isTaskModule() && nextAt <= 0L && displayRule.specificTimeMode
                                 && !displayRule.timePointsSeconds.isEmpty()) {
                             nextAt = ReminderScheduleMath.nextTime(displayRule.timePointsSeconds, now, false);
                         }
-                        if (nextAt <= 0L) nextAt = ReminderScheduler.nextTime(displayRule, now);
+                        if (!rule.isTaskModule() && nextAt <= 0L) {
+                            nextAt = ReminderScheduler.nextTime(displayRule, now);
+                        }
                         if (nextAt <= now) {
                             ReminderScheduler.reconcileAfterScreenOn(MainActivity.this);
                             nextAt = ReminderScheduler.scheduledAt(MainActivity.this, rule.id);
@@ -290,7 +299,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
                 }
             });
             item.setOnClickListener(v -> {
-                if (rule.isHabitModule()) {
+                if (rule.isHabitModule() || rule.isTaskModule()) {
                     startActivity(new Intent(MainActivity.this, TaskActivity.class));
                 } else {
                     openItemEditor(rule.id);

@@ -369,6 +369,13 @@ final class ReminderSettings {
                 || "habit".equals(module);
     }
 
+    /** 规则当前是否在提醒：任务额外看「单独提醒」覆盖是否开启。 */
+    static boolean active(Context context, Rule rule) {
+        if (rule == null) return false;
+        if (rule.enabled) return true;
+        return rule.isTaskModule() && SingleReminder.taskEnabled(context, rule.id);
+    }
+
     /** 可排闹钟的模块：微习惯只有用户单独配置的规则才存在，其余遗留模块不响。 */
     static boolean schedulesAlarm(Rule rule) {
         return rule.isBodyModule() || rule.isTaskModule()
@@ -462,6 +469,7 @@ final class ReminderSettings {
             Rule updated = findRule(rules, previous.id);
             if (updated == null || !sameRule(previous, updated)) {
                 if (updated == null) SingleReminder.removeBody(context, previous.id);
+                if (updated == null || !updated.isTaskModule()) SingleReminder.removeTask(context, previous.id);
                 ReminderScheduler.cancelRule(context, previous.id);
             }
         }
@@ -530,6 +538,7 @@ final class ReminderSettings {
 
     static void deleteRule(Context context, int ruleId) {
         SingleReminder.removeBody(context, ruleId);
+        SingleReminder.removeTask(context, ruleId);
         List<Rule> all = new ArrayList<>(rules(context));
         String title = "";
         for (int i = all.size() - 1; i >= 0; i--) {

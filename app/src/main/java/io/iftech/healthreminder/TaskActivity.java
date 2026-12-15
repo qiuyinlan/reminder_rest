@@ -1004,7 +1004,7 @@ public final class TaskActivity extends Activity {
     private void confirmDisableAllTaskReminders() {
         int enabledCount = 0;
         for (ReminderSettings.Rule task : tasksAll()) {
-            if (task.enabled) enabledCount++;
+            if (ReminderSettings.active(this, task)) enabledCount++;
         }
         if (enabledCount == 0) {
             Toast.makeText(this, "现在没有开着的单独提醒", Toast.LENGTH_SHORT).show();
@@ -1017,7 +1017,8 @@ public final class TaskActivity extends Activity {
                 .setNegativeButton("取消", null)
                 .setPositiveButton("全部关闭", (d, w) -> {
                     for (ReminderSettings.Rule task : tasksAll()) {
-                        if (task.enabled) {
+                        if (ReminderSettings.active(this, task)) {
+                            SingleReminder.removeTask(this, task.id);
                             ReminderSettings.upsertRule(this, task.withEnabled(false));
                         }
                     }
@@ -2431,19 +2432,19 @@ public final class TaskActivity extends Activity {
     }
 
     private void showTaskMenu(final ReminderSettings.Rule task) {
-        String toggleLabel = task.enabled ? "关闭单独提醒" : "开启单独提醒";
+        String singleLabel = SingleReminder.taskEnabled(this, task.id)
+                ? "单独提醒 · 已开" : "单独提醒";
         FormKit.options(this, task.title.isEmpty() ? "未命名任务" : task.title,
                 new String[]{"改名字", "分类 · " + getCategoryName(task.categoryId),
                         "颜色 · " + ItemColorPicker.describe(task.color), "更改任务日期",
-                        toggleLabel, "删除任务"},
+                        singleLabel, "删除任务"},
                 5, which -> {
                     if (which == 0) renameTask(task);
                     else if (which == 1) changeCategory(task);
                     else if (which == 2) pickTaskColor(task);
                     else if (which == 3) pickTaskDate(task);
                     else if (which == 4) {
-                        ReminderSettings.upsertRule(this, task.withEnabled(!task.enabled));
-                        reload();
+                        SingleReminderDialog.showTask(this, task, this::reload);
                     } else confirmDelete(task);
                 });
     }
@@ -2529,8 +2530,9 @@ public final class TaskActivity extends Activity {
     }
 
     private String describe(ReminderSettings.Rule rule) {
-        String base = describeBase(rule);
-        return rule.enabled ? base : "未单独提醒 · 只在任务清单里出现";
+        ReminderSettings.Rule display = SingleReminder.effective(this, rule);
+        String base = describeBase(display);
+        return ReminderSettings.active(this, rule) ? base : "未单独提醒 · 只在任务清单里出现";
     }
 
     private String describeBase(ReminderSettings.Rule rule) {
