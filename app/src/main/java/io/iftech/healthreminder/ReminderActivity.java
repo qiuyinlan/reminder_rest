@@ -60,6 +60,11 @@ public final class ReminderActivity extends Activity {
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED | WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON);
         action = getIntent().getStringExtra("action");
         ruleId = getIntent().getIntExtra("rule_id", -1);
+        if (ruleId == ReminderSettings.ROUTINE_SLEEP_ID && SleepMode.active(this)) {
+            getWindow().clearFlags(WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON);
+            finish();
+            return;
+        }
         if (action == null) action = "歇一歇";
         setReminderSystemBarBackground();
         reasonFromOverlay = getIntent().getBooleanExtra("enter_reason", false);
@@ -74,7 +79,7 @@ public final class ReminderActivity extends Activity {
             return;
         }
         org.json.JSONObject pendingPrefs = ReminderRecord.pending(this);
-        if (pendingPrefs.optBoolean("waiting", false)) {
+        if (ruleId != ReminderSettings.ROUTINE_SLEEP_ID && pendingPrefs.optBoolean("waiting", false)) {
             action = pendingPrefs.optString("action", action);
             sessionId = pendingPrefs.optString("id", java.util.UUID.randomUUID().toString());
             startedAt = pendingPrefs.optLong("startedAt", System.currentTimeMillis());
@@ -82,7 +87,7 @@ public final class ReminderActivity extends Activity {
             showWaiting();
             return;
         }
-        if (getIntent().getBooleanExtra("begin_immediately", false)) {
+        if (ruleId != ReminderSettings.ROUTINE_SLEEP_ID && getIntent().getBooleanExtra("begin_immediately", false)) {
             beginDoing();
             return;
         }
@@ -113,7 +118,7 @@ public final class ReminderActivity extends Activity {
         pageScroll.addView(reminderCard, new ScrollView.LayoutParams(-1, -2));
         root.addView(pageScroll, new LinearLayout.LayoutParams(-1, 0, 1f));
 
-        TextView overline = text("哪怕做一秒，身体也会舒服一点！\n求求主人了。", 13, textColor, true);
+        TextView overline = text(ruleId == ReminderSettings.ROUTINE_SLEEP_ID ? "把今天放下，好好休息" : "哪怕做一秒，身体也会舒服一点！\n求求主人了。", 13, textColor, true);
         overline.setGravity(Gravity.CENTER);
         overline.setLineSpacing(dp(2), 1f);
         overline.setPadding(dp(14), dp(8), dp(14), dp(8));
@@ -141,7 +146,7 @@ public final class ReminderActivity extends Activity {
         pleaParams.topMargin = dp(10);
         reminderCard.addView(plea, pleaParams);
 
-        Button done = button("好啦，我去做", ReminderArtworkCatalog.sceneAccentColor(artworkId), Color.WHITE);
+        Button done = button(ruleId == ReminderSettings.ROUTINE_SLEEP_ID ? "准备睡觉" : "好啦，我去做", ReminderArtworkCatalog.sceneAccentColor(artworkId), Color.WHITE);
         done.setOnClickListener(v -> beginDoing());
         root.addView(done, new LinearLayout.LayoutParams(-1, dp(54)));
         TextView snooze = text("临时有事，稍后提醒我", 15, textColor, true);
@@ -158,9 +163,14 @@ public final class ReminderActivity extends Activity {
         LinearLayout.LayoutParams snoozeParams = new LinearLayout.LayoutParams(-1, dp(48));
         snoozeParams.topMargin = dp(8);
         root.addView(snooze, snoozeParams);
+        if (ruleId == ReminderSettings.ROUTINE_SLEEP_ID && getIntent().getBooleanExtra("begin_immediately", false)) beginDoing();
     }
 
     private void beginDoing() {
+        if (ruleId == ReminderSettings.ROUTINE_SLEEP_ID) {
+            SleepMode.acknowledge(this, action);
+            return;
+        }
         ReminderReceiver.stopAlarmVibration(this, "user started reminder action");
         waiting = true;
         sessionId = java.util.UUID.randomUUID().toString();

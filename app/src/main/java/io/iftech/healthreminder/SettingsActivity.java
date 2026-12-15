@@ -35,11 +35,13 @@ public final class SettingsActivity extends Activity {
     /** 从「去开启悬浮窗」离开设置页，回来后自动打开锁屏任务卡。 */
     private boolean pendingLockScreenEnable;
     private TextView lockScreenDetail;
+    private TextView sleepModeDetail;
 
     @Override protected void onResume() {
         super.onResume();
         AppUpdateManager.resumePendingInstall(this);
         updateLockScreenCardDetail();
+        if (sleepModeDetail != null) sleepModeDetail.setText(SleepMode.status(this));
         if (pendingLockScreenEnable && LockScreenCardService.canUseFullScreen(this)
                 && Settings.canDrawOverlays(this)) {
             pendingLockScreenEnable = false;
@@ -607,6 +609,10 @@ public final class SettingsActivity extends Activity {
         card.addView(onlyWhenUsed, new LinearLayout.LayoutParams(-1, dp(52)));
         card.addView(dividerLine());
 
+        LinearLayout sleepRow = settingRow("睡眠拦截", SleepMode.status(this), () -> SleepMode.configure(this));
+        sleepModeDetail = (TextView) ((LinearLayout) sleepRow.getChildAt(0)).getChildAt(1);
+        card.addView(sleepRow);
+        card.addView(dividerLine());
         card.addView(settingRow("白名单应用",
                 ReminderSettings.whitelist(this).size() + " 个 · 不统计也不拦截",
                 () -> startActivity(new Intent(this, AppPickerActivity.class))));

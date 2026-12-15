@@ -37,6 +37,11 @@ public final class ReminderReceiver extends BroadcastReceiver {
         }
         boolean snooze = intent != null && intent.getBooleanExtra("snooze", false);
         int receivedRuleId = intent == null ? -1 : intent.getIntExtra("rule_id", -1);
+        if (receivedRuleId == ReminderSettings.ROUTINE_SLEEP_ID && SleepMode.active(context)) {
+            ReminderScheduler.cancelSnooze(context, receivedRuleId);
+            scheduleNextSafely(context, receivedRuleId);
+            return;
+        }
         PowerManager power = (PowerManager) context.getSystemService(Context.POWER_SERVICE);
         KeyguardManager keyguard = (KeyguardManager) context.getSystemService(Context.KEYGUARD_SERVICE);
         boolean keyguardLocked = keyguard != null && keyguard.isKeyguardLocked();
@@ -172,6 +177,7 @@ public final class ReminderReceiver extends BroadcastReceiver {
     }
 
     static void post(Context context, String action, int ruleId) {
+        if (ruleId == ReminderSettings.ROUTINE_SLEEP_ID && SleepMode.active(context)) return;
         // The alarm may already have been delivered while the user deleted the
         // rule. Re-check persistence before opening any notification or overlay.
         ReminderSettings.Rule currentRule = null;

@@ -10,6 +10,11 @@ public final class BootReceiver extends BroadcastReceiver {
     public void onReceive(Context context, Intent intent) {
         Log.i("HealthReminderAlarm", "refreshing schedules after "
                 + (intent == null ? "unknown event" : intent.getAction()));
+        if (intent != null && Intent.ACTION_BOOT_COMPLETED.equals(intent.getAction())) {
+            // Do not silently resume a bedtime restriction after reboot.
+            SleepMode.prefs(context).edit().remove("start").remove("end").putBoolean("blocking", false).apply();
+        }
+        AppWatchService.refreshSleep();
         ReminderScheduler.refreshSchedulesForClockChange(context);
         // 开机/更新后把锁屏任务卡恢复起来（用户开过才会启动）
         if (LockScreenCardService.isEnabled(context)) {

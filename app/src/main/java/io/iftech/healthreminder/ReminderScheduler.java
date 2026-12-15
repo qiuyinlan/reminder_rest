@@ -435,7 +435,7 @@ final class ReminderScheduler {
         setAlarm(context, alarms, atMillis, pending);
     }
 
-    private static void cancelSnooze(Context context, int ruleId) {
+    static void cancelSnooze(Context context, int ruleId) {
         AlarmManager alarms = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
         if (alarms != null) alarms.cancel(snoozePendingIntent(context, SNOOZE_REQUEST_BASE + Math.max(0, ruleId), null, null));
         schedulePrefs(context).edit().remove(snoozeAtKey(ruleId)).remove(snoozeActionKey(ruleId))

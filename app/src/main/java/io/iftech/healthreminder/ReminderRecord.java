@@ -11,6 +11,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 final class ReminderRecord {
+    static final String KIND_BEDTIME = "preparing_for_bed";
     static final String KIND_DONE = "done";
     static final String KIND_MISSED = "missed";
     static final String KIND_COMPANION = "companion";

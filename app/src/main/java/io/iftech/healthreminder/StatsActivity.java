@@ -1222,7 +1222,8 @@ public final class StatsActivity extends Activity {
     private void showTimeline() {
         List<ReminderRecord> records = new ArrayList<>();
         for (ReminderRecord record : records()) {
-            boolean visibleKind = ReminderRecord.KIND_DONE.equals(record.kind)
+            boolean visibleKind = ReminderRecord.KIND_BEDTIME.equals(record.kind)
+                    || ReminderRecord.KIND_DONE.equals(record.kind)
                     || ReminderRecord.KIND_MISSED.equals(record.kind)
                     || ReminderRecord.KIND_COMPANION.equals(record.kind)
                     || ReminderRecord.KIND_FOCUS.equals(record.kind);
@@ -1263,6 +1264,8 @@ public final class StatsActivity extends Activity {
             } else if (ReminderRecord.KIND_FOCUS.equals(record.kind)) {
                 long elapsed = Math.max(0, record.endedAt - record.startedAt) / 1000;
                 detail = "专注陪伴了 " + duration(elapsed);
+            } else if (ReminderRecord.KIND_BEDTIME.equals(record.kind)) {
+                detail = "准备睡觉 · 非实际入睡";
             } else if (ReminderRecord.KIND_DONE.equals(record.kind)) {
                 long elapsed = Math.max(0, record.endedAt - record.startedAt) / 1000;
                 detail = "完成" + ("提前完成".equals(record.reason) ? " · 提前完成" : " · 用时 " + duration(elapsed));
@@ -1649,7 +1652,8 @@ public final class StatsActivity extends Activity {
 
     /** 记录的一行摘要，用于操作面板顶部。 */
     private String recordSummary(ReminderRecord record) {
-        String kind = ReminderRecord.KIND_DONE.equals(record.kind) ? "做了"
+        String kind = ReminderRecord.KIND_BEDTIME.equals(record.kind) ? "准备睡觉"
+                : ReminderRecord.KIND_DONE.equals(record.kind) ? "做了"
                 : ReminderRecord.KIND_MISSED.equals(record.kind) ? "没做"
                 : ReminderRecord.KIND_FOCUS.equals(record.kind) ? "专注陪伴" : "陪伴";
         String range = time(record.startedAt);

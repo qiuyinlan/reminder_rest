@@ -29,6 +29,7 @@ final class ReminderOverlayWindow {
     }
 
     static synchronized boolean show(Context context, String action, int ruleId) {
+        if (ruleId == ReminderSettings.ROUTINE_SLEEP_ID && SleepMode.active(context)) return true;
         if (action == null) action = ReminderSettings.nextType(context);
         final String reminderAction = action;
         ReminderSettings.Rule rule = ruleId >= 0 ? ReminderSettings.ruleById(context, ruleId) : null;
@@ -37,10 +38,10 @@ final class ReminderOverlayWindow {
                 : rule != null && rule.isTaskModule() ? TaskReminderActivity.class
                 : rule != null && rule.isReviewModule() ? ReviewReminderActivity.class
                 : ReminderActivity.class;
-        final String overlineText = bodyModule ? "哪怕做一秒，身体也会舒服一点！\n求求主人了。"
+        final String overlineText = ruleId == ReminderSettings.ROUTINE_SLEEP_ID ? "把今天放下，好好休息" : bodyModule ? "哪怕做一秒，身体也会舒服一点！\n求求主人了。"
                 : rule != null && rule.isTaskAllModule() ? "该看今天的清单了"
                 : "该做这件事了";
-        final String primaryLabel = bodyModule ? "好，我去做" : "去看看";
+        final String primaryLabel = ruleId == ReminderSettings.ROUTINE_SLEEP_ID ? "准备睡觉" : bodyModule ? "好，我去做" : "去看看";
         final String heading;
         if (android.os.Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(context)) return false;
         PowerManager power = (PowerManager) context.getSystemService(Context.POWER_SERVICE);

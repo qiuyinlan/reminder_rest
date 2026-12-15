@@ -1,0 +1,121 @@
+package io.iftech.healthreminder;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.provider.Settings;
+import android.widget.Toast;
+
+/** Bedtime acknowledgment, never a measurement of actual sleep. No wakeup alarms. */
+final class SleepMode {
+    static final long GRACE = 10 * 60_000L;
+    static final long MAX_DURATION = 12 * 60 * 60_000L;
+    static final long FALLBACK_DURATION = 8 * 60 * 60_000L;
+    private SleepMode() { }
+    static SharedPreferences prefs(Context c) { return c.getSharedPreferences("sleep_mode", Context.MODE_PRIVATE); }
+    static boolean optedIn(Context c) { return prefs(c).getBoolean("consent", false); }
+    static int boot(Context c) { return Settings.Global.getInt(c.getContentResolver(), Settings.Global.BOOT_COUNT, -1); }
+
+    static long endAt(Context c) {
+        SharedPreferences p = prefs(c);
+        long now = System.currentTimeMillis();
+        long start = p.getLong("start", 0), end = p.getLong("end", 0);
+        if (start <= 0 || now < start || now >= end || end - start > MAX_DURATION
+                || p.getInt("boot", -2) != boot(c)) return 0;
+        return end;
+    }
+    static boolean active(Context c) { return endAt(c) > 0; }
+    static boolean blocking(Context c) {
+        return active(c) && optedIn(c) && prefs(c).getBoolean("blocking", false)
+                && System.currentTimeMillis() >= prefs(c).getLong("start", 0) + GRACE;
+    }
+    static long cutoff(ReminderSettings.Rule wake, long now) {
+        long next = 0;
+        if (wake != null && wake.enabled) {
+            if (wake.onceAt > now) next = wake.onceAt;
+            else if (wake.onceAt == 0 && wake.specificTimeMode) {
+                long cursor = now;
+                for (int i = 0; i < 8; i++) {
+                    long candidate = ReminderScheduleMath.nextTime(wake.timePointsSeconds, cursor, false);
+                    if (candidate <= cursor) break;
+                    java.util.Calendar day = java.util.Calendar.getInstance();
+                    day.setTimeInMillis(candidate);
+                    int bit = (day.get(java.util.Calendar.DAY_OF_WEEK) + 5) % 7;
+                    if (wake.daysMask == 0 || (wake.daysMask & (1 << bit)) != 0) { next = candidate; break; }
+                    day.set(java.util.Calendar.HOUR_OF_DAY, 23);
+                    day.set(java.util.Calendar.MINUTE, 59);
+                    day.set(java.util.Calendar.SECOND, 59);
+                    cursor = day.getTimeInMillis();
+                }
+            }
+        }
+        return next > now ? Math.min(next, now + MAX_DURATION) : now + FALLBACK_DURATION;
+    }
+    static void acknowledge(Activity activity, String action) {
+        if (!optedIn(activity)) {
+            FormKit.showStyled(activity, new AlertDialog.Builder(activity)
+                    .setTitle("准备睡觉")
+                    .setMessage("仅记录准备睡觉，不代表已入睡。可自愿开启睡眠拦截：确认后留 10 分钟收尾，随后遮挡非白名单应用，至下一次起床时间结束（无有效时间时 8 小时，最长 12 小时）。\n\n无障碍服务只观察前台应用包名，不读取页面内容、不上传。拦截页没有退出按钮；电话、紧急呼叫、桌面和系统设置始终放行，可在系统设置撤销权限。系统可能停止服务，不能保证强制锁机。")
+                    .setPositiveButton("去开启", (d, w) -> {
+                        prefs(activity).edit().putBoolean("consent", true).apply();
+                        openSettings(activity);
+                    })
+                    .setNeutralButton("仅记录", (d, w) -> finishAcknowledgment(activity, action))
+                    .setNegativeButton("取消", null).create());
+            return;
+        }
+        finishAcknowledgment(activity, action);
+    }
+    static void finishAcknowledgment(Activity a, String action) {
+        if (!active(a)) {
+            long now = System.currentTimeMillis();
+            boolean ready = optedIn(a) && AppWatchService.connected();
+            ReminderSettings.Rule wake = null;
+            for (ReminderSettings.Rule rule : ReminderSettings.routineRules(a)) {
+                if (rule.id == ReminderSettings.ROUTINE_WAKE_ID) { wake = rule; break; }
+            }
+            prefs(a).edit().putLong("start", now)
+                    .putLong("end", cutoff(wake, now))
+                    .putInt("boot", boot(a)).putBoolean("blocking", ready).apply();
+            ReminderRecord.finish(a, "bedtime-" + now, action, ReminderRecord.KIND_BEDTIME,
+                    now, now, "准备睡觉（非实际入睡）");
+            Toast.makeText(a, ready ? "已记录准备睡觉，10 分钟后拦截" : "已记录准备睡觉；睡眠拦截未开启", Toast.LENGTH_LONG).show();
+        }
+        ReminderScheduler.cancelSnooze(a, ReminderSettings.ROUTINE_SLEEP_ID);
+        ReminderScheduler.resetNext(a, ReminderSettings.ROUTINE_SLEEP_ID);
+        ReminderScheduler.update(a);
+        ReminderReceiver.stopAlarmVibration(a, "bedtime acknowledged");
+        ReminderOverlayWindow.dismiss(a);
+        ((android.app.NotificationManager) a.getSystemService(Context.NOTIFICATION_SERVICE)).cancel(703);
+        AppWatchService.refreshSleep();
+        a.finish();
+    }
+    static String status(Context c) {
+        if (!optedIn(c)) return "未开启";
+        if (!AppWatchService.connected()) return "服务未连接 · 未拦截";
+        if (!active(c) || !prefs(c).getBoolean("blocking", false)) return "已授权 · 等待下次睡前确认";
+        return blocking(c) ? "拦截中" : "10 分钟收尾中";
+    }
+    static void configure(Activity a) {
+        if (!optedIn(a)) {
+            FormKit.showStyled(a, new AlertDialog.Builder(a).setTitle("睡眠拦截")
+                    .setMessage("自愿启用后，每次确认准备睡觉会留 10 分钟收尾，再遮挡非白名单应用，至起床时间结束（默认 8 小时、最多 12 小时）。只观察前台应用包名，不读取页面内容、不上传。\n\n拦截页没有退出按钮；电话、紧急呼叫、桌面和系统设置放行。可在系统设置关闭无障碍服务，重启结束本次拦截。系统可能停止服务，不能保证强制锁机。")
+                    .setPositiveButton("同意开启", (d, w) -> {
+                        prefs(a).edit().putBoolean("consent", true).apply(); openSettings(a);
+                    }).setNegativeButton("取消", null).create());
+        } else {
+            FormKit.showStyled(a, new AlertDialog.Builder(a).setTitle(status(a))
+                    .setPositiveButton("系统设置", (d, w) -> openSettings(a))
+                    .setNeutralButton("关闭功能", (d, w) -> {
+                        prefs(a).edit().putBoolean("consent", false).putBoolean("blocking", false).apply();
+                        AppWatchService.refreshSleep(); a.recreate();
+                    }).setNegativeButton("返回", null).create());
+        }
+    }
+    private static void openSettings(Activity a) {
+        try { a.startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)); }
+        catch (RuntimeException e) { Toast.makeText(a, "请在系统设置中开启应用休息提醒服务", Toast.LENGTH_LONG).show(); }
+    }
+}
