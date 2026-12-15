@@ -85,6 +85,8 @@ public final class SingleReminderTest {
         assertEquals(Arrays.asList(7 * 3600), rule.timePointsSeconds);
         assertEquals(habit.frequencyMask, rule.daysMask);
         assertEquals(1, SingleReminder.homeEntries(app).size());
+        assertTrue("普通规则 id 不能跳进微习惯保留区间",
+                ReminderSettings.nextRuleId(app) < SingleReminder.HABIT_RULE_BASE);
 
         SingleReminder.saveHabit(app, habit, spec);
         int count = 0;

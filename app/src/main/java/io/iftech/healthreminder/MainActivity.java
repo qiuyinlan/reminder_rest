@@ -142,13 +142,15 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
         body.addView(top);
 
         // 游戏化激励卡片：与预览页同一套 Compose 布局
-        if (GameSettings.isEnabled(this)) {
+        boolean gameEnabled = GameSettings.isEnabled(this);
+        if (gameEnabled) {
             android.view.View questView = DewQuestHost.create(this,
                     () -> startActivity(new Intent(this, TaskActivity.class)),
                     this::render);
             LinearLayout.LayoutParams questParams = full();
             questParams.topMargin = dp(10);
             body.addView(questView, questParams);
+            addSingleReminderSection(body);
         }
 
         // 首页把「任务总览 / 每日复盘」作为一个独立区块，不能和身体提醒混在一起。
@@ -162,7 +164,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
         addDailyBodyNote();
 
         addReminderSection(body, "任务与复盘", focusRules, "还没有开启任务总览或每日复盘提醒。", false);
-        addSingleReminderSection(body);
+        if (!gameEnabled) addSingleReminderSection(body);
         addReminderSection(body, "其他提醒事项", bodyRules, "还没有提醒事项，请到事项页添加。", true);
 
         // 提醒运行状态放最下面，不抢首页视觉

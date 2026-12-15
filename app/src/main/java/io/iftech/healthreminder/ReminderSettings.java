@@ -635,7 +635,11 @@ final class ReminderSettings {
 
     static int nextRuleId(Context context) {
         int max = 0;
-        for (Rule rule : rules(context)) max = Math.max(max, rule.id);
+        for (Rule rule : rules(context)) {
+            // 微习惯单独提醒规则有自己的保留 id 区间，不能把普通规则的递增序列带进那个区间。
+            if (rule.isHabitModule()) continue;
+            max = Math.max(max, rule.id);
+        }
         // 删除过的 id 不再回收：老闹钟还挂着这个 id，回收后会“变成”新规则，
         // 典型症状是删掉很久的提醒又在旧时间弹出来。
         int last = prefs(context).getInt("last_rule_id", 0);
