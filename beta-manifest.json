@@ -1,7 +1,7 @@
 {
-    "versionCode": 286,
-    "versionName": "0.3.0-beta274",
-    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta274/rest-bean.apk",
-    "sha256": "00ed7efdbf413ebb3ed6d3b6cc8a5508333229300fe2942651076b6cf4c9dbd0",
-    "notes": "睡眠霸屏支持单独设置结束时间，到点自动关闭，结束后不再重弹。"
+    "versionCode": 287,
+    "versionName": "0.3.0-beta275",
+    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta275/rest-bean.apk",
+    "sha256": "69ae453068bf158d15213ac1e902fad86b96db7dc6d48927ca7b7dc397af30b9",
+    "notes": "首页把复盘和任务提醒分开：复盘单独一个区块，任务总览规则和单独任务提醒合并到「任务提醒」区块，点条目直接进任务页。"
 }
