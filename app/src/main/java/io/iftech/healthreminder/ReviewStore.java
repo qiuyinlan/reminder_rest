@@ -293,16 +293,28 @@ final class ReviewStore {
         }
     }
 
-    /** 今天完成的任务和微习惯，带完成时间。 */
+    /** 今天完成的任务和微习惯，带完成时间。任务有「记一笔」时把备注并进同一条。 */
     static List<Map.Entry<Long, String>> doneToday(Context context) {
+        return doneToday(context, false);
+    }
+
+    /** 复盘未开启「完成」时，仍展示带「记一笔」的任务完成记录。 */
+    private static List<Map.Entry<Long, String>> doneToday(Context context, boolean onlyNotedTasks) {
         long dayStart = ReminderRecord.dayStart(System.currentTimeMillis());
         long dayEnd = dayStart + 24 * 60 * 60 * 1000L;
         List<Map.Entry<Long, String>> items = new ArrayList<>();
         for (ReminderSettings.Rule task : Tasks.all(context)) {
             long at = ReminderSettings.completedAt(context, task.id, dayStart);
             if (at >= dayStart && at < dayEnd) {
-                items.add(new AbstractMap.SimpleEntry<>(at, task.title));
+                String note = TaskNotes.get(context, task.id, dayStart);
+                if (onlyNotedTasks && note.isEmpty()) continue;
+                items.add(new AbstractMap.SimpleEntry<>(at,
+                        note.isEmpty() ? task.title : task.title + "：" + note));
             }
+        }
+        if (onlyNotedTasks) {
+            items.sort((a, b) -> Long.compare(a.getKey(), b.getKey()));
+            return items;
         }
         for (Habits.Habit habit : Habits.all(context)) {
             long at = Habits.completedAt(context, habit.id, dayStart);
@@ -357,10 +369,9 @@ final class ReviewStore {
             Entry entry = entries.get(i);
             result.add(new TimelineItem(entry.at, entry.text, false, i));
         }
-        if (includeDone) {
-            for (Map.Entry<Long, String> item : doneToday(context)) {
-                result.add(new TimelineItem(item.getKey(), item.getValue(), true, -1));
-            }
+        for (Map.Entry<Long, String> item : includeDone
+                ? doneToday(context) : doneToday(context, true)) {
+            result.add(new TimelineItem(item.getKey(), item.getValue(), true, -1));
         }
         result.sort((a, b) -> {
             if (a.at == 0 && b.at == 0) return 0;

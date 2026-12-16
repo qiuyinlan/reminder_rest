@@ -49,7 +49,7 @@ public final class ReviewReminderActivity extends Activity {
         setContentView(page);
 
         entries = ReviewStore.today(this);
-        final boolean hasEntries = !entries.isEmpty();
+        final boolean hasEntries = !ReviewStore.timeline(this, false).isEmpty();
 
         LinearLayout head = new LinearLayout(this);
         head.setOrientation(LinearLayout.VERTICAL);
@@ -259,7 +259,7 @@ public final class ReviewReminderActivity extends Activity {
     }
 
     private void updateHeader() {
-        boolean hasEntries = !entries.isEmpty();
+        boolean hasEntries = !ReviewStore.timeline(this, false).isEmpty();
         headerTitle.setText(hasEntries ? "今天记的这些" : "今天过得怎么样？");
         headerHint.setText(hasEntries ? "长按某一条可以改，下面接着写新的。" : "写一句就行，写完接着写。");
         input.setHint(hasEntries

@@ -712,7 +712,10 @@ final class ReminderSettings {
         // 掉回未达标，完成时间也跟着撤掉，不然复盘里会显示一条假的完成
         if (count < target) editor.remove(doneAtKey(ruleId, now));
         editor.apply();
-        if (count < target) SingleReminder.onOwnerCompletion(context, ruleId);
+        if (count < target) {
+            TaskNotes.remove(context, ruleId, now);
+            SingleReminder.onOwnerCompletion(context, ruleId);
+        }
     }
 
     static boolean markCompleted(Context context, int ruleId, int target) {

@@ -60,6 +60,10 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
     private boolean reopenPermissionGuide;
     private TextView completedMetric;
     private ProgressBar todayProgress;
+    /** 首页直接勾掉任务后底部临时出现的「记一笔 / 撤回任务」操作条。 */
+    private LinearLayout completionBar;
+    private ReminderSettings.Rule completionTask;
+    private long completionDayStart;
     /** 首页游戏区只播一次波浪入场，回页面不重复闹。 */
     private boolean gameZoneAnimated;
     private static final String ONBOARDING_PREFS = "welcome_letter";
@@ -115,7 +119,18 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
         body.setPadding(dp(20), dp(14), dp(20), dp(24));
         scroll.addView(body, new ScrollView.LayoutParams(-1, -2));
         screen.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
-        setContentView(screen);
+        android.widget.FrameLayout shell = new android.widget.FrameLayout(this);
+        shell.addView(screen, new android.widget.FrameLayout.LayoutParams(-1, -1));
+        completionBar = buildCompletionBar();
+        android.widget.FrameLayout.LayoutParams completionParams =
+                new android.widget.FrameLayout.LayoutParams(-1, -2);
+        completionParams.gravity = Gravity.BOTTOM;
+        completionParams.leftMargin = dp(14);
+        completionParams.rightMargin = dp(14);
+        completionParams.bottomMargin = dp(80);
+        shell.addView(completionBar, completionParams);
+        if (completionTask != null) completionBar.setVisibility(View.VISIBLE);
+        setContentView(shell);
         ScrollView currentScroll = scroll;
         currentScroll.post(() -> currentScroll.scrollTo(0, previousScrollY));
 
@@ -181,6 +196,110 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
         navParams.rightMargin = dp(14);
         navParams.bottomMargin = dp(10);
         screen.addView(nav, navParams);
+    }
+
+    @Override
+    public boolean dispatchTouchEvent(android.view.MotionEvent event) {
+        if (completionBar != null && completionBar.getVisibility() == View.VISIBLE
+                && event.getAction() == android.view.MotionEvent.ACTION_DOWN) {
+            int[] location = new int[2];
+            completionBar.getLocationOnScreen(location);
+            float x = event.getRawX();
+            float y = event.getRawY();
+            boolean inside = x >= location[0] && x < location[0] + completionBar.getWidth()
+                    && y >= location[1] && y < location[1] + completionBar.getHeight();
+            if (!inside) hideCompletionBar();
+        }
+        return super.dispatchTouchEvent(event);
+    }
+
+    /** 首页顶部任务勾选后的临时操作条：记一笔 / 撤回任务。 */
+    private LinearLayout buildCompletionBar() {
+        LinearLayout bar = new LinearLayout(this);
+        bar.setOrientation(LinearLayout.HORIZONTAL);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.setPadding(dp(10), dp(8), dp(10), dp(8));
+        bar.setBackground(round(UiPalette.SURFACE, 16));
+        bar.setElevation(dp(6));
+        bar.setVisibility(View.GONE);
+
+        TextView note = label("记一笔", 13, UiPalette.ACCENT, true);
+        note.setGravity(Gravity.CENTER);
+        note.setPadding(dp(14), dp(8), dp(14), dp(8));
+        note.setBackground(round(UiPalette.PALE, 12));
+        note.setOnClickListener(v -> openCompletionNote());
+        bar.addView(note);
+
+        View spacer = new View(this);
+        bar.addView(spacer, new LinearLayout.LayoutParams(0, 1, 1f));
+
+        TextView undo = label("撤回任务", 13, UiPalette.WARN, true);
+        undo.setGravity(Gravity.CENTER);
+        undo.setPadding(dp(14), dp(8), dp(14), dp(8));
+        undo.setBackground(round(UiPalette.WARN_SOFT, 12));
+        undo.setOnClickListener(v -> undoLastHomeCompletion());
+        bar.addView(undo);
+        return bar;
+    }
+
+    private void showCompletionBar(ReminderSettings.Rule task, long dayStart) {
+        if (completionBar == null || task == null) return;
+        completionTask = task;
+        completionDayStart = dayStart;
+        completionBar.setVisibility(View.VISIBLE);
+        completionBar.setAlpha(0f);
+        completionBar.animate().alpha(1f).setDuration(140).start();
+    }
+
+    private void hideCompletionBar() {
+        if (completionBar != null) completionBar.setVisibility(View.GONE);
+        completionTask = null;
+        completionDayStart = 0L;
+    }
+
+    private void openCompletionNote() {
+        final ReminderSettings.Rule task = completionTask;
+        final long dayStart = completionDayStart;
+        if (task == null) return;
+        final EditText input = FormKit.textInput(this,
+                "比如：做到哪了、卡在哪、下次怎么接上", TaskNotes.get(this, task.id, dayStart));
+        LinearLayout box = new LinearLayout(this);
+        box.setPadding(dp(20), dp(6), dp(20), 0);
+        box.addView(input, new LinearLayout.LayoutParams(-1, -2));
+        final AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle("记一笔 · " + task.title)
+                .setView(box)
+                .setNegativeButton("取消", null)
+                .setPositiveButton("保存", null)
+                .create();
+        final boolean[] saved = {false};
+        dialog.setOnDismissListener(ignored -> {
+            if (!saved[0]) hideCompletionBar();
+        });
+        dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+                .setOnClickListener(v -> {
+                    String note = input.getText() == null ? "" : input.getText().toString().trim();
+                    if (note.isEmpty()) {
+                        Toast.makeText(this, "写一句再保存", Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    TaskNotes.save(this, task.id, dayStart, note);
+                    saved[0] = true;
+                    dialog.dismiss();
+                    hideCompletionBar();
+                    Toast.makeText(this, "已记入复盘", Toast.LENGTH_SHORT).show();
+                }));
+        FormKit.showStyled(this, dialog);
+    }
+
+    private void undoLastHomeCompletion() {
+        final ReminderSettings.Rule task = completionTask;
+        final long dayStart = completionDayStart;
+        hideCompletionBar();
+        if (task == null) return;
+        TaskInlineToggle.setMainDone(this, task, dayStart, false);
+        Toast.makeText(this, "已撤回任务", Toast.LENGTH_SHORT).show();
+        render();
     }
 
     private List<ReminderSettings.Rule> homeReminderRules() {
@@ -703,8 +822,14 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
             if (!done) {
                 rowFx.burst(0xff6fe3a8);
                 SoundKit.tick(this);
+                completionTask = shown;
+                completionDayStart = dayStart;
+            } else {
+                completionTask = null;
+                completionDayStart = 0L;
             }
             render();
+            if (completionTask != null) showCompletionBar(completionTask, completionDayStart);
         });
 
         // ---------- 领取按钮 ----------

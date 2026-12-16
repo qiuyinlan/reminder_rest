@@ -57,6 +57,10 @@ public final class TaskActivity extends Activity {
     private TextView selectionCount;
     private TextView selectAllView;
     private TextView addFabView;
+    /** 任务打勾后底部临时出现的「记一笔 / 撤回任务」操作条。 */
+    private LinearLayout completionBar;
+    private ReminderSettings.Rule completionTask;
+    private long completionDayStart;
     private boolean futureExpanded;
     /** 分类筛选：-2 = 总览，>=0 = 只看这个分类。 */
     private int categoryFilter = -2;
@@ -134,6 +138,23 @@ public final class TaskActivity extends Activity {
         fabParams.bottomMargin = dp(86);
         shell.addView(addFabView, fabParams);
         shell.addView(buildSelectionBar(), selectionBarParams());
+        completionBar = buildCompletionBar();
+        shell.addView(completionBar, selectionBarParams());
+    }
+
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent event) {
+        if (completionBar != null && completionBar.getVisibility() == View.VISIBLE
+                && event.getAction() == MotionEvent.ACTION_DOWN) {
+            int[] location = new int[2];
+            completionBar.getLocationOnScreen(location);
+            float x = event.getRawX();
+            float y = event.getRawY();
+            boolean inside = x >= location[0] && x < location[0] + completionBar.getWidth()
+                    && y >= location[1] && y < location[1] + completionBar.getHeight();
+            if (!inside) hideCompletionBar();
+        }
+        return super.dispatchTouchEvent(event);
     }
 
     private LinearLayout buildSelectionBar() {
@@ -165,6 +186,105 @@ public final class TaskActivity extends Activity {
         del.setOnClickListener(v -> confirmDeleteSelected());
         selectionBar.setVisibility(View.GONE);
         return selectionBar;
+    }
+
+    /** 底部操作条：左边记一笔，右边撤回刚刚打钩的任务。 */
+    private LinearLayout buildCompletionBar() {
+        LinearLayout bar = new LinearLayout(this);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.setPadding(dp(10), dp(8), dp(10), dp(8));
+        bar.setBackground(FormKit.round(this, UiPalette.SURFACE, 16));
+        bar.setElevation(dp(6));
+        bar.setVisibility(View.GONE);
+
+        TextView note = text("记一笔", 13, UiPalette.ACCENT, true);
+        note.setGravity(Gravity.CENTER);
+        note.setPadding(dp(14), dp(8), dp(14), dp(8));
+        note.setBackground(FormKit.round(this, UiPalette.PALE, 12));
+        note.setOnClickListener(v -> openCompletionNote());
+        bar.addView(note);
+
+        View spacer = new View(this);
+        bar.addView(spacer, new LinearLayout.LayoutParams(0, 1, 1f));
+
+        TextView undo = text("撤回任务", 13, UiPalette.WARN, true);
+        undo.setGravity(Gravity.CENTER);
+        undo.setPadding(dp(14), dp(8), dp(14), dp(8));
+        undo.setBackground(FormKit.round(this, UiPalette.WARN_SOFT, 12));
+        undo.setOnClickListener(v -> undoLastCompletion());
+        bar.addView(undo);
+        return bar;
+    }
+
+    private void showCompletionBar(ReminderSettings.Rule task, long dayStart) {
+        if (completionBar == null || task == null
+                || !ReminderSettings.MODULE_TASK.equals(module)) return;
+        completionTask = task;
+        completionDayStart = dayStart;
+        completionBar.setVisibility(View.VISIBLE);
+        completionBar.setAlpha(0f);
+        completionBar.animate().alpha(1f).setDuration(140).start();
+        if (addFabView != null && !selectMode) addFabView.setVisibility(View.GONE);
+    }
+
+    private void hideCompletionBar() {
+        if (completionBar != null) completionBar.setVisibility(View.GONE);
+        completionTask = null;
+        completionDayStart = 0L;
+        if (addFabView != null) {
+            addFabView.post(() -> {
+                if (addFabView != null) addFabView.setVisibility(
+                        selectMode || isCompletionBarVisible() ? View.GONE : View.VISIBLE);
+            });
+        }
+    }
+
+    private boolean isCompletionBarVisible() {
+        return completionBar != null && completionBar.getVisibility() == View.VISIBLE;
+    }
+
+    private void openCompletionNote() {
+        final ReminderSettings.Rule task = completionTask;
+        final long dayStart = completionDayStart;
+        if (task == null) return;
+        final EditText input = FormKit.textInput(this,
+                "比如：做到哪了、卡在哪、下次怎么接上", TaskNotes.get(this, task.id, dayStart));
+        LinearLayout box = new LinearLayout(this);
+        box.setPadding(dp(20), dp(6), dp(20), 0);
+        box.addView(input, new LinearLayout.LayoutParams(-1, -2));
+        final AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle("记一笔 · " + task.title)
+                .setView(box)
+                .setNegativeButton("取消", null)
+                .setPositiveButton("保存", null)
+                .create();
+        final boolean[] saved = {false};
+        dialog.setOnDismissListener(ignored -> {
+            if (!saved[0]) hideCompletionBar();
+        });
+        dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+                .setOnClickListener(v -> {
+                    String note = input.getText() == null ? "" : input.getText().toString().trim();
+                    if (note.isEmpty()) {
+                        Toast.makeText(this, "写一句再保存", Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    TaskNotes.save(this, task.id, dayStart, note);
+                    saved[0] = true;
+                    dialog.dismiss();
+                    hideCompletionBar();
+                    Toast.makeText(this, "已记入复盘", Toast.LENGTH_SHORT).show();
+                }));
+        FormKit.showStyled(this, dialog);
+    }
+
+    private void undoLastCompletion() {
+        final ReminderSettings.Rule task = completionTask;
+        final long dayStart = completionDayStart;
+        hideCompletionBar();
+        if (task == null) return;
+        toggleDone(task, true, dayStart,
+                Subtasks.allCompleted(this, task.id, dayStart), false);
     }
 
     private android.widget.FrameLayout.LayoutParams selectionBarParams() {
@@ -1127,8 +1247,10 @@ public final class TaskActivity extends Activity {
     }
 
     private void reload() {
+        if (selectMode) hideCompletionBar();
         if (selectionBar != null) selectionBar.setVisibility(selectMode ? View.VISIBLE : View.GONE);
-        if (addFabView != null) addFabView.setVisibility(selectMode ? View.GONE : View.VISIBLE);
+        if (addFabView != null) addFabView.setVisibility(
+                selectMode || isCompletionBarVisible() ? View.GONE : View.VISIBLE);
         // 重画前先记住当前滚动位置，画完再滑回去
         final int restoreY = lastScrollY;
 
@@ -2294,6 +2416,7 @@ public final class TaskActivity extends Activity {
         if (done) {
             ReminderRecord.deleteCompletion(this, module, task.title, dayStart);
             ReminderSettings.unmarkCompleted(this, task.id);
+            hideCompletionBar();
         } else {
             long now = System.currentTimeMillis();
             ReminderRecord.finish(this, java.util.UUID.randomUUID().toString(), task.title,
@@ -2302,9 +2425,13 @@ public final class TaskActivity extends Activity {
             TaskProgress.clear(this, task.id, dayStart);
         }
         if (delayReload) {
-            box().postDelayed(this::reload, 340);
+            box().postDelayed(() -> {
+                reload();
+                if (!done) showCompletionBar(task, dayStart);
+            }, 340);
         } else {
             reload();
+            if (!done) showCompletionBar(task, dayStart);
         }
     }
 

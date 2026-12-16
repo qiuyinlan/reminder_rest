@@ -192,9 +192,7 @@ final class ReviewDialogs {
     /** 只复制今天那几条（复盘页、悬浮窗的「复制」用）。 */
     static void copyToday(Context context) {
         boolean includeDone = ReviewStore.includeDoneInCopy(context);
-        String text = includeDone
-                ? ReviewStore.timelineAsText(context, true)
-                : ReviewStore.read(context).trim();
+        String text = ReviewStore.timelineAsText(context, includeDone).trim();
         if (text.isEmpty()) {
             Toast.makeText(context, "今天还没写", Toast.LENGTH_SHORT).show();
             return;
@@ -211,10 +209,10 @@ final class ReviewDialogs {
 
     /** 复制某一天那几条（统计页用）。 */
     static void copyDay(Context context, String dayKey) {
-        boolean includeDone = dayKey.equals(ReviewStore.dayKey())
-                && ReviewStore.includeDoneInCopy(context);
-        String text = includeDone
-                ? ReviewStore.timelineAsText(context, true)
+        boolean today = dayKey.equals(ReviewStore.dayKey());
+        boolean includeDone = today && ReviewStore.includeDoneInCopy(context);
+        String text = today
+                ? ReviewStore.timelineAsText(context, includeDone).trim()
                 : ReviewStore.read(context, dayKey).trim();
         if (text.isEmpty()) {
             Toast.makeText(context, "这一天还没写", Toast.LENGTH_SHORT).show();

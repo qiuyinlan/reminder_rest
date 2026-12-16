@@ -50,6 +50,8 @@ public final class LockScreenTaskActivity extends Activity {
     private LinearLayout headerHost;
     private LinearLayout listContainer;
     private ScrollView scroll;
+    private LinearLayout completionBar;
+    private ReminderSettings.Rule completionTask;
 
     private final Runnable autoClose = this::finish;
 
@@ -100,6 +102,13 @@ public final class LockScreenTaskActivity extends Activity {
         listContainer.setPadding(dp(20), dp(4), dp(20), dp(28));
         scroll.addView(listContainer, new ScrollView.LayoutParams(-1, -2));
         root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
+
+        completionBar = buildCompletionBar();
+        LinearLayout.LayoutParams completionParams = new LinearLayout.LayoutParams(-1, -2);
+        completionParams.leftMargin = dp(14);
+        completionParams.rightMargin = dp(14);
+        completionParams.bottomMargin = dp(10);
+        root.addView(completionBar, completionParams);
 
         render();
         registerUnlockReceiver();
@@ -715,9 +724,119 @@ public final class LockScreenTaskActivity extends Activity {
         return row;
     }
 
+    @Override
+    public boolean dispatchTouchEvent(android.view.MotionEvent event) {
+        if (completionBar != null && completionBar.getVisibility() == View.VISIBLE
+                && event.getAction() == android.view.MotionEvent.ACTION_DOWN) {
+            int[] location = new int[2];
+            completionBar.getLocationOnScreen(location);
+            float x = event.getRawX();
+            float y = event.getRawY();
+            boolean inside = x >= location[0] && x < location[0] + completionBar.getWidth()
+                    && y >= location[1] && y < location[1] + completionBar.getHeight();
+            if (!inside) hideCompletionBar();
+        }
+        return super.dispatchTouchEvent(event);
+    }
+
+    private LinearLayout buildCompletionBar() {
+        LinearLayout bar = new LinearLayout(this);
+        bar.setOrientation(LinearLayout.HORIZONTAL);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.setPadding(dp(10), dp(8), dp(10), dp(8));
+        bar.setBackground(FormKit.round(this, UiPalette.SURFACE, 16));
+        bar.setElevation(dp(6));
+        bar.setVisibility(View.GONE);
+
+        TextView note = text("记一笔", 13, UiPalette.ACCENT, true);
+        note.setGravity(Gravity.CENTER);
+        note.setPadding(dp(14), dp(8), dp(14), dp(8));
+        note.setBackground(FormKit.round(this, UiPalette.PALE, 12));
+        note.setOnClickListener(v -> openCompletionNote());
+        bar.addView(note);
+
+        View spacer = new View(this);
+        bar.addView(spacer, new LinearLayout.LayoutParams(0, 1, 1f));
+
+        TextView undo = text("撤回任务", 13, UiPalette.WARN, true);
+        undo.setGravity(Gravity.CENTER);
+        undo.setPadding(dp(14), dp(8), dp(14), dp(8));
+        undo.setBackground(FormKit.round(this, UiPalette.WARN_SOFT, 12));
+        undo.setOnClickListener(v -> undoLastCompletion());
+        bar.addView(undo);
+        return bar;
+    }
+
+    private void showCompletionBar(ReminderSettings.Rule task) {
+        if (completionBar == null || task == null) return;
+        completionTask = task;
+        completionBar.setVisibility(View.VISIBLE);
+        completionBar.setAlpha(0f);
+        completionBar.animate().alpha(1f).setDuration(140).start();
+    }
+
+    private void hideCompletionBar() {
+        if (completionBar != null) completionBar.setVisibility(View.GONE);
+        completionTask = null;
+    }
+
+    private void openCompletionNote() {
+        final ReminderSettings.Rule task = completionTask;
+        if (task == null) return;
+        final long noteDay = dayStart;
+        final EditText input = FormKit.textInput(this,
+                "比如：做到哪了、卡在哪、下次怎么接上", TaskNotes.get(this, task.id, noteDay));
+        LinearLayout box = new LinearLayout(this);
+        box.setPadding(dp(20), dp(6), dp(20), 0);
+        box.addView(input, new LinearLayout.LayoutParams(-1, -2));
+        final AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle("记一笔 · " + task.title)
+                .setView(box)
+                .setNegativeButton("取消", null)
+                .setPositiveButton("保存", null)
+                .create();
+        final boolean[] saved = {false};
+        dialog.setOnDismissListener(ignored -> {
+            if (!saved[0]) hideCompletionBar();
+        });
+        dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+                .setOnClickListener(v -> {
+                    String note = input.getText() == null ? "" : input.getText().toString().trim();
+                    if (note.isEmpty()) {
+                        android.widget.Toast.makeText(this, "写一句再保存",
+                                android.widget.Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    TaskNotes.save(this, task.id, noteDay, note);
+                    saved[0] = true;
+                    dialog.dismiss();
+                    hideCompletionBar();
+                    android.widget.Toast.makeText(this, "已记入复盘",
+                            android.widget.Toast.LENGTH_SHORT).show();
+                }));
+        FormKit.showStyled(this, dialog);
+    }
+
+    private void undoLastCompletion() {
+        final ReminderSettings.Rule task = completionTask;
+        hideCompletionBar();
+        if (task == null) return;
+        if (isTaskDone(task)) {
+            LockCardActions.toggle(this, KIND_TASK, task.id);
+        }
+        render();
+    }
+
     private void toggle(int kind, int id) {
+        ReminderSettings.Rule task = kind == KIND_TASK
+                ? ReminderSettings.ruleById(this, id) : null;
+        boolean wasDone = task != null && isTaskDone(task);
         LockCardActions.toggle(this, kind, id);
         render();
+        if (kind == KIND_TASK && task != null) {
+            if (!wasDone) showCompletionBar(task);
+            else hideCompletionBar();
+        }
     }
 
     private boolean isTaskDone(ReminderSettings.Rule task) {
