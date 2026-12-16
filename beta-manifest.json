@@ -1,7 +1,7 @@
 {
-    "versionCode": 288,
-    "versionName": "0.3.0-beta276",
-    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta276/rest-bean.apk",
-    "sha256": "d66b0b7e19de542f63bc0e170c370ab78585cae8be23448c0ffdfd8cfe01b208",
-    "notes": "任务打勾后可以顺手记一笔，也可以立刻撤回；记的那句话会跟着完成记录出现在复盘时间线里。"
+    "versionCode": 289,
+    "versionName": "0.3.0-beta277",
+    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta277/rest-bean.apk",
+    "sha256": "4c6ff7fc76a2f86d07a37c5f1f66f6eec6c9745d0002933908f0b9511cfb155e",
+    "notes": "任务打勾后底部「记一笔 / 撤回任务」更稳了，全屏任务总览页也能用"
 }
