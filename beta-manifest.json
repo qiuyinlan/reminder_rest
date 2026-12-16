@@ -1,7 +1,7 @@
 {
-    "versionCode": 287,
-    "versionName": "0.3.0-beta275",
-    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta275/rest-bean.apk",
-    "sha256": "69ae453068bf158d15213ac1e902fad86b96db7dc6d48927ca7b7dc397af30b9",
-    "notes": "首页把复盘和任务提醒分开：复盘单独一个区块，任务总览规则和单独任务提醒合并到「任务提醒」区块，点条目直接进任务页。"
+    "versionCode": 288,
+    "versionName": "0.3.0-beta276",
+    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta276/rest-bean.apk",
+    "sha256": "d66b0b7e19de542f63bc0e170c370ab78585cae8be23448c0ffdfd8cfe01b208",
+    "notes": "任务打勾后可以顺手记一笔，也可以立刻撤回；记的那句话会跟着完成记录出现在复盘时间线里。"
 }
