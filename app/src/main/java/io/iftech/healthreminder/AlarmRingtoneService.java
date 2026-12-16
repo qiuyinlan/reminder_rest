@@ -33,11 +33,13 @@ public final class AlarmRingtoneService extends Service {
     private boolean activeVibrate;
     private boolean hasActiveRequest;
     private boolean vibrationAttempted;
+    private int activeRuleId = -1;
 
-    static boolean start(Context context, Uri sound, boolean soundEnabled, boolean vibrate) {
+    static boolean start(Context context, Uri sound, boolean soundEnabled, boolean vibrate, int ruleId) {
         Intent intent = new Intent(context, AlarmRingtoneService.class)
                 .setAction(ACTION_START)
                 .setData(sound)
+                .putExtra("rule_id", ruleId)
                 .putExtra(EXTRA_SOUND_ENABLED, soundEnabled)
                 .putExtra(EXTRA_VIBRATE, vibrate);
         try {
@@ -64,7 +66,12 @@ public final class AlarmRingtoneService extends Service {
             stopSelf(startId);
             return START_NOT_STICKY;
         }
+        activeRuleId = intent.getIntExtra("rule_id", -1);
         startForeground(NOTIFICATION_ID, buildNotification());
+        if (activeRuleId == ReminderSettings.ROUTINE_SLEEP_ID) {
+            if (SleepReminderWindow.suppress(this)) { stopSelf(startId); return START_NOT_STICKY; }
+            SleepReminderWindow.watch(this);
+        }
         boolean soundEnabled = intent.getBooleanExtra(EXTRA_SOUND_ENABLED, true);
         boolean vibrate = intent.getBooleanExtra(EXTRA_VIBRATE, false);
         Uri sound = intent.getData();
@@ -202,6 +209,7 @@ public final class AlarmRingtoneService extends Service {
 
     private Notification buildNotification() {
         Intent open = new Intent(this, ReminderActivity.class)
+                .putExtra("rule_id", activeRuleId)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
         PendingIntent content = PendingIntent.getActivity(this, 4201, open,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);

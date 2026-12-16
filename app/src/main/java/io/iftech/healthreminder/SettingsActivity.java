@@ -609,6 +609,13 @@ public final class SettingsActivity extends Activity {
         card.addView(onlyWhenUsed, new LinearLayout.LayoutParams(-1, dp(52)));
         card.addView(dividerLine());
 
+        card.addView(settingRow("睡眠霸屏结束时间", MainActivity.clock(SleepReminderWindow.endMinute(this))
+                + " 自动关闭 · 开始时间在事项的作息中修改", () ->
+                WheelPicker.time(this, "睡眠霸屏几点结束", "保存", SleepReminderWindow.endMinute(this) * 60,
+                        false, picked -> {
+                            SleepReminderWindow.saveEndMinute(this, picked / 60);
+                            recreate();
+                        }).show()));
         LinearLayout sleepRow = settingRow("睡眠拦截", SleepMode.status(this), () -> SleepMode.configure(this));
         sleepModeDetail = (TextView) ((LinearLayout) sleepRow.getChildAt(0)).getChildAt(1);
         card.addView(sleepRow);

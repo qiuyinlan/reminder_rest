@@ -21,6 +21,11 @@ import android.widget.TextView;
 final class ReminderOverlayWindow {
     private static View currentView;
     private static WindowManager currentManager;
+    private static int currentRuleId = -1;
+
+    static synchronized void dismissSleep(Context context) {
+        if (currentRuleId == ReminderSettings.ROUTINE_SLEEP_ID) dismiss(context);
+    }
 
     private ReminderOverlayWindow() { }
 
@@ -29,7 +34,7 @@ final class ReminderOverlayWindow {
     }
 
     static synchronized boolean show(Context context, String action, int ruleId) {
-        if (ruleId == ReminderSettings.ROUTINE_SLEEP_ID && SleepMode.active(context)) return true;
+        if (ruleId == ReminderSettings.ROUTINE_SLEEP_ID && SleepReminderWindow.suppress(context)) return true;
         if (action == null) action = ReminderSettings.nextType(context);
         final String reminderAction = action;
         ReminderSettings.Rule rule = ruleId >= 0 ? ReminderSettings.ruleById(context, ruleId) : null;
@@ -164,6 +169,8 @@ final class ReminderOverlayWindow {
             manager.addView(scroll, params);
             currentView = scroll;
             currentManager = manager;
+            currentRuleId = ruleId;
+            if (ruleId == ReminderSettings.ROUTINE_SLEEP_ID) SleepReminderWindow.watch(context);
             return true;
         } catch (WindowManager.BadTokenException | SecurityException error) {
             Log.e("ReminderOverlay", "Unable to attach reminder overlay", error);
@@ -176,6 +183,7 @@ final class ReminderOverlayWindow {
         try { currentManager.removeView(currentView); } catch (IllegalArgumentException ignored) { }
         currentView = null;
         currentManager = null;
+        currentRuleId = -1;
     }
 
     private static TextView text(Context context, String value, int size, int color, boolean bold) {

@@ -23,7 +23,13 @@ final class SleepMode {
         long now = System.currentTimeMillis();
         long start = p.getLong("start", 0), end = p.getLong("end", 0);
         if (start <= 0) return 0;
-        if (now < start || now >= end || end - start > MAX_DURATION
+        // 已开始的会话只能缩短，不能因后来修改结束时间而延长。
+        long windowEnd = SleepReminderWindow.endAt(c, now);
+        if (windowEnd > 0 && windowEnd < end) {
+            end = windowEnd;
+            p.edit().putLong("end", end).apply();
+        }
+        if (windowEnd == 0 || now < start || now >= end || end - start > MAX_DURATION
                 || android.os.SystemClock.elapsedRealtime() >= p.getLong("elapsed_end", 0)
                 || p.getInt("boot", -2) != boot(c)) {
             p.edit().remove("start").remove("end").putBoolean("blocking", false).apply();
@@ -62,7 +68,7 @@ final class SleepMode {
         if (!optedIn(activity)) {
             FormKit.showStyled(activity, new AlertDialog.Builder(activity)
                     .setTitle("准备睡觉")
-                    .setMessage("仅记录准备睡觉，不代表已入睡。可自愿开启睡眠拦截：确认后留 10 分钟收尾，随后遮挡非白名单应用，至下一次起床时间结束（无有效时间时 8 小时，最长 12 小时）。\n\n无障碍服务只观察前台应用包名，不读取页面内容、不上传。拦截页没有退出按钮；电话、紧急呼叫、桌面和系统设置始终放行，可在系统设置撤销权限。系统可能停止服务，不能保证强制锁机。")
+                    .setMessage("仅记录准备睡觉，不代表已入睡。可自愿开启睡眠拦截：确认后留 10 分钟收尾，随后遮挡非白名单应用，至设定的睡眠霸屏结束时间自动关闭（最长 12 小时）。\n\n无障碍服务只观察前台应用包名，不读取页面内容、不上传。拦截页没有退出按钮；电话、紧急呼叫、桌面和系统设置始终放行，可在系统设置撤销权限。系统可能停止服务，不能保证强制锁机。")
                     .setPositiveButton("去开启", (d, w) -> {
                         prefs(activity).edit().putBoolean("consent", true).apply();
                         openSettings(activity);
@@ -74,14 +80,12 @@ final class SleepMode {
         finishAcknowledgment(activity, action);
     }
     static void finishAcknowledgment(Activity a, String action) {
+        long windowEnd = SleepReminderWindow.endAt(a, System.currentTimeMillis());
+        if (windowEnd == 0) { a.finish(); return; }
         if (!active(a)) {
             long now = System.currentTimeMillis();
             boolean ready = optedIn(a) && AppWatchService.connected();
-            ReminderSettings.Rule wake = null;
-            for (ReminderSettings.Rule rule : ReminderSettings.routineRules(a)) {
-                if (rule.id == ReminderSettings.ROUTINE_WAKE_ID) { wake = rule; break; }
-            }
-            long end = cutoff(wake, now);
+            long end = Math.min(windowEnd, now + MAX_DURATION);
             prefs(a).edit().putLong("start", now).putLong("end", end)
                     .putLong("elapsed_end", android.os.SystemClock.elapsedRealtime() + end - now)
                     .putInt("boot", boot(a)).putBoolean("blocking", ready).apply();
@@ -108,7 +112,7 @@ final class SleepMode {
     static void configure(Activity a) {
         if (!optedIn(a)) {
             FormKit.showStyled(a, new AlertDialog.Builder(a).setTitle("睡眠拦截")
-                    .setMessage("自愿启用后，每次确认准备睡觉会留 10 分钟收尾，再遮挡非白名单应用，至起床时间结束（默认 8 小时、最多 12 小时）。只观察前台应用包名，不读取页面内容、不上传。\n\n拦截页没有退出按钮；电话、紧急呼叫、桌面和系统设置放行。可在系统设置关闭无障碍服务，重启结束本次拦截。系统可能停止服务，不能保证强制锁机。")
+                    .setMessage("自愿启用后，每次确认准备睡觉会留 10 分钟收尾，再遮挡非白名单应用，至设定的睡眠霸屏结束时间自动关闭（最多 12 小时）。只观察前台应用包名，不读取页面内容、不上传。\n\n拦截页没有退出按钮；电话、紧急呼叫、桌面和系统设置放行。可在系统设置关闭无障碍服务，重启结束本次拦截。系统可能停止服务，不能保证强制锁机。")
                     .setPositiveButton("同意开启", (d, w) -> {
                         prefs(a).edit().putBoolean("consent", true).apply(); openSettings(a);
                     }).setNegativeButton("取消", null).create());

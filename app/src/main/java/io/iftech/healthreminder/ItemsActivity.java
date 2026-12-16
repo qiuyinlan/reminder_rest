@@ -339,8 +339,13 @@ public final class ItemsActivity extends Activity {
         copy.setPadding(dp(12), 0, dp(8), 0);
         copy.addView(text(rule.title, 16, INK, true));
         int seconds = rule.timePointsSeconds.isEmpty() ? rule.start * 60 : rule.timePointsSeconds.get(0);
-        TextView when = text("每天 " + MainActivity.clock(seconds / 60) + "  ·  到点全屏提醒",
-                12, MUTED, false);
+        String schedule = "每天 " + MainActivity.clock(seconds / 60) + "  ·  到点全屏提醒";
+        if (rule.id == ReminderSettings.ROUTINE_SLEEP_ID) {
+            int end = SleepReminderWindow.endMinute(this);
+            schedule = "每天 " + MainActivity.clock(seconds / 60) + " — "
+                    + (end * 60 < seconds ? "次日 " : "") + MainActivity.clock(end) + " 自动结束";
+        }
+        TextView when = text(schedule, 12, MUTED, false);
         when.setPadding(0, dp(4), 0, 0);
         copy.addView(when);
         card.addView(copy, new LinearLayout.LayoutParams(0, -2, 1));
@@ -359,12 +364,30 @@ public final class ItemsActivity extends Activity {
         });
         card.addView(toggle);
 
-        card.setOnClickListener(v -> pickRoutineTime(rule));
+        card.setOnClickListener(v -> {
+            if (rule.id != ReminderSettings.ROUTINE_SLEEP_ID) { pickRoutineTime(rule); return; }
+            FormKit.options(this, "睡眠霸屏时间",
+                    new String[]{"修改开始时间", "修改结束时间 · "
+                            + MainActivity.clock(SleepReminderWindow.endMinute(this))}, -1, which -> {
+                        if (which == 0) pickRoutineTime(rule);
+                        else pickSleepEndTime();
+                    });
+        });
 
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
         params.bottomMargin = dp(12);
         card.setLayoutParams(params);
         return card;
+    }
+
+    private void pickSleepEndTime() {
+        WheelPicker.time(this, "睡眠霸屏几点结束", "保存", SleepReminderWindow.endMinute(this) * 60,
+                false, picked -> {
+                    SleepReminderWindow.saveEndMinute(this, picked / 60);
+                    Toast.makeText(this, "到 " + MainActivity.clock(picked / 60)
+                            + " 自动关闭睡眠霸屏；结束后不再提醒", Toast.LENGTH_LONG).show();
+                    renderItems();
+                }).show();
     }
 
     private void pickRoutineTime(ReminderSettings.Rule rule) {

@@ -37,7 +37,7 @@ public final class ReminderReceiver extends BroadcastReceiver {
         }
         boolean snooze = intent != null && intent.getBooleanExtra("snooze", false);
         int receivedRuleId = intent == null ? -1 : intent.getIntExtra("rule_id", -1);
-        if (receivedRuleId == ReminderSettings.ROUTINE_SLEEP_ID && SleepMode.active(context)) {
+        if (receivedRuleId == ReminderSettings.ROUTINE_SLEEP_ID && SleepReminderWindow.suppress(context)) {
             ReminderScheduler.cancelSnooze(context, receivedRuleId);
             scheduleNextSafely(context, receivedRuleId);
             return;
@@ -177,7 +177,7 @@ public final class ReminderReceiver extends BroadcastReceiver {
     }
 
     static void post(Context context, String action, int ruleId) {
-        if (ruleId == ReminderSettings.ROUTINE_SLEEP_ID && SleepMode.active(context)) return;
+        if (ruleId == ReminderSettings.ROUTINE_SLEEP_ID && SleepReminderWindow.suppress(context)) return;
         // The alarm may already have been delivered while the user deleted the
         // rule. Re-check persistence before opening any notification or overlay.
         ReminderSettings.Rule currentRule = null;
@@ -213,6 +213,7 @@ public final class ReminderReceiver extends BroadcastReceiver {
                     + " 当前规则=" + currentRule.title + "，以当前规则为准");
             action = currentRule.title;
         }
+        if (ruleId == ReminderSettings.ROUTINE_SLEEP_ID) SleepReminderWindow.watch(context);
         PowerManager power = (PowerManager) context.getSystemService(Context.POWER_SERVICE);
         KeyguardManager keyguard = (KeyguardManager) context.getSystemService(Context.KEYGUARD_SERVICE);
         boolean screenOffAlarmEnabled = ReminderSettings.screenOffAlarm(context);
@@ -220,6 +221,7 @@ public final class ReminderReceiver extends BroadcastReceiver {
         boolean keyguardLocked = keyguard != null && keyguard.isKeyguardLocked();
         boolean alarmSession = ReminderScheduler.screenOffAlarmSessionActive(context, ruleId);
         boolean alarmMode = screenOffAlarmEnabled && (!interactive || keyguardLocked || alarmSession);
+        if (alarmMode) ReminderScheduler.beginScreenOffAlarmSession(context, ruleId);
         boolean soundEnabled = alarmMode && ReminderSettings.screenOffSound(context);
         boolean vibrate = alarmMode && ReminderSettings.screenOffVibrate(context);
         boolean notificationsEnabled = NotificationManagerCompat.from(context).areNotificationsEnabled()
@@ -230,7 +232,7 @@ public final class ReminderReceiver extends BroadcastReceiver {
                 + " keyguardLocked=" + keyguardLocked + " notificationsEnabled=" + notificationsEnabled);
         Uri alarmSound = alarmSound(context);
         boolean serviceRequestAccepted = alarmMode && (soundEnabled || vibrate)
-                && AlarmRingtoneService.start(context, alarmSound, soundEnabled, vibrate);
+                && AlarmRingtoneService.start(context, alarmSound, soundEnabled, vibrate, ruleId);
         Log.i(TAG, "alarmMode=" + alarmMode + " serviceRequestAccepted=" + serviceRequestAccepted
                 + " sound=" + soundEnabled + " vibrate=" + vibrate);
         if (vibrate && !notificationsEnabled && !serviceRequestAccepted) vibrateForAlarm(context);
@@ -311,6 +313,13 @@ public final class ReminderReceiver extends BroadcastReceiver {
                 // 所有提醒都挂全屏通知：锁屏时系统可以直接拉起提醒页，
                 // 亮屏未锁时退化成横幅，总比静默躺在通知栏里好。
                 .setFullScreenIntent(content, true);
+        android.os.Bundle identity = new android.os.Bundle();
+        identity.putInt("reminder_rule_id", ruleId);
+        builder.addExtras(identity);
+        if (ruleId == ReminderSettings.ROUTINE_SLEEP_ID) {
+            builder.setTimeoutAfter(Math.max(1L, SleepReminderWindow.endAt(context,
+                    System.currentTimeMillis()) - System.currentTimeMillis()));
+        }
         if (Build.VERSION.SDK_INT < 33 || context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
             NotificationManagerCompat.from(context).notify(703, builder.build());
             Log.i(TAG, "notificationPosted channel=" + channelId + " fullScreen=true");

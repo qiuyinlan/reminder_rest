@@ -42,6 +42,15 @@ public final class ReminderActivity extends Activity {
     private boolean waiting;
     private boolean reasonFromOverlay;
     private final Handler timerHandler = new Handler(Looper.getMainLooper());
+    private final Runnable sleepExpiry = new Runnable() {
+        @Override public void run() {
+            if (ruleId != ReminderSettings.ROUTINE_SLEEP_ID || isFinishing()) return;
+            if (SleepReminderWindow.suppress(ReminderActivity.this)) {
+                getWindow().clearFlags(WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON);
+                finish();
+            } else timerHandler.postDelayed(this, 1000);
+        }
+    };
     private TextView elapsedLabel;
     private EditText completionNote;
     private final Runnable tick = new Runnable() {
@@ -60,7 +69,7 @@ public final class ReminderActivity extends Activity {
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED | WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON);
         action = getIntent().getStringExtra("action");
         ruleId = getIntent().getIntExtra("rule_id", -1);
-        if (ruleId == ReminderSettings.ROUTINE_SLEEP_ID && SleepMode.active(this)) {
+        if (ruleId == ReminderSettings.ROUTINE_SLEEP_ID && SleepReminderWindow.suppress(this)) {
             getWindow().clearFlags(WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON);
             finish();
             return;
@@ -544,7 +553,19 @@ public final class ReminderActivity extends Activity {
     }
 
     @Override protected void onPause() { super.onPause(); timerHandler.removeCallbacks(tick); }
-    @Override protected void onResume() { super.onResume(); if (waiting) timerHandler.post(tick); }
+    @Override protected void onResume() {
+        super.onResume();
+        if (waiting) timerHandler.post(tick);
+        timerHandler.removeCallbacks(sleepExpiry);
+        if (ruleId == ReminderSettings.ROUTINE_SLEEP_ID) {
+            SleepReminderWindow.watch(this);
+            sleepExpiry.run();
+        }
+    }
+    @Override protected void onDestroy() {
+        timerHandler.removeCallbacksAndMessages(null);
+        super.onDestroy();
+    }
 
     static String titleFor(String action) {
         if (isWaterReminder(action)) return "多喝点水吧";

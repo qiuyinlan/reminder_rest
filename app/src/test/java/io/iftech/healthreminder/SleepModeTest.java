@@ -30,6 +30,14 @@ public final class SleepModeTest {
         ReminderSettings.prefs(app).edit().clear().commit();
         app.getSharedPreferences("health_records", Context.MODE_PRIVATE).edit().clear().commit();
         Settings.Global.putInt(app.getContentResolver(), Settings.Global.BOOT_COUNT, 7);
+        ReminderSettings.prefs(app).edit().putBoolean(ReminderSettings.KEY_ENABLED, true).commit();
+        Calendar now = Calendar.getInstance();
+        int minute = now.get(Calendar.HOUR_OF_DAY) * 60 + now.get(Calendar.MINUTE);
+        ReminderSettings.Rule sleep = ReminderSettings.Rule.withSpecificTimes(
+                ReminderSettings.ROUTINE_SLEEP_ID, "睡眠", 0, 0, 86400,
+                Arrays.asList(((minute + 1380) % 1440) * 60), 1, false, true);
+        ReminderSettings.saveRoutineRules(app, Arrays.asList(wake(7 * 3600), sleep));
+        SleepReminderWindow.saveEndMinute(app, (minute + 120) % 1440);
     }
     @After public void restore() { TimeZone.setDefault(original); }
     private long at(int day, int hour, int minute) {
@@ -99,14 +107,27 @@ public final class SleepModeTest {
         assertEquals(end, SleepMode.endAt(a));
         assertEquals(1, ReminderRecord.all(a).size());
     }
-    @Test public void configuredRoutineWakeIsUsedNotBodyLookup() {
+    @Test public void configuredSleepEndIsUsedNotNextWakeOrFallback() {
         Activity a = Robolectric.buildActivity(Activity.class).setup().get();
-        ReminderSettings.saveRoutineRules(a, Arrays.asList(wake(3 * 3600)));
         long before = System.currentTimeMillis();
         SleepMode.finishAcknowledgment(a, "睡眠");
         long start = SleepMode.prefs(a).getLong("start", 0);
         assertTrue(start >= before);
-        assertEquals(SleepMode.cutoff(wake(3 * 3600), start), SleepMode.endAt(a));
+        assertEquals(SleepReminderWindow.endAt(a, start), SleepMode.endAt(a));
+    }
+    @Test public void changingDeadlineToPastEndsSessionAndCannotRestartIt() {
+        long now = System.currentTimeMillis();
+        session(now - SleepMode.GRACE - 1000, now + 3600000, true, true);
+        Calendar c = Calendar.getInstance();
+        int minute = c.get(Calendar.HOUR_OF_DAY) * 60 + c.get(Calendar.MINUTE);
+        SleepReminderWindow.saveEndMinute(app, (minute + 1439) % 1440);
+        assertFalse(SleepMode.active(app));
+        assertTrue(SleepReminderWindow.suppress(app));
+        Activity a = Robolectric.buildActivity(Activity.class).setup().get();
+        SleepMode.finishAcknowledgment(a, "睡眠");
+        assertTrue(a.isFinishing());
+        assertFalse(SleepMode.active(app));
+        assertEquals(0, ReminderRecord.all(app).size());
     }
     @Test public void sleepSnoozeDoesNotPostDuringAcknowledgedSession() {
         long now = System.currentTimeMillis();
