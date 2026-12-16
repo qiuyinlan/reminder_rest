@@ -2424,14 +2424,11 @@ public final class TaskActivity extends Activity {
             ReminderSettings.markCompleted(this, task.id, Math.max(1, task.dailyTarget));
             TaskProgress.clear(this, task.id, dayStart);
         }
+        if (!done) showCompletionBar(task, dayStart);
         if (delayReload) {
-            box().postDelayed(() -> {
-                reload();
-                if (!done) showCompletionBar(task, dayStart);
-            }, 340);
+            box().postDelayed(this::reload, 340);
         } else {
             reload();
-            if (!done) showCompletionBar(task, dayStart);
         }
     }
 

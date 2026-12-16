@@ -27,6 +27,8 @@ public final class TaskOverviewReminderActivity extends Activity {
     private long dayStart;
     /** 当前抽到的任务 id；-1 表示还没抽 / 没有可抽的。 */
     private int pickedId = -1;
+    private LinearLayout completionBar;
+    private ReminderSettings.Rule completionTask;
     private final Random random = new Random();
 
     @Override
@@ -70,6 +72,11 @@ public final class TaskOverviewReminderActivity extends Activity {
             ReminderScheduler.scheduleCustomSnooze(this, 10, "任务总览", ruleId);
             finish();
         });
+
+        completionBar = buildCompletionBar();
+        LinearLayout.LayoutParams completionParams = new LinearLayout.LayoutParams(-1, -2);
+        completionParams.topMargin = dp(10);
+        root.addView(completionBar, completionParams);
 
         renderTasks();
     }
@@ -197,15 +204,117 @@ public final class TaskOverviewReminderActivity extends Activity {
         return card;
     }
 
+    @Override
+    public boolean dispatchTouchEvent(android.view.MotionEvent event) {
+        if (completionBar != null && completionBar.getVisibility() == android.view.View.VISIBLE
+                && event.getAction() == android.view.MotionEvent.ACTION_DOWN) {
+            int[] location = new int[2];
+            completionBar.getLocationOnScreen(location);
+            float x = event.getRawX();
+            float y = event.getRawY();
+            boolean inside = x >= location[0] && x < location[0] + completionBar.getWidth()
+                    && y >= location[1] && y < location[1] + completionBar.getHeight();
+            if (!inside) hideCompletionBar();
+        }
+        return super.dispatchTouchEvent(event);
+    }
+
+    private LinearLayout buildCompletionBar() {
+        LinearLayout bar = new LinearLayout(this);
+        bar.setOrientation(LinearLayout.HORIZONTAL);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.setPadding(dp(10), dp(8), dp(10), dp(8));
+        bar.setBackground(round(UiPalette.SURFACE, 16));
+        bar.setElevation(dp(6));
+        bar.setVisibility(android.view.View.GONE);
+
+        TextView note = text("记一笔", 13, UiPalette.ACCENT, true);
+        note.setGravity(Gravity.CENTER);
+        note.setPadding(dp(14), dp(8), dp(14), dp(8));
+        note.setBackground(round(UiPalette.PALE, 12));
+        note.setOnClickListener(v -> openCompletionNote());
+        bar.addView(note);
+
+        android.view.View spacer = new android.view.View(this);
+        bar.addView(spacer, new LinearLayout.LayoutParams(0, 1, 1f));
+
+        TextView undo = text("撤回任务", 13, UiPalette.WARN, true);
+        undo.setGravity(Gravity.CENTER);
+        undo.setPadding(dp(14), dp(8), dp(14), dp(8));
+        undo.setBackground(round(UiPalette.WARN_SOFT, 12));
+        undo.setOnClickListener(v -> undoLastCompletion());
+        bar.addView(undo);
+        return bar;
+    }
+
+    private void showCompletionBar(ReminderSettings.Rule task) {
+        if (completionBar == null || task == null) return;
+        completionTask = task;
+        completionBar.setVisibility(android.view.View.VISIBLE);
+        completionBar.setAlpha(0f);
+        completionBar.animate().alpha(1f).setDuration(140).start();
+    }
+
+    private void hideCompletionBar() {
+        if (completionBar != null) completionBar.setVisibility(android.view.View.GONE);
+        completionTask = null;
+    }
+
+    private void openCompletionNote() {
+        final ReminderSettings.Rule task = completionTask;
+        if (task == null) return;
+        final long noteDay = dayStart;
+        final android.widget.EditText input = FormKit.textInput(this,
+                "比如：做到哪了、卡在哪、下次怎么接上", TaskNotes.get(this, task.id, noteDay));
+        LinearLayout box = new LinearLayout(this);
+        box.setPadding(dp(20), dp(6), dp(20), 0);
+        box.addView(input, new LinearLayout.LayoutParams(-1, -2));
+        final android.app.AlertDialog dialog = new android.app.AlertDialog.Builder(this)
+                .setTitle("记一笔 · " + task.title)
+                .setView(box)
+                .setNegativeButton("取消", null)
+                .setPositiveButton("保存", null)
+                .create();
+        final boolean[] saved = {false};
+        dialog.setOnDismissListener(ignored -> {
+            if (!saved[0]) hideCompletionBar();
+        });
+        dialog.setOnShowListener(ignored -> dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE)
+                .setOnClickListener(v -> {
+                    String note = input.getText() == null ? "" : input.getText().toString().trim();
+                    if (note.isEmpty()) {
+                        android.widget.Toast.makeText(this, "写一句再保存",
+                                android.widget.Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    TaskNotes.save(this, task.id, noteDay, note);
+                    saved[0] = true;
+                    dialog.dismiss();
+                    hideCompletionBar();
+                    android.widget.Toast.makeText(this, "已记入复盘",
+                            android.widget.Toast.LENGTH_SHORT).show();
+                }));
+        FormKit.showStyled(this, dialog);
+    }
+
+    private void undoLastCompletion() {
+        final ReminderSettings.Rule task = completionTask;
+        hideCompletionBar();
+        if (task == null) return;
+        toggle(task, true);
+    }
+
     private void toggle(ReminderSettings.Rule task, boolean done) {
         if (done) {
             ReminderRecord.deleteCompletion(this, ReminderSettings.MODULE_TASK, task.title, dayStart);
             ReminderSettings.unmarkCompleted(this, task.id);
+            hideCompletionBar();
         } else {
             long now = System.currentTimeMillis();
             ReminderRecord.finish(this, java.util.UUID.randomUUID().toString(), task.title,
                     ReminderRecord.KIND_DONE, now, now, "总览页勾选", ReminderSettings.MODULE_TASK);
             ReminderSettings.markCompleted(this, task.id, Math.max(1, task.dailyTarget));
+            showCompletionBar(task);
         }
         renderTasks();
     }
