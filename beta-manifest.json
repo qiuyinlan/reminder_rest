@@ -1,7 +1,7 @@
 {
-    "versionCode": 289,
-    "versionName": "0.3.0-beta277",
-    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta277/rest-bean.apk",
-    "sha256": "4c6ff7fc76a2f86d07a37c5f1f66f6eec6c9745d0002933908f0b9511cfb155e",
-    "notes": "任务打勾后底部「记一笔 / 撤回任务」更稳了，全屏任务总览页也能用"
+    "versionCode": 290,
+    "versionName": "0.3.0-beta278",
+    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta278/rest-bean.apk",
+    "sha256": "258c65244ac29773829d49f7adbaa02d82c021f352246f00ef052335c907bd27",
+    "notes": "事项里新增「休息」霸屏：到点或隔多久，强行挡住手机一会儿"
 }
