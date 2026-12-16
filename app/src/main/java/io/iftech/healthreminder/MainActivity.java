@@ -150,21 +150,22 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
             LinearLayout.LayoutParams questParams = full();
             questParams.topMargin = dp(10);
             body.addView(questView, questParams);
-            addSingleReminderSection(body);
         }
 
-        // 首页把「任务总览 / 每日复盘」作为一个独立区块，不能和身体提醒混在一起。
+        // 首页把复盘、任务总览和任务单独提醒分开，避免和身体提醒混在一起。
         List<ReminderSettings.Rule> homeRules = homeReminderRules();
-        List<ReminderSettings.Rule> focusRules = new ArrayList<>();
+        List<ReminderSettings.Rule> reviewRules = new ArrayList<>();
+        List<ReminderSettings.Rule> taskOverviewRules = new ArrayList<>();
         List<ReminderSettings.Rule> bodyRules = new ArrayList<>();
         for (ReminderSettings.Rule rule : homeRules) {
-            if (rule.isTaskAllModule() || rule.isReviewModule()) focusRules.add(rule);
+            if (rule.isReviewModule()) reviewRules.add(rule);
+            else if (rule.isTaskAllModule()) taskOverviewRules.add(rule);
             else bodyRules.add(rule);
         }
         addDailyBodyNote();
 
-        addReminderSection(body, "任务与复盘", focusRules, "还没有开启任务总览或每日复盘提醒。", false);
-        if (!gameEnabled) addSingleReminderSection(body);
+        addReminderSection(body, "复盘", reviewRules, "还没有开启复盘提醒。", false);
+        addTaskReminderSection(body, taskOverviewRules);
         addReminderSection(body, "其他提醒事项", bodyRules, "还没有提醒事项，请到事项页添加。", true);
 
         // 提醒运行状态放最下面，不抢首页视觉
@@ -224,14 +225,33 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
         body.addView(schedule, full());
     }
 
-    /** 首页任务栏下：只展示显式开了单独提醒的事项和微习惯。 */
-    private void addSingleReminderSection(LinearLayout parent) {
-        List<ReminderSettings.Rule> entries = SingleReminder.homeEntries(this);
-        if (entries.isEmpty()) return;
+    /** 首页「任务提醒」：任务总览规则和单独开启的任务提醒放在同一个区块。 */
+    private void addTaskReminderSection(LinearLayout parent, List<ReminderSettings.Rule> overviewRules) {
+        List<ReminderSettings.Rule> entries = new ArrayList<>();
+        for (ReminderSettings.Rule rule : SingleReminder.homeEntries(this)) {
+            if (rule.isTaskModule()) entries.add(rule);
+        }
         LinearLayout head = row();
         head.setPadding(0, dp(22), 0, dp(10));
-        head.addView(label("单独提醒", 18, INK, true), new LinearLayout.LayoutParams(0, -2, 1));
+        head.addView(label("任务提醒", 18, INK, true), new LinearLayout.LayoutParams(0, -2, 1));
         parent.addView(head);
+
+        if (overviewRules.isEmpty() && entries.isEmpty()) {
+            LinearLayout empty = new LinearLayout(this);
+            empty.setOrientation(LinearLayout.VERTICAL);
+            addEmptyMessage(empty, "还没有开启任务总览或单独任务提醒。");
+            parent.addView(empty, full());
+            return;
+        }
+
+        if (!overviewRules.isEmpty()) {
+            LinearLayout overview = new LinearLayout(this);
+            overview.setOrientation(LinearLayout.VERTICAL);
+            for (ReminderSettings.Rule rule : overviewRules) addRuleRow(overview, rule);
+            parent.addView(overview, full());
+        }
+
+        if (entries.isEmpty()) return;
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setPadding(dp(15), dp(4), dp(15), dp(4));
@@ -245,8 +265,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
             item.setOrientation(LinearLayout.VERTICAL);
             item.setPadding(0, dp(12), 0, dp(12));
             LinearLayout titleLine = row();
-            TextView badge = label(rule.isHabitModule() ? "习惯"
-                    : rule.isTaskModule() ? "任务" : "事项", 10, GREEN, true);
+            TextView badge = label("任务", 10, GREEN, true);
             badge.setPadding(dp(8), dp(3), dp(8), dp(3));
             badge.setBackground(round(UiPalette.PALE, 9));
             titleLine.addView(badge);
@@ -260,13 +279,11 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
             final TextView countdown = label("", 12, GREEN, true);
             countdown.setPadding(0, dp(5), 0, 0);
             item.addView(countdown);
-            final ReminderSettings.Rule displayRule = SingleReminder.effective(this, rule);
             countdown.post(new Runnable() {
                 @Override public void run() {
                     if (!countdown.isAttachedToWindow()) return;
                     long now = System.currentTimeMillis();
-                    boolean taskSingle = rule.isTaskModule()
-                            && SingleReminder.taskEnabled(MainActivity.this, rule.id);
+                    boolean taskSingle = SingleReminder.taskEnabled(MainActivity.this, rule.id);
                     if (!ReminderSettings.enabled(MainActivity.this)
                             || !ReminderSettings.active(MainActivity.this, rule)) {
                         countdown.setText("已暂停");
@@ -276,13 +293,6 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
                         countdown.setTextColor(GREEN);
                     } else {
                         long nextAt = ReminderScheduler.scheduledAt(MainActivity.this, rule.id);
-                        if (!rule.isTaskModule() && nextAt <= 0L && displayRule.specificTimeMode
-                                && !displayRule.timePointsSeconds.isEmpty()) {
-                            nextAt = ReminderScheduleMath.nextTime(displayRule.timePointsSeconds, now, false);
-                        }
-                        if (!rule.isTaskModule() && nextAt <= 0L) {
-                            nextAt = ReminderScheduler.nextTime(displayRule, now);
-                        }
                         if (nextAt <= now) {
                             ReminderScheduler.reconcileAfterScreenOn(MainActivity.this);
                             nextAt = ReminderScheduler.scheduledAt(MainActivity.this, rule.id);
@@ -298,13 +308,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
                     countdown.postDelayed(this, 1000);
                 }
             });
-            item.setOnClickListener(v -> {
-                if (rule.isHabitModule() || rule.isTaskModule()) {
-                    startActivity(new Intent(MainActivity.this, TaskActivity.class));
-                } else {
-                    openItemEditor(rule.id);
-                }
-            });
+            item.setOnClickListener(v -> startActivity(new Intent(MainActivity.this, TaskActivity.class)));
             card.addView(item, full());
         }
     }
