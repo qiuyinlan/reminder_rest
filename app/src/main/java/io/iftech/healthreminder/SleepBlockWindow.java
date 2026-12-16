@@ -13,13 +13,24 @@ final class SleepBlockWindow {
     private final Context context;
     private final WindowManager manager;
     private View view;
+    private TextView titleLabel;
     private TextView untilLabel;
     SleepBlockWindow(Context context) {
         this.context = context;
         manager = (WindowManager) context.getSystemService(Context.WINDOW_SERVICE);
     }
     void show(long end) {
+        show("该放下手机了", end);
+    }
+
+    /** 休息霸屏：和睡眠拦截共用遮挡层，只换标题。 */
+    void showRest(long end, String title) {
+        show(title == null || title.trim().isEmpty() ? "该休息一下了" : title.trim(), end);
+    }
+
+    private void show(String titleText, long end) {
         if (view != null) {
+            if (titleLabel != null) titleLabel.setText(titleText);
             if (untilLabel != null) untilLabel.setText(android.text.format.DateFormat.format("HH:mm", end) + " 自动结束");
             return;
         }
@@ -31,7 +42,8 @@ final class SleepBlockWindow {
         root.setPadding(padding, padding, padding, padding);
         root.setBackgroundColor(ReminderArtworkCatalog.scenePageColor("sleep_scene"));
         TextView title = new TextView(context);
-        title.setText("该放下手机了");
+        titleLabel = title;
+        title.setText(titleText);
         title.setTextSize(26);
         title.setTextColor(ReminderArtworkCatalog.sceneTextColor("sleep_scene"));
         title.setGravity(Gravity.CENTER);
@@ -58,6 +70,7 @@ final class SleepBlockWindow {
         if (view == null) return;
         try { manager.removeView(view); } catch (RuntimeException ignored) { }
         view = null;
+        titleLabel = null;
         untilLabel = null;
     }
 }

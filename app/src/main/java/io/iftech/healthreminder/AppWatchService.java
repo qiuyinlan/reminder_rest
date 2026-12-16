@@ -25,7 +25,8 @@ public final class AppWatchService extends AccessibilityService {
         @Override public void run() {
             updateSleep();
             // No wakelock or wakeup alarm: callbacks simply pause when the device sleeps.
-            if (SleepMode.active(AppWatchService.this) && interactive()) handler.postDelayed(this, 1000);
+            if ((SleepMode.active(AppWatchService.this) || RestMode.active(AppWatchService.this))
+                    && interactive()) handler.postDelayed(this, 1000);
         }
     };
     private final BroadcastReceiver screen = new BroadcastReceiver() {
@@ -85,10 +86,14 @@ public final class AppWatchService extends AccessibilityService {
     }
     private void updateSleep() {
         if (sleepWindow == null) return;
+        Set<String> whitelist = ReminderSettings.whitelist(this);
         if (SleepMode.blocking(this) && interactive() && foreground != null
                 && !foreground.equals(getPackageName()) && !essential.contains(foreground)
-                && !ReminderSettings.whitelist(this).contains(foreground)) {
+                && !whitelist.contains(foreground)) {
             sleepWindow.show(SleepMode.endAt(this));
+        } else if (RestMode.blocking(this) && interactive() && foreground != null
+                && !essential.contains(foreground) && !whitelist.contains(foreground)) {
+            sleepWindow.showRest(RestMode.endAt(this), RestMode.title(this));
         } else sleepWindow.hide();
     }
     @Override public void onAccessibilityEvent(AccessibilityEvent event) {
@@ -100,7 +105,7 @@ public final class AppWatchService extends AccessibilityService {
                 || !event.getClassName().toString().startsWith(getPackageName() + "."))) return;
         foreground = packageName;
         refreshSleep();
-        if (SleepMode.blocking(this) || !interactive()) return;
+        if (SleepMode.blocking(this) || RestMode.blocking(this) || !interactive()) return;
         long now = System.currentTimeMillis();
         if (!ReminderSettings.blockEnabled(this)
                 || !ReminderSettings.isWithinWindow(this, now)

@@ -28,12 +28,15 @@ final class ReminderSettings {
     static final String MODULE_REVIEW = "review";
     /** 微习惯单独提醒：只有用户显式配置后才存在，默认微习惯不排闹钟。 */
     static final String MODULE_HABIT = "habit";
+    /** 休息霸屏：到点自动遮挡手机一段时间，复用睡眠拦截的无障碍遮挡。 */
+    static final String MODULE_REST = "rest";
     static final String KEY_ENABLED = "enabled";
     private static final String PREFS = "reminder_settings";
     private static final String RULES_KEY = "reminder_rules_v2";
     private static final String ROUTINE_RULES_KEY = "routine_rules_v1";
     static final int ROUTINE_WAKE_ID = 1000001;
     static final int ROUTINE_SLEEP_ID = 1000002;
+    static final int ROUTINE_REST_ID = 1000003;
 
     static final class Rule {
         final int id;
@@ -168,6 +171,7 @@ final class ReminderSettings {
         boolean isSubtaskModule() { return MODULE_SUBTASK.equals(module); }
         boolean isReviewModule() { return MODULE_REVIEW.equals(module); }
         boolean isHabitModule() { return MODULE_HABIT.equals(module); }
+        boolean isRestModule() { return MODULE_REST.equals(module); }
 
         /** 单次提醒（指定日期时间，只响一次）。 */
         boolean isOnceSchedule() { return onceAt > 0L; }
@@ -334,14 +338,58 @@ final class ReminderSettings {
 
     static List<Rule> routineRules(Context context) {
         String encoded = prefs(context).getString(ROUTINE_RULES_KEY, null);
-        if (encoded != null) return decodeRules(encoded);
+        if (encoded != null) {
+            ArrayList<Rule> result = decodeRules(encoded);
+            if (findRule(result, ROUTINE_REST_ID) == null) {
+                result.add(restRule());
+                writeRules(context, ROUTINE_RULES_KEY, result);
+            }
+            return result;
+        }
         ArrayList<Rule> defaults = new ArrayList<>();
         defaults.add(routineRule(ROUTINE_WAKE_ID, "起床", 7 * 3600,
                 "morning_scene", "早上好，该起床啦！"));
         defaults.add(routineRule(ROUTINE_SLEEP_ID, "睡眠", 22 * 3600,
                 "sleep_scene", "主人，该睡觉啦，再不睡种子就发不了芽了！"));
+        defaults.add(restRule());
         writeRules(context, ROUTINE_RULES_KEY, defaults);
         return defaults;
+    }
+
+    private static Rule restRule() {
+        ArrayList<Integer> times = new ArrayList<>();
+        times.add(15 * 3600);
+        return Rule.withSpecificTimes(ROUTINE_REST_ID, "休息", 0, 0, 24 * 3600,
+                        times, 1, false, false)
+                .withModule(MODULE_REST)
+                .withReminderMessage("该放下手机休息一下了")
+                .withIcon("歇")
+                .withOverlayArtwork("sleep_scene");
+    }
+
+    static Rule restRule(Context context) {
+        for (Rule rule : routineRules(context)) {
+            if (rule.isRestModule()) return rule;
+        }
+        Rule fallback = restRule();
+        ArrayList<Rule> all = new ArrayList<>(routineRules(context));
+        all.add(fallback);
+        saveRoutineRules(context, all);
+        return fallback;
+    }
+
+    static void saveRestRule(Context context, Rule rule) {
+        ArrayList<Rule> all = new ArrayList<>(routineRules(context));
+        boolean replaced = false;
+        for (int i = 0; i < all.size(); i++) {
+            if (all.get(i).isRestModule()) {
+                all.set(i, rule);
+                replaced = true;
+                break;
+            }
+        }
+        if (!replaced) all.add(rule);
+        saveRoutineRules(context, all);
     }
 
     private static Rule routineRule(int id, String title, int secondOfDay, String artwork, String message) {
@@ -366,7 +414,7 @@ final class ReminderSettings {
         return MODULE_BODY.equals(module) || MODULE_TASK.equals(module)
                 || MODULE_TASK_ALL.equals(module) || MODULE_SUBTASK.equals(module)
                 || MODULE_BOARD.equals(module) || MODULE_REVIEW.equals(module)
-                || "habit".equals(module);
+                || MODULE_REST.equals(module) || "habit".equals(module);
     }
 
     /** 规则当前是否在提醒：任务额外看「单独提醒」覆盖是否开启。 */
@@ -379,7 +427,8 @@ final class ReminderSettings {
     /** 可排闹钟的模块：微习惯只有用户单独配置的规则才存在，其余遗留模块不响。 */
     static boolean schedulesAlarm(Rule rule) {
         return rule.isBodyModule() || rule.isTaskModule()
-                || rule.isTaskAllModule() || rule.isReviewModule() || rule.isHabitModule();
+                || rule.isTaskAllModule() || rule.isReviewModule() || rule.isHabitModule()
+                || rule.isRestModule();
     }
 
     /** 清掉没有界面入口的遗留规则：典型是卡片模块删除后还挂着的每日 9 点提醒。 */

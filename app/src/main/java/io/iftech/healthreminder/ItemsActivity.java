@@ -290,6 +290,7 @@ public final class ItemsActivity extends Activity {
 
         // 作息（起床 / 睡觉）从首页搬到这里
         addRoutineSection();
+        addRestSection();
 
         // 布局完了再滑回原位（太早会被夹成顶部）
         if (restoreY > 0) {
@@ -316,8 +317,76 @@ public final class ItemsActivity extends Activity {
         list.addView(heading);
 
         for (ReminderSettings.Rule rule : ReminderSettings.routineRules(this)) {
-            list.addView(routineRow(rule));
+            if (!rule.isRestModule()) list.addView(routineRow(rule));
         }
+    }
+
+    /** 休息：到点直接霸屏一段时间，和睡眠拦截共用无障碍遮挡。 */
+    private void addRestSection() {
+        ReminderSettings.Rule rule = ReminderSettings.restRule(this);
+        if (rule == null) return;
+        LinearLayout heading = new LinearLayout(this);
+        heading.setGravity(Gravity.CENTER_VERTICAL);
+        heading.setPadding(0, dp(24), 0, dp(9));
+        TextView label = text("休息", 12, MUTED, true);
+        label.setLetterSpacing(0.12f);
+        heading.addView(label, new LinearLayout.LayoutParams(0, -2, 1));
+        heading.addView(text("到点强行霸屏", 12, MUTED, false));
+        list.addView(heading);
+        list.addView(restRow(rule));
+    }
+
+    private LinearLayout restRow(final ReminderSettings.Rule rule) {
+        LinearLayout card = new LinearLayout(this);
+        card.setGravity(Gravity.CENTER_VERTICAL);
+        card.setPadding(dp(16), dp(14), dp(14), dp(14));
+        card.setBackground(surface(UiPalette.headGradient(), 16, UiPalette.BORDER));
+        card.setElevation(dp(1));
+        if (!rule.enabled) card.setAlpha(0.62f);
+
+        TextView icon = text("歇", 17, categoryInk("休息"), true);
+        icon.setGravity(Gravity.CENTER);
+        icon.setBackground(round(categoryTint("休息"), 20));
+        card.addView(icon, new LinearLayout.LayoutParams(dp(42), dp(42)));
+
+        LinearLayout copy = new LinearLayout(this);
+        copy.setOrientation(LinearLayout.VERTICAL);
+        copy.setPadding(dp(12), 0, dp(8), 0);
+        copy.addView(text("休息", 16, INK, true));
+        TextView when = text(restSummary(rule), 12, MUTED, false);
+        when.setPadding(0, dp(4), 0, 0);
+        copy.addView(when);
+        card.addView(copy, new LinearLayout.LayoutParams(0, -2, 1));
+
+        Switch toggle = new Switch(this);
+        toggle.setChecked(rule.enabled);
+        toggle.setContentDescription("休息霸屏");
+        toggle.setOnCheckedChangeListener((b, checked) -> {
+            ReminderSettings.saveRestRule(this, rule.withEnabled(checked));
+            renderItems();
+        });
+        card.addView(toggle);
+
+        card.setOnClickListener(v -> RestDialog.show(this, rule, this::renderItems));
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+        params.bottomMargin = dp(12);
+        card.setLayoutParams(params);
+        return card;
+    }
+
+    private String restSummary(ReminderSettings.Rule rule) {
+        String when;
+        if (rule.specificTimeMode && !rule.timePointsSeconds.isEmpty()) {
+            StringBuilder sb = new StringBuilder("每天 ");
+            for (int i = 0; i < rule.timePointsSeconds.size(); i++) {
+                if (i > 0) sb.append("、");
+                sb.append(MainActivity.clock(rule.timePointsSeconds.get(i) / 60));
+            }
+            when = sb.toString();
+        } else {
+            when = intervalText(rule.intervalSeconds) + "一次";
+        }
+        return when + " · 霸屏 " + RestMode.durationMinutes(this, rule.id) + " 分钟";
     }
 
     private LinearLayout routineRow(ReminderSettings.Rule rule) {

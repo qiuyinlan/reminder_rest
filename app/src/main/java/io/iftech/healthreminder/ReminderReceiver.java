@@ -105,13 +105,13 @@ public final class ReminderReceiver extends BroadcastReceiver {
             ReminderSettings.deleteRule(context, ruleId);
             return;
         }
-        if (shouldSkipWhileScreenOff(context)) {
+        if (!rule.isRestModule() && shouldSkipWhileScreenOff(context)) {
             Log.i(TAG, "rule skipped while screen is off; pausing schedule rule=" + ruleId);
             ReminderScheduler.pauseForScreenOff(context);
             return;
         }
         boolean fixedWindow = rule.specificTimeMode || rule.isTaskAllModule() || rule.isReviewModule();
-        if (ReminderSettings.usageOnly(context) && !fixedWindow) {
+        if (ReminderSettings.usageOnly(context) && !fixedWindow && !rule.isRestModule()) {
             long recent = UsageAccess.recentMillis(context, System.currentTimeMillis() - rule.intervalSeconds * 1_000L, System.currentTimeMillis());
             if (recent == 0) {
                 scheduleNextSafely(context, rule.id);
@@ -214,6 +214,14 @@ public final class ReminderReceiver extends BroadcastReceiver {
             action = currentRule.title;
         }
         if (ruleId == ReminderSettings.ROUTINE_SLEEP_ID) SleepReminderWindow.watch(context);
+        if (currentRule.isRestModule() && AppWatchService.connected()) {
+            RestMode.start(context, currentRule.title, RestMode.durationMinutes(context, currentRule.id));
+            ReminderOverlayWindow.dismiss(context);
+            NotificationManagerCompat.from(context).cancel(703);
+            ReminderDebug.note(context, "休息霸屏开始 rule=" + ruleId
+                    + " minutes=" + RestMode.durationMinutes(context, currentRule.id));
+            return;
+        }
         PowerManager power = (PowerManager) context.getSystemService(Context.POWER_SERVICE);
         KeyguardManager keyguard = (KeyguardManager) context.getSystemService(Context.KEYGUARD_SERVICE);
         boolean screenOffAlarmEnabled = ReminderSettings.screenOffAlarm(context);
