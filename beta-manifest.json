@@ -1,7 +1,7 @@
 {
-    "versionCode": 285,
-    "versionName": "0.3.0-beta273",
-    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta273/rest-bean.apk",
-    "sha256": "94a3db1e314e80819862bc1df4b8d8f83a0cbe903871903cdecff152da682c4e",
-    "notes": "任务也能设置「单独提醒」了：任务 ⋮ 菜单打开同一套弹窗，可选具体时间点或每隔 N 分钟，首页「单独提醒」显示任务名和实时倒计时。"
+    "versionCode": 286,
+    "versionName": "0.3.0-beta274",
+    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta274/rest-bean.apk",
+    "sha256": "00ed7efdbf413ebb3ed6d3b6cc8a5508333229300fe2942651076b6cf4c9dbd0",
+    "notes": "睡眠霸屏支持单独设置结束时间，到点自动关闭，结束后不再重弹。"
 }
