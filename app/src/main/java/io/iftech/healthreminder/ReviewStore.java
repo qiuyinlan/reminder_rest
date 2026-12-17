@@ -298,7 +298,7 @@ final class ReviewStore {
         return doneToday(context, false);
     }
 
-    /** 复盘未开启「完成」时，仍展示带「记一笔」的任务完成记录。 */
+    /** 复盘未开启「完成」时，仍展示带「记一笔」的任务和微习惯完成记录。 */
     private static List<Map.Entry<Long, String>> doneToday(Context context, boolean onlyNotedTasks) {
         long dayStart = ReminderRecord.dayStart(System.currentTimeMillis());
         long dayEnd = dayStart + 24 * 60 * 60 * 1000L;
@@ -312,19 +312,21 @@ final class ReviewStore {
                         note.isEmpty() ? task.title : task.title + "：" + note));
             }
         }
-        if (onlyNotedTasks) {
-            items.sort((a, b) -> Long.compare(a.getKey(), b.getKey()));
-            return items;
-        }
         for (Habits.Habit habit : Habits.all(context)) {
             long at = Habits.completedAt(context, habit.id, dayStart);
             if (at >= dayStart && at < dayEnd) {
-                items.add(new AbstractMap.SimpleEntry<>(at, habit.title));
+                String note = TaskNotes.getHabit(context, habit.id, dayStart);
+                if (onlyNotedTasks && note.isEmpty()) continue;
+                items.add(new AbstractMap.SimpleEntry<>(at,
+                        note.isEmpty() ? habit.title : habit.title + "：" + note));
             }
         }
         // 子任务直接从完成记录读取，不依赖父任务当前是否还在列表里。
         // 否则父任务被归档/日期过滤后，已经完成的子任务会从复盘时间线消失。
-        for (ReminderRecord record : ReminderRecord.all(context)) {
+        // 只展示带「记一笔」的完成项时，子任务没有备注，不参与。
+        for (ReminderRecord record : onlyNotedTasks
+                ? java.util.Collections.<ReminderRecord>emptyList()
+                : ReminderRecord.all(context)) {
             if (!ReminderSettings.MODULE_SUBTASK.equals(record.module)) continue;
             if (!ReminderRecord.KIND_DONE.equals(record.kind)) continue;
             if (record.endedAt < dayStart || record.endedAt >= dayEnd) continue;

@@ -183,6 +183,8 @@ final class Habits {
                 }
             } else {
                 obj.remove(dayKey);
+                // 和任务撤回一致：掉回未完成，当天的「记一笔」也一起撤掉
+                TaskNotes.removeHabit(context, habitId, dayStart);
                 // 游戏化：取消完成时重置连胜
                 if (GameSettings.isEnabled(context)) {
                     String habitKey = GameProgress.makeHabitKey("habit", habitId);

@@ -51,7 +51,9 @@ public final class LockScreenTaskActivity extends Activity {
     private LinearLayout listContainer;
     private ScrollView scroll;
     private LinearLayout completionBar;
+    private TextView completionUndo;
     private ReminderSettings.Rule completionTask;
+    private Habits.Habit completionHabit;
 
     private final Runnable autoClose = this::finish;
 
@@ -770,6 +772,7 @@ public final class LockScreenTaskActivity extends Activity {
         bar.addView(spacer, new LinearLayout.LayoutParams(0, 1, 1f));
 
         TextView undo = text("撤回任务", 13, UiPalette.WARN, true);
+        completionUndo = undo;
         undo.setGravity(Gravity.CENTER);
         undo.setPadding(dp(14), dp(8), dp(14), dp(8));
         undo.setBackground(FormKit.round(this, UiPalette.WARN_SOFT, 12));
@@ -781,6 +784,18 @@ public final class LockScreenTaskActivity extends Activity {
     private void showCompletionBar(ReminderSettings.Rule task) {
         if (completionBar == null || task == null) return;
         completionTask = task;
+        completionHabit = null;
+        if (completionUndo != null) completionUndo.setText("撤回任务");
+        completionBar.setVisibility(View.VISIBLE);
+        completionBar.setAlpha(0f);
+        completionBar.animate().alpha(1f).setDuration(140).start();
+    }
+
+    private void showHabitCompletionBar(Habits.Habit habit) {
+        if (completionBar == null || habit == null) return;
+        completionTask = null;
+        completionHabit = habit;
+        if (completionUndo != null) completionUndo.setText("撤回微习惯");
         completionBar.setVisibility(View.VISIBLE);
         completionBar.setAlpha(0f);
         completionBar.animate().alpha(1f).setDuration(140).start();
@@ -789,19 +804,27 @@ public final class LockScreenTaskActivity extends Activity {
     private void hideCompletionBar() {
         if (completionBar != null) completionBar.setVisibility(View.GONE);
         completionTask = null;
+        completionHabit = null;
     }
 
     private void openCompletionNote() {
         final ReminderSettings.Rule task = completionTask;
-        if (task == null) return;
+        final Habits.Habit habit = completionHabit;
+        if (task == null && habit == null) return;
         final long noteDay = dayStart;
-        final EditText input = FormKit.textInput(this,
-                "比如：做到哪了、卡在哪、下次怎么接上", TaskNotes.get(this, task.id, noteDay));
+        String title = task != null ? task.title : habit.title;
+        String hint = task != null
+                ? "比如：做到哪了、卡在哪、下次怎么接上"
+                : "比如：今天做了什么、感觉怎么样";
+        String existing = task != null
+                ? TaskNotes.get(this, task.id, noteDay)
+                : TaskNotes.getHabit(this, habit.id, noteDay);
+        final EditText input = FormKit.textInput(this, hint, existing);
         LinearLayout box = new LinearLayout(this);
         box.setPadding(dp(20), dp(6), dp(20), 0);
         box.addView(input, new LinearLayout.LayoutParams(-1, -2));
         final AlertDialog dialog = new AlertDialog.Builder(this)
-                .setTitle("记一笔 · " + task.title)
+                .setTitle("记一笔 · " + title)
                 .setView(box)
                 .setNegativeButton("取消", null)
                 .setPositiveButton("保存", null)
@@ -818,7 +841,8 @@ public final class LockScreenTaskActivity extends Activity {
                                 android.widget.Toast.LENGTH_SHORT).show();
                         return;
                     }
-                    TaskNotes.save(this, task.id, noteDay, note);
+                    if (task != null) TaskNotes.save(this, task.id, noteDay, note);
+                    else TaskNotes.saveHabit(this, habit.id, noteDay, note);
                     saved[0] = true;
                     dialog.dismiss();
                     hideCompletionBar();
@@ -830,10 +854,14 @@ public final class LockScreenTaskActivity extends Activity {
 
     private void undoLastCompletion() {
         final ReminderSettings.Rule task = completionTask;
+        final Habits.Habit habit = completionHabit;
         hideCompletionBar();
-        if (task == null) return;
-        if (isTaskDone(task)) {
-            LockCardActions.toggle(this, KIND_TASK, task.id);
+        if (task != null) {
+            if (isTaskDone(task)) {
+                LockCardActions.toggle(this, KIND_TASK, task.id);
+            }
+        } else if (habit != null && Habits.isCompletedToday(this, habit.id, dayStart)) {
+            LockCardActions.toggle(this, KIND_HABIT, habit.id);
         }
         render();
     }
@@ -841,11 +869,22 @@ public final class LockScreenTaskActivity extends Activity {
     private void toggle(int kind, int id) {
         ReminderSettings.Rule task = kind == KIND_TASK
                 ? ReminderSettings.ruleById(this, id) : null;
-        boolean wasDone = task != null && isTaskDone(task);
+        Habits.Habit habit = null;
+        if (kind == KIND_HABIT) {
+            for (Habits.Habit item : Habits.all(this)) {
+                if (item.id == id) { habit = item; break; }
+            }
+        }
+        boolean wasDone = kind == KIND_HABIT
+                ? Habits.isCompletedToday(this, id, dayStart)
+                : task != null && isTaskDone(task);
         LockCardActions.toggle(this, kind, id);
         render();
         if (kind == KIND_TASK && task != null) {
             if (!wasDone) showCompletionBar(task);
+            else hideCompletionBar();
+        } else if (kind == KIND_HABIT && habit != null) {
+            if (!wasDone) showHabitCompletionBar(habit);
             else hideCompletionBar();
         }
     }

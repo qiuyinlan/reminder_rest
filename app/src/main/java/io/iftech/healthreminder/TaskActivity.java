@@ -57,9 +57,11 @@ public final class TaskActivity extends Activity {
     private TextView selectionCount;
     private TextView selectAllView;
     private TextView addFabView;
-    /** 任务打勾后底部临时出现的「记一笔 / 撤回任务」操作条。 */
+    /** 任务或微习惯打勾后底部临时出现的「记一笔 / 撤回」操作条。 */
     private LinearLayout completionBar;
+    private TextView completionUndo;
     private ReminderSettings.Rule completionTask;
+    private Habits.Habit completionHabit;
     private long completionDayStart;
     private boolean futureExpanded;
     /** 分类筛选：-2 = 总览，>=0 = 只看这个分类。 */
@@ -208,6 +210,7 @@ public final class TaskActivity extends Activity {
         bar.addView(spacer, new LinearLayout.LayoutParams(0, 1, 1f));
 
         TextView undo = text("撤回任务", 13, UiPalette.WARN, true);
+        completionUndo = undo;
         undo.setGravity(Gravity.CENTER);
         undo.setPadding(dp(14), dp(8), dp(14), dp(8));
         undo.setBackground(FormKit.round(this, UiPalette.WARN_SOFT, 12));
@@ -220,6 +223,21 @@ public final class TaskActivity extends Activity {
         if (completionBar == null || task == null
                 || !ReminderSettings.MODULE_TASK.equals(module)) return;
         completionTask = task;
+        completionHabit = null;
+        if (completionUndo != null) completionUndo.setText("撤回任务");
+        showCompletionBarFor(dayStart);
+    }
+
+    private void showHabitCompletionBar(Habits.Habit habit, long dayStart) {
+        if (completionBar == null || habit == null
+                || !ReminderSettings.MODULE_TASK.equals(module)) return;
+        completionTask = null;
+        completionHabit = habit;
+        if (completionUndo != null) completionUndo.setText("撤回微习惯");
+        showCompletionBarFor(dayStart);
+    }
+
+    private void showCompletionBarFor(long dayStart) {
         completionDayStart = dayStart;
         completionBar.setVisibility(View.VISIBLE);
         completionBar.setAlpha(0f);
@@ -230,6 +248,7 @@ public final class TaskActivity extends Activity {
     private void hideCompletionBar() {
         if (completionBar != null) completionBar.setVisibility(View.GONE);
         completionTask = null;
+        completionHabit = null;
         completionDayStart = 0L;
         if (addFabView != null) {
             addFabView.post(() -> {
@@ -245,15 +264,22 @@ public final class TaskActivity extends Activity {
 
     private void openCompletionNote() {
         final ReminderSettings.Rule task = completionTask;
+        final Habits.Habit habit = completionHabit;
         final long dayStart = completionDayStart;
-        if (task == null) return;
-        final EditText input = FormKit.textInput(this,
-                "比如：做到哪了、卡在哪、下次怎么接上", TaskNotes.get(this, task.id, dayStart));
+        if (task == null && habit == null) return;
+        String title = task != null ? task.title : habit.title;
+        String hint = task != null
+                ? "比如：做到哪了、卡在哪、下次怎么接上"
+                : "比如：今天做了什么、感觉怎么样";
+        String existing = task != null
+                ? TaskNotes.get(this, task.id, dayStart)
+                : TaskNotes.getHabit(this, habit.id, dayStart);
+        final EditText input = FormKit.textInput(this, hint, existing);
         LinearLayout box = new LinearLayout(this);
         box.setPadding(dp(20), dp(6), dp(20), 0);
         box.addView(input, new LinearLayout.LayoutParams(-1, -2));
         final AlertDialog dialog = new AlertDialog.Builder(this)
-                .setTitle("记一笔 · " + task.title)
+                .setTitle("记一笔 · " + title)
                 .setView(box)
                 .setNegativeButton("取消", null)
                 .setPositiveButton("保存", null)
@@ -269,7 +295,8 @@ public final class TaskActivity extends Activity {
                         Toast.makeText(this, "写一句再保存", Toast.LENGTH_SHORT).show();
                         return;
                     }
-                    TaskNotes.save(this, task.id, dayStart, note);
+                    if (task != null) TaskNotes.save(this, task.id, dayStart, note);
+                    else TaskNotes.saveHabit(this, habit.id, dayStart, note);
                     saved[0] = true;
                     dialog.dismiss();
                     hideCompletionBar();
@@ -280,11 +307,18 @@ public final class TaskActivity extends Activity {
 
     private void undoLastCompletion() {
         final ReminderSettings.Rule task = completionTask;
+        final Habits.Habit habit = completionHabit;
         final long dayStart = completionDayStart;
         hideCompletionBar();
-        if (task == null) return;
-        toggleDone(task, true, dayStart,
-                Subtasks.allCompleted(this, task.id, dayStart), false);
+        if (task != null) {
+            toggleDone(task, true, dayStart,
+                    Subtasks.allCompleted(this, task.id, dayStart), false);
+        } else if (habit != null) {
+            if (Habits.isCompletedToday(this, habit.id, dayStart)) {
+                Habits.toggleCompletion(this, habit.id, dayStart, false);
+            }
+            reload();
+        }
     }
 
     private android.widget.FrameLayout.LayoutParams selectionBarParams() {
@@ -1650,8 +1684,13 @@ public final class TaskActivity extends Activity {
             boolean willDone = !done;
             if (willDone) AnimKit.pop(cb, 1.35f);
             Habits.toggleCompletion(this, habit.id, dayStart, willDone);
-            if (willDone) cb.postDelayed(this::reload, 240);
-            else reload();
+            if (willDone) {
+                showHabitCompletionBar(habit, dayStart);
+                cb.postDelayed(this::reload, 240);
+            } else {
+                hideCompletionBar();
+                reload();
+            }
         });
         cb.setOnLongClickListener(v -> {
             showHabitMenu(habit);
