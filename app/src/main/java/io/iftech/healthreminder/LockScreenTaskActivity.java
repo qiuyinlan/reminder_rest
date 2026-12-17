@@ -321,8 +321,19 @@ public final class LockScreenTaskActivity extends Activity {
                 ? "今天的睡眠 " + sleepScore + " 分，点一下改" : "记一下今天的睡眠");
         sleepPill.setOnClickListener(v -> SleepDialogs.showScore(this, this::render));
         head.addView(sleepPill, bodyPillParams());
+        TextView more = text("⋯", 18, UiPalette.INK, true);
+        more.setPadding(dp(12), dp(8), dp(12), dp(8));
+        more.setContentDescription("添加身体记录分类");
+        more.setOnClickListener(v -> {
+            handler.removeCallbacks(autoClose);
+            new AlertDialog.Builder(this).setItems(new String[]{"＋ 添加分类"},
+                    (dialog, which) -> BodyCategoryDialogs.add(this, this::render)).show();
+        });
+        head.addView(more);
 
         card.addView(head, new LinearLayout.LayoutParams(-1, -2));
+        card.addView(BodyCategoryDialogs.chips(this, this::render,
+                () -> handler.removeCallbacks(autoClose)));
 
         LinearLayout noteRow = new LinearLayout(this);
         noteRow.setGravity(Gravity.CENTER_VERTICAL);

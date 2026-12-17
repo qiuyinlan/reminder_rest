@@ -147,6 +147,9 @@ final class AppBackup {
                 names.add(base);
             }
         }
+        // 新建分类后立刻备份时，apply() 可能尚未把首个 XML 落盘。
+        if (!names.contains("body_categories") && !context.getSharedPreferences("body_categories", Context.MODE_PRIVATE)
+                .getAll().isEmpty()) names.add("body_categories");
         Collections.sort(names);
         return names;
     }

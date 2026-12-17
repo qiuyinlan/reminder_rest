@@ -213,7 +213,7 @@ fun GameHomeScreen(
                 Spacer(Modifier.height(14.dp))
 
                 WavyEntrance(5) {
-                    BodyNoteCard(context) { tick++ }
+                    BodyNoteCard(context, tick) { tick++ }
                 }
 
                 Spacer(Modifier.height(10.dp))
@@ -688,11 +688,11 @@ private fun BottomBar(
 
 /** 身体记录：折叠在卡片里，点开弹输入框；水滴直接记喝水。 */
 @Composable
-private fun BodyNoteCard(context: Context, onChange: () -> Unit) {
+private fun BodyNoteCard(context: Context, revision: Int, onChange: () -> Unit) {
     var editing by remember { mutableStateOf(false) }
-    val today = remember { java.util.Calendar.getInstance() }
-    val saved = remember(editing) { DailyBodyNote.read(context, today) }
-    val water = remember { if (WaterLog.enabled(context)) WaterLog.todayTotal(context) else 0 }
+    val today = remember(revision) { java.util.Calendar.getInstance() }
+    val saved = remember(editing, revision) { DailyBodyNote.read(context, today) }
+    val water = remember(revision) { if (WaterLog.enabled(context)) WaterLog.todayTotal(context) else 0 }
 
     GameCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -738,7 +738,24 @@ private fun BodyNoteCard(context: Context, onChange: () -> Unit) {
                 Spacer(Modifier.width(10.dp))
             }
 
+            CapsuleButton(text = "⋯", onClick = {
+                (context as? android.app.Activity)?.let { activity ->
+                    BodyCategoryDialogs.menu(activity) { onChange() }
+                }
+            })
             CapsuleButton(text = "记一句", onClick = { editing = true })
+        }
+        (context as? android.app.Activity)?.let { activity ->
+            androidx.compose.runtime.key(revision) {
+                androidx.compose.ui.viewinterop.AndroidView(
+                    factory = { android.widget.FrameLayout(it) },
+                    update = { host ->
+                        host.removeAllViews()
+                        host.addView(BodyCategoryDialogs.chips(activity) { onChange() })
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
         }
     }
 

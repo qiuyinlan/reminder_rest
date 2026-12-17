@@ -525,6 +525,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
         toggle.setPadding(dp(2), dp(6), dp(2), dp(6));
         head.addView(toggle);
         card.addView(head, new LinearLayout.LayoutParams(-1, -2));
+        card.addView(BodyCategoryDialogs.chips(this, this::render));
 
         LinearLayout expand = new LinearLayout(this);
         expand.setOrientation(LinearLayout.VERTICAL);
@@ -611,6 +612,13 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
         list.addView(chipRow(BodyChips.SWEET, "蛋糕", false),
                 new LinearLayout.LayoutParams(-1, -2));
 
+        TextView addCategory = label("＋ 添加分类", 14, GREEN, true);
+        addCategory.setPadding(dp(4), dp(14), dp(4), dp(14));
+        addCategory.setOnClickListener(v -> {
+            dialog.dismiss();
+            BodyCategoryDialogs.add(this, this::render);
+        });
+        list.addView(addCategory);
         dialog.setOnDismissListener(d -> render());
         FormKit.showStyled(this, dialog);
     }

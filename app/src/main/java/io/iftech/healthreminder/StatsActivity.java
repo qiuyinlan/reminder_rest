@@ -75,6 +75,7 @@ public final class StatsActivity extends Activity {
     private String filter = FILTER_ALL;
     /** 统计分区：body / task / card。 */
     private String moduleFilter = ReminderSettings.MODULE_BODY;
+    private String bodyCategoryId = "";
     private LinearLayout content;
     private TextView monthLabel;
     private float touchX;
@@ -87,6 +88,12 @@ public final class StatsActivity extends Activity {
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         month.set(Calendar.DAY_OF_MONTH, 1);
+        if (state != null) {
+            bodyCategoryId = state.getString("bodyCategoryId", "");
+            moduleFilter = state.getString("moduleFilter", ReminderSettings.MODULE_BODY);
+            selected.setTimeInMillis(state.getLong("selected", selected.getTimeInMillis()));
+            month.setTimeInMillis(state.getLong("month", month.getTimeInMillis()));
+        }
         try {
             render();
         } catch (Throwable error) {
@@ -288,6 +295,14 @@ public final class StatsActivity extends Activity {
             sleepNoteView.setOnClickListener(v ->
                     SleepDialogs.showScore(this, selected, this::render));
             card.addView(sleepNoteView);
+            for (BodyCategories.Category category : BodyCategories.all(this)) {
+                addBodySectionDivider(card);
+                String answer = BodyCategories.read(this, category.id, selected);
+                TextView custom = text(category.name + " · " + (answer.isEmpty() ? "点一下填写回答" : answer), 14, INK, false);
+                custom.setPadding(0, dp(10), 0, dp(10));
+                custom.setOnClickListener(v -> BodyCategoryDialogs.answer(this, category, selected, this::render));
+                card.addView(custom);
+            }
         }
 
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
@@ -425,6 +440,11 @@ public final class StatsActivity extends Activity {
         lift(saveImage);
         saveImage.setOnClickListener(v -> openSharePreview());
         titleRow.addView(saveImage, new LinearLayout.LayoutParams(dp(42), dp(42)));
+        TextView export = text("导出", 14, GREEN, true);
+        export.setPadding(dp(12), dp(10), 0, dp(10));
+        export.setContentDescription("按分类和月份导出记录");
+        export.setOnClickListener(v -> startActivity(new Intent(this, BodyExportActivity.class)));
+        titleRow.addView(export);
         header.addView(titleRow);
 
         LinearLayout moduleRow = new LinearLayout(this);
@@ -452,6 +472,14 @@ public final class StatsActivity extends Activity {
             moduleRow.addView(chip, params);
         }
         header.addView(moduleRow);
+        if (ReminderSettings.MODULE_BODY.equals(moduleFilter)) {
+            BodyCategories.Category current = BodyCategories.find(this, bodyCategoryId);
+            if (current == null) bodyCategoryId = "";
+            TextView category = text("记录分类：" + (current == null ? "全部身体情况" : current.name) + " ▾", 14, GREEN, true);
+            category.setPadding(0, dp(10), 0, dp(6));
+            category.setOnClickListener(v -> chooseBodyCategory());
+            header.addView(category);
+        }
 
         TextView help = text(helpText(), 13, MUTED, false);
         help.setPadding(0, dp(6), 0, 0);
@@ -505,7 +533,7 @@ public final class StatsActivity extends Activity {
         LinearLayout.LayoutParams sleepChipParams = new LinearLayout.LayoutParams(-2, -2);
         sleepChipParams.leftMargin = dp(8);
         boardRow.addView(boardChip("睡眠", BodyChips.BOARD_SLEEP), sleepChipParams);
-        calendar.addView(boardRow, new LinearLayout.LayoutParams(-1, -2));
+        if (!customBodySelected()) calendar.addView(boardRow, new LinearLayout.LayoutParams(-1, -2));
         String[] week = {"日", "一", "二", "三", "四", "五", "六"};
         LinearLayout weekRow = new LinearLayout(this);
         for (String day : week) {
@@ -516,11 +544,15 @@ public final class StatsActivity extends Activity {
         calendar.addView(weekRow);
         buildDays(calendar);
         try {
-            if (UserProfile.isFemale(this) || !PeriodLog.all(this).isEmpty()) addPeriodLegend(calendar);
+            if (!customBodySelected() && (UserProfile.isFemale(this) || !PeriodLog.all(this).isEmpty())) addPeriodLegend(calendar);
         } catch (Throwable error) {
             CrashLog.save(this, error);
         }
         content.addView(calendar);
+        if (customBodySelected()) {
+            addCustomBodyCard(content);
+            return;
+        }
 
         // 复盘：日历不隐藏，日历下面只显示选中那一天
         if (ReminderSettings.MODULE_REVIEW.equals(moduleFilter)) {
@@ -953,7 +985,7 @@ public final class StatsActivity extends Activity {
                 String dayKey = PeriodLog.dayKey(cellDate);
                 String rangeKey = null;
                 try {
-                    rangeKey = PeriodLog.coveringStart(this, dayKey);
+                    if (!customBodySelected()) rangeKey = PeriodLog.coveringStart(this, dayKey);
                 } catch (Throwable error) {
                     CrashLog.save(this, error);
                 }
@@ -1002,7 +1034,13 @@ public final class StatsActivity extends Activity {
                 }
                 // 日历上用图标标一下当天：甜品看有没有吃，睡眠看几分的深浅
                 if (inMonth) {
-                    if (BodyChips.boardMode(this) == BodyChips.BOARD_SLEEP) {
+                    if (customBodySelected()) {
+                        if (!BodyCategories.read(this, bodyCategoryId, cellDate).isEmpty()) {
+                            TextView mark = text("●", 12, GREEN, true);
+                            mark.setGravity(Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+                            wrapper.addView(mark, new FrameLayout.LayoutParams(-1, -1));
+                        }
+                    } else if (BodyChips.boardMode(this) == BodyChips.BOARD_SLEEP) {
                         int score = SleepLog.score(this, cellDate);
                         if (score > 0) {
                             MoonView moon = new MoonView(this);
@@ -1027,6 +1065,52 @@ public final class StatsActivity extends Activity {
             }
             calendar.addView(row);
         }
+    }
+
+    @Override protected void onSaveInstanceState(Bundle state) {
+        super.onSaveInstanceState(state);
+        state.putString("bodyCategoryId", bodyCategoryId); state.putString("moduleFilter", moduleFilter);
+        state.putLong("selected", selected.getTimeInMillis()); state.putLong("month", month.getTimeInMillis());
+    }
+
+    private boolean customBodySelected() {
+        return ReminderSettings.MODULE_BODY.equals(moduleFilter) && !bodyCategoryId.isEmpty();
+    }
+
+    private void chooseBodyCategory() {
+        List<BodyCategories.Category> categories = BodyCategories.all(this);
+        String[] labels = new String[categories.size() + 1]; labels[0] = "全部身体情况";
+        int checked = 0;
+        for (int i = 0; i < categories.size(); i++) {
+            labels[i + 1] = categories.get(i).name;
+            if (categories.get(i).id.equals(bodyCategoryId)) checked = i + 1;
+        }
+        new AlertDialog.Builder(this).setTitle("切换身体记录分类")
+                .setSingleChoiceItems(labels, checked, (d, which) -> {
+                    bodyCategoryId = which == 0 ? "" : categories.get(which - 1).id;
+                    d.dismiss(); render();
+                }).setNegativeButton("取消", null).show();
+    }
+
+    private void addCustomBodyCard(LinearLayout target) {
+        BodyCategories.Category category = BodyCategories.find(this, bodyCategoryId);
+        if (category == null) return;
+        LinearLayout card = new LinearLayout(this); card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(16), dp(16), dp(16), dp(16)); card.setBackground(round(Color.WHITE, 18));
+        String monthKey = new SimpleDateFormat("yyyy-MM", Locale.ROOT).format(month.getTime());
+        Map<String, String> answers = BodyCategories.answers(this, category.id);
+        int count = 0;
+        for (String date : answers.keySet()) if (date.startsWith(monthKey + "-")) count++;
+        card.addView(text(category.name + " · 本月记录 " + count + " 天 · 累计 " + answers.size() + " 天", 15, INK, true));
+        TextView date = text(DailyBodyNote.dayKey(selected), 13, MUTED, false); date.setPadding(0, dp(12), 0, dp(8)); card.addView(date);
+        card.addView(text(category.prompt, 14, INK, false));
+        String answer = BodyCategories.read(this, category.id, selected);
+        TextView value = text(answer.isEmpty() ? "这一天还没有记录，点此填写" : answer, 15, answer.isEmpty() ? MUTED : INK, false);
+        value.setPadding(0, dp(14), 0, dp(14)); card.addView(value);
+        TextView edit = text(answer.isEmpty() ? "＋ 填写回答" : "修改回答", 14, GREEN, true); card.addView(edit);
+        View.OnClickListener listener = v -> BodyCategoryDialogs.answer(this, category, selected, this::render);
+        value.setOnClickListener(listener); edit.setOnClickListener(listener);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2); params.topMargin = dp(14); target.addView(card, params);
     }
 
     private String safeCoveringStart(String dayKey) {
