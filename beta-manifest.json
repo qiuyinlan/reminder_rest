@@ -1,7 +1,7 @@
 {
-    "versionCode": 290,
-    "versionName": "0.3.0-beta278",
-    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta278/rest-bean.apk",
-    "sha256": "258c65244ac29773829d49f7adbaa02d82c021f352246f00ef052335c907bd27",
-    "notes": "事项里新增「休息」霸屏：到点或隔多久，强行挡住手机一会儿"
+    "versionCode": 291,
+    "versionName": "0.3.0-beta279",
+    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta279/rest-bean.apk",
+    "sha256": "761f46812d803be96190e3fc39a330b5a123020aacd25c96e7ad0606b12ecccf",
+    "notes": "身体记录可以自己加分类，还能按分类和月份导出记录"
 }
