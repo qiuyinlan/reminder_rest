@@ -4,7 +4,8 @@ import android.content.Context;
 import android.content.SharedPreferences;
 
 /**
- * 首页身体卡上「蛋糕 / 睡眠」两个小按钮的显示开关，默认都收在「⋯」里不显示。
+ * 首页身体卡上「蛋糕 / 睡眠」和自定义分类的显示开关，默认都收在「⋯」里不显示。
+ * 自定义分类默认显示，让新加的分类马上出现在首页。
  * 统计页日历顶上选的是看甜品还是看睡眠，也存在这里。
  */
 final class BodyChips {
@@ -26,6 +27,14 @@ final class BodyChips {
 
     static void setVisible(Context context, String chip, boolean on) {
         prefs(context).edit().putBoolean("show_" + chip, on).apply();
+    }
+
+    static boolean visibleCustom(Context context, String categoryId) {
+        return prefs(context).getBoolean("show_custom_" + categoryId, true);
+    }
+
+    static void setVisibleCustom(Context context, String categoryId, boolean on) {
+        prefs(context).edit().putBoolean("show_custom_" + categoryId, on).apply();
     }
 
     static int boardMode(Context context) {

@@ -30,6 +30,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.NumberPicker;
 import android.widget.ProgressBar;
@@ -437,95 +438,91 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
         LinearLayout card = columnCard();
         card.setPadding(dp(18), dp(14), dp(18), dp(14));
 
-        LinearLayout head = row();
-        head.setGravity(Gravity.CENTER_VERTICAL);
-        head.setPadding(0, dp(2), 0, dp(2));
-        head.addView(label("\u4eca\u5929\u8eab\u4f53\u600e\u4e48\u6837", 14, INK, true),
+        LinearLayout titleRow = row();
+        titleRow.setPadding(0, dp(2), 0, dp(2));
+        titleRow.addView(label("今天身体怎么样", 14, INK, true),
                 new LinearLayout.LayoutParams(0, -2, 1));
+        final TextView toggle = label("记一句 ›", 12, GREEN, true);
+        toggle.setPadding(dp(2), dp(6), dp(2), dp(6));
+        titleRow.addView(toggle);
+        card.addView(titleRow, new LinearLayout.LayoutParams(-1, -2));
+
+        // 所有身体小胶囊放在同一条横向滚动区里；分类多了可以滑动，不乱换行。
+        LinearLayout pillLine = row();
+        pillLine.setPadding(0, dp(8), 0, 0);
+        HorizontalScrollView chipScroll = new HorizontalScrollView(this);
+        chipScroll.setHorizontalScrollBarEnabled(false);
+        LinearLayout chipRow = row();
+        chipScroll.addView(chipRow, new HorizontalScrollView.LayoutParams(-2, -2));
 
         int water = WaterLog.enabled(this) ? WaterLog.todayTotal(this) : 0;
-
-        // 小蛋糕：收在「⋯」里，打开后再显示；点一下记今天吃的甜食
         Calendar bodyDay = Calendar.getInstance();
         boolean sweet = SweetLog.hasOn(this, bodyDay);
-        if (BodyChips.visible(this, BodyChips.SWEET)) {
-            LinearLayout sweetBtn = new LinearLayout(this);
-            sweetBtn.setGravity(Gravity.CENTER_VERTICAL);
-            sweetBtn.setPadding(dp(9), dp(6), dp(9), dp(6));
-            sweetBtn.setBackground(sweet
-                    ? outline(UiPalette.WARN_SOFT, UiPalette.WARN_BORDER, 12)
-                    : round(UiPalette.PALE, 12));
-            sweetBtn.setContentDescription(sweet
-                    ? "今天已经记了甜食，点一下继续记"
-                    : "记一下今天吃的甜的");
-            sweetBtn.addView(label("\uD83C\uDF70", 14, INK, false));
-            // 吃过就点亮，没吃就压暗；不显示次数
-            sweetBtn.setAlpha(sweet ? 1f : 0.45f);
-            sweetBtn.setOnClickListener(v -> SweetDialogs.showToday(this, this::render));
-            LinearLayout.LayoutParams sweetParams = new LinearLayout.LayoutParams(-2, -2);
-            sweetParams.rightMargin = dp(8);
-            head.addView(sweetBtn, sweetParams);
-        }
-
-        // 睡眠：同样先收在「⋯」里；记过的分数越深
-        int sleepScore = SleepLog.score(this, bodyDay);
-        if (BodyChips.visible(this, BodyChips.SLEEP)) {
-            LinearLayout sleepBtn = new LinearLayout(this);
-            sleepBtn.setGravity(Gravity.CENTER_VERTICAL);
-            sleepBtn.setPadding(dp(9), dp(6), dp(9), dp(6));
-            sleepBtn.setBackground(sleepScore > 0
-                    ? outline(UiPalette.SOFT, UiPalette.BORDER, 12)
-                    : round(UiPalette.PALE, 12));
-            sleepBtn.setContentDescription(sleepScore > 0
-                    ? "今天的睡眠 " + sleepScore + " 分，点一下改"
-                    : "记一下今天的睡眠");
-            MoonView moonIcon = new MoonView(this);
-            LinearLayout.LayoutParams moonIconParams = new LinearLayout.LayoutParams(dp(18), dp(18));
-            sleepBtn.addView(moonIcon, moonIconParams);
-            if (sleepScore > 0) {
-                sleepBtn.addView(label(" " + sleepScore + "分", 11, MUTED, false));
-            } else {
-                sleepBtn.setAlpha(0.45f);
-            }
-            sleepBtn.setOnClickListener(v -> SleepDialogs.showScore(this, this::render));
-            LinearLayout.LayoutParams sleepParams = new LinearLayout.LayoutParams(-2, -2);
-            sleepParams.rightMargin = dp(8);
-            head.addView(sleepBtn, sleepParams);
-        }
-
-        // 「⋯」：水滴左边，控制蛋糕 / 睡眠要不要露出来
-        TextView moreChips = label("\u22ef", 16, MUTED, true);
-        moreChips.setGravity(Gravity.CENTER);
-        moreChips.setPadding(dp(9), dp(6), dp(9), dp(6));
-        moreChips.setBackground(round(UiPalette.PALE, 12));
-        moreChips.setContentDescription("选择首页显示哪些图标");
-        moreChips.setOnClickListener(v -> showBodyChipPanel());
-        LinearLayout.LayoutParams moreParams = new LinearLayout.LayoutParams(-2, -2);
-        moreParams.rightMargin = dp(8);
-        head.addView(moreChips, moreParams);
-
-        // 水滴：独立按钮，点一下直接记喝水
         if (WaterLog.enabled(this)) {
             LinearLayout waterBtn = new LinearLayout(this);
             waterBtn.setGravity(Gravity.CENTER_VERTICAL);
             waterBtn.setPadding(dp(9), dp(6), dp(9), dp(6));
             waterBtn.setBackground(round(UiPalette.PALE, 12));
-            waterBtn.setContentDescription("\u8bb0\u4e00\u6b21\u559d\u6c34");
-            waterBtn.addView(label("\uD83D\uDCA7", 13, INK, false));
-            if (water > 0) {
-                waterBtn.addView(label(" " + water + "ml", 11, MUTED, false));
-            }
+            waterBtn.setContentDescription("记一次喝水");
+            waterBtn.addView(label("💧", 13, INK, false));
+            if (water > 0) waterBtn.addView(label(" " + water + "ml", 11, MUTED, false));
             waterBtn.setOnClickListener(v -> WaterDialogs.showAmount(this, this::render));
-            LinearLayout.LayoutParams waterParams = new LinearLayout.LayoutParams(-2, -2);
-            waterParams.rightMargin = dp(12);
-            head.addView(waterBtn, waterParams);
+            chipRow.addView(waterBtn, bodyPillParams());
         }
 
-        final TextView toggle = label("\u8bb0\u4e00\u53e5 \u203a", 12, GREEN, true);
-        toggle.setPadding(dp(2), dp(6), dp(2), dp(6));
-        head.addView(toggle);
-        card.addView(head, new LinearLayout.LayoutParams(-1, -2));
-        card.addView(BodyCategoryDialogs.chips(this, this::render));
+        // 小蛋糕：收在「⋯」里，打开后再显示；点一下记今天吃的甜食
+        if (BodyChips.visible(this, BodyChips.SWEET)) {
+            LinearLayout sweetBtn = bodyPill(sweet, UiPalette.WARN_SOFT, UiPalette.WARN_BORDER);
+            sweetBtn.setContentDescription(sweet
+                    ? "今天已经记了甜食，点一下继续记"
+                    : "记一下今天吃的甜的");
+            sweetBtn.addView(label("🍰", 14, INK, false));
+            sweetBtn.setOnClickListener(v -> SweetDialogs.showToday(this, this::render));
+            chipRow.addView(sweetBtn, bodyPillParams());
+        }
+
+        // 睡眠：同样先收在「⋯」里；记过的分数越深
+        int sleepScore = SleepLog.score(this, bodyDay);
+        if (BodyChips.visible(this, BodyChips.SLEEP)) {
+            LinearLayout sleepBtn = bodyPill(sleepScore > 0, UiPalette.SOFT, UiPalette.BORDER);
+            sleepBtn.setContentDescription(sleepScore > 0
+                    ? "今天的睡眠 " + sleepScore + " 分，点一下改"
+                    : "记一下今天的睡眠");
+            sleepBtn.addView(new MoonView(this), new LinearLayout.LayoutParams(dp(18), dp(18)));
+            if (sleepScore > 0) sleepBtn.addView(label(" " + sleepScore + "分", 11, MUTED, false));
+            sleepBtn.setOnClickListener(v -> SleepDialogs.showScore(this, this::render));
+            chipRow.addView(sleepBtn, bodyPillParams());
+        }
+
+        // 自定义身体分类：和甜食/睡眠同款胶囊，显示与否由「⋯」里的眼睛控制。
+        for (BodyCategories.Category category : BodyCategories.all(this)) {
+            if (!BodyChips.visibleCustom(this, category.id)) continue;
+            boolean answered = !BodyCategories.read(this, category.id, bodyDay).isEmpty();
+            LinearLayout custom = bodyPill(answered, UiPalette.SOFT, UiPalette.BORDER);
+            custom.setContentDescription("记录" + category.name);
+            ItemIconView icon = new ItemIconView(this);
+            icon.setGravity(Gravity.CENTER);
+            icon.bindIcon(category.icon, category.glyph());
+            custom.addView(icon, new LinearLayout.LayoutParams(dp(18), dp(18)));
+            TextView customName = label(category.name, 12, INK, false);
+            customName.setPadding(dp(4), 0, 0, 0);
+            custom.addView(customName);
+            custom.setOnClickListener(v -> BodyCategoryDialogs.answer(
+                    this, category, Calendar.getInstance(), this::render));
+            chipRow.addView(custom, bodyPillParams());
+        }
+
+        pillLine.addView(chipScroll, new LinearLayout.LayoutParams(0, -2, 1f));
+
+        // 「⋯」固定在右边，不随分类滑走，随时能开关显示和添加分类。
+        TextView moreChips = label("⋯", 16, MUTED, true);
+        moreChips.setGravity(Gravity.CENTER);
+        moreChips.setPadding(dp(9), dp(6), dp(9), dp(6));
+        moreChips.setBackground(round(UiPalette.PALE, 12));
+        moreChips.setContentDescription("选择首页显示哪些图标");
+        moreChips.setOnClickListener(v -> showBodyChipPanel());
+        pillLine.addView(moreChips, new LinearLayout.LayoutParams(-2, -2));
+        card.addView(pillLine, new LinearLayout.LayoutParams(-1, -2));
 
         LinearLayout expand = new LinearLayout(this);
         expand.setOrientation(LinearLayout.VERTICAL);
@@ -588,22 +585,42 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
             if (show) FormKit.focus(note);
         };
         toggle.setOnClickListener(flip);
-        head.setOnClickListener(flip);
+        titleRow.setOnClickListener(flip);
 
         LinearLayout.LayoutParams params = full();
         params.topMargin = dp(10);
         body.addView(card, params);
     }
 
-    /** 「⋯」面板：蛋糕 / 睡眠两项，右边眼睛控制要不要显示在水滴左边。 */
+    /** 首页身体胶囊：跟甜食/睡眠同一套圆角、内边距和未记录时的压暗效果。 */
+    private LinearLayout bodyPill(boolean active, int activeFill, int activeStroke) {
+        LinearLayout pill = new LinearLayout(this);
+        pill.setGravity(Gravity.CENTER_VERTICAL);
+        pill.setPadding(dp(9), dp(6), dp(9), dp(6));
+        pill.setBackground(active
+                ? outline(activeFill, activeStroke, 12)
+                : round(UiPalette.PALE, 12));
+        pill.setAlpha(active ? 1f : 0.45f);
+        return pill;
+    }
+
+    private LinearLayout.LayoutParams bodyPillParams() {
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-2, -2);
+        params.rightMargin = dp(8);
+        return params;
+    }
+
+    /** 「⋯」面板：蛋糕 / 睡眠 / 自定义分类，右边眼睛控制要不要显示在首页。 */
     private void showBodyChipPanel() {
         LinearLayout list = new LinearLayout(this);
         list.setOrientation(LinearLayout.VERTICAL);
         list.setPadding(dp(14), dp(4), dp(14), dp(2));
 
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(list);
         final AlertDialog dialog = new AlertDialog.Builder(this)
                 .setTitle("首页显示")
-                .setView(list)
+                .setView(scroll)
                 .setNegativeButton("完成", null)
                 .create();
 
@@ -611,6 +628,10 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
                 new LinearLayout.LayoutParams(-1, -2));
         list.addView(chipRow(BodyChips.SWEET, "蛋糕", false),
                 new LinearLayout.LayoutParams(-1, -2));
+        for (BodyCategories.Category category : BodyCategories.all(this)) {
+            list.addView(customChipRow(category),
+                    new LinearLayout.LayoutParams(-1, -2));
+        }
 
         TextView addCategory = label("＋ 添加分类", 14, GREEN, true);
         addCategory.setPadding(dp(4), dp(14), dp(4), dp(14));
@@ -646,6 +667,34 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
         View.OnClickListener toggle = v -> {
             boolean on = !BodyChips.visible(MainActivity.this, chip);
             BodyChips.setVisible(MainActivity.this, chip, on);
+            refreshEye(eye, on);
+        };
+        eye.setOnClickListener(toggle);
+        line.setOnClickListener(toggle);
+        line.addView(eye);
+        return line;
+    }
+
+    /** 自定义分类的显示开关行：左边同款图标和名字，右边眼睛。 */
+    private LinearLayout customChipRow(final BodyCategories.Category category) {
+        LinearLayout line = row();
+        line.setGravity(Gravity.CENTER_VERTICAL);
+        line.setPadding(dp(4), dp(10), dp(4), dp(10));
+        ItemIconView icon = new ItemIconView(this);
+        icon.setGravity(Gravity.CENTER);
+        icon.bindIcon(category.icon, category.glyph());
+        line.addView(icon, new LinearLayout.LayoutParams(dp(20), dp(20)));
+        TextView title = label(category.name, 14, INK, false);
+        LinearLayout.LayoutParams titleParams = new LinearLayout.LayoutParams(0, -2, 1);
+        titleParams.leftMargin = dp(10);
+        line.addView(title, titleParams);
+        final TextView eye = label("👁", 16, UiPalette.MUTED, false);
+        eye.setGravity(Gravity.CENTER);
+        eye.setPadding(dp(8), dp(2), dp(4), dp(2));
+        refreshEye(eye, BodyChips.visibleCustom(this, category.id));
+        View.OnClickListener toggle = v -> {
+            boolean on = !BodyChips.visibleCustom(MainActivity.this, category.id);
+            BodyChips.setVisibleCustom(MainActivity.this, category.id, on);
             refreshEye(eye, on);
         };
         eye.setOnClickListener(toggle);

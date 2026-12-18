@@ -66,15 +66,24 @@ final class BodyCategoryDialogs {
         LinearLayout row = new LinearLayout(activity); row.setGravity(Gravity.CENTER_VERTICAL); scroll.addView(row);
         for (BodyCategories.Category category : BodyCategories.all(activity)) {
             LinearLayout chip = new LinearLayout(activity); chip.setGravity(Gravity.CENTER_VERTICAL);
-            int pad = dp(activity, 8); chip.setPadding(pad, pad, pad, pad);
+            int padH = dp(activity, 9), padV = dp(activity, 6); chip.setPadding(padH, padV, padH, padV);
+            boolean answered = !BodyCategories.read(activity, category.id, Calendar.getInstance()).isEmpty();
+            android.graphics.drawable.GradientDrawable bg = answered
+                    ? FormKit.round(activity, UiPalette.SOFT, 12) : FormKit.round(activity, UiPalette.PALE, 12);
+            if (answered) bg.setStroke(dp(activity, 1), UiPalette.BORDER);
+            chip.setBackground(bg);
+            chip.setAlpha(answered ? 1f : 0.45f);
             ItemIconView icon = new ItemIconView(activity); icon.setGravity(Gravity.CENTER); icon.bindIcon(category.icon, category.glyph());
-            chip.addView(icon, new LinearLayout.LayoutParams(dp(activity, 28), dp(activity, 28)));
-            TextView title = new TextView(activity); title.setText(category.name); title.setTextColor(UiPalette.INK); chip.addView(title);
+            chip.addView(icon, new LinearLayout.LayoutParams(dp(activity, 18), dp(activity, 18)));
+            TextView title = new TextView(activity); title.setText(category.name); title.setTextSize(12);
+            title.setTextColor(UiPalette.INK); title.setPadding(dp(activity, 4), 0, 0, 0); chip.addView(title);
             chip.setContentDescription("记录" + category.name);
+            LinearLayout.LayoutParams chipParams = new LinearLayout.LayoutParams(-2, -2);
+            chipParams.rightMargin = dp(activity, 8);
             chip.setOnClickListener(v -> {
                 beforeOpen.run();
                 answer(activity, category, Calendar.getInstance(), changed);
-            }); row.addView(chip);
+            }); row.addView(chip, chipParams);
         }
         return scroll;
     }
