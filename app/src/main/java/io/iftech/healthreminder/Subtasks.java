@@ -62,19 +62,31 @@ final class Subtasks {
     }
 
     static boolean doneToday(Context context, int parentId, String title, long dayStart) {
-        return completedAt(context, parentId, title, dayStart) > 0;
+        return latestCompletion(context, parentId, title,
+                completionStart(context, parentId, dayStart), dayStart + 24 * 60 * 60 * 1000L) > 0;
     }
 
-    /** 返回子任务当天最后一次完成时间，供复盘时间线使用。 */
+    /** 单次任务的步骤只做一次；改期也保留进度，不能用可变的 onceAt 作下界。 */
+    private static long completionStart(Context context, int parentId, long dayStart) {
+        ReminderSettings.Rule parent = ReminderSettings.ruleById(context, parentId);
+        return parent != null && ReminderSettings.MODULE_TASK.equals(parent.module)
+                && parent.isOnceSchedule() ? Long.MIN_VALUE : dayStart;
+    }
+
+    /** 返回子任务当天最后一次完成时间，供复盘时间线使用（不继承旧日期）。 */
     static long completedAt(Context context, int parentId, String title, long dayStart) {
-        long dayEnd = dayStart + 24 * 60 * 60 * 1000L;
+        return latestCompletion(context, parentId, title, dayStart, dayStart + 24 * 60 * 60 * 1000L);
+    }
+
+    private static long latestCompletion(Context context, int parentId, String title,
+                                         long fromMillis, long toMillis) {
         String key = recordKey(parentId, title);
         long latest = 0L;
         for (ReminderRecord record : ReminderRecord.all(context)) {
             if (!ReminderSettings.MODULE_SUBTASK.equals(record.module)) continue;
             if (!ReminderRecord.KIND_DONE.equals(record.kind)) continue;
             if (!key.equals(record.action)) continue;
-            if (record.endedAt >= dayStart && record.endedAt < dayEnd) {
+            if (record.endedAt >= fromMillis && record.endedAt < toMillis) {
                 latest = Math.max(latest, record.endedAt);
             }
         }
@@ -115,7 +127,9 @@ final class Subtasks {
                                long dayStart, boolean syncParent) {
         String key = recordKey(parentId, title);
         if (done) {
-            ReminderRecord.deleteCompletion(context, ReminderSettings.MODULE_SUBTASK, key, dayStart);
+            // 与勾选状态使用同一范围，连同旧日期的重复完成记录一起撤销。
+            ReminderRecord.deleteCompletion(context, ReminderSettings.MODULE_SUBTASK, key,
+                    completionStart(context, parentId, dayStart), dayStart + 24 * 60 * 60 * 1000L);
             if (syncParent && !allCompleted(context, parentId, dayStart)) {
                 // 撤了一步，大任务就不该还挂着完成
                 revertParent(context, parentId, dayStart);

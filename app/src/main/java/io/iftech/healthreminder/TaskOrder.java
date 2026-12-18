@@ -69,6 +69,26 @@ final class TaskOrder {
         return kept;
     }
 
+    /**
+     * 撤销删除：把刚恢复的任务插回删除前的位置。其他任务（包括撤销前新建的）
+     * 只做相对移动，不会丢；位置超出当前列表时落在末尾。
+     */
+    static void restore(Context context, String module, Map<Integer, Integer> positions) {
+        if (positions == null || positions.isEmpty()) return;
+        List<Integer> order = normalize(context, module);
+        for (Integer id : positions.keySet()) order.remove(id);
+        List<Map.Entry<Integer, Integer>> sorted = new ArrayList<>(positions.entrySet());
+        Collections.sort(sorted, (first, second) -> {
+            int byPosition = Integer.compare(first.getValue(), second.getValue());
+            return byPosition != 0 ? byPosition : Integer.compare(first.getKey(), second.getKey());
+        });
+        for (Map.Entry<Integer, Integer> entry : sorted) {
+            int index = Math.max(0, Math.min(entry.getValue(), order.size()));
+            order.add(index, entry.getKey());
+        }
+        write(context, module, order);
+    }
+
     /** 按保存的顺序排一堆任务（同一分类里的子集）。 */
     static List<ReminderSettings.Rule> sort(Context context, String module,
                                             List<ReminderSettings.Rule> rules) {

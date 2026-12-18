@@ -39,6 +39,37 @@ final class SingleReminder {
         }
     }
 
+    /** 删除规则会同时清掉 body/task 两份覆盖；撤销时按原样还回去。 */
+    static final class SavedSpecs {
+        final Spec body;
+        final Spec task;
+
+        SavedSpecs(Spec body, Spec task) {
+            this.body = copySpec(body);
+            this.task = copySpec(task);
+        }
+    }
+
+    private static Spec copySpec(Spec source) {
+        if (source == null) return null;
+        Spec copy = new Spec();
+        copy.enabled = source.enabled;
+        copy.specificTimeMode = source.specificTimeMode;
+        copy.timePointsSeconds.addAll(source.timePointsSeconds);
+        copy.intervalSeconds = source.intervalSeconds;
+        return copy;
+    }
+
+    static SavedSpecs snapshotSpecs(Context context, int ruleId) {
+        return new SavedSpecs(storedBody(context, ruleId), storedTask(context, ruleId));
+    }
+
+    static void restoreSpecs(Context context, int ruleId, SavedSpecs saved) {
+        if (saved == null) return;
+        if (saved.body != null) saveBody(context, ruleId, copySpec(saved.body));
+        if (saved.task != null) saveTask(context, ruleId, copySpec(saved.task));
+    }
+
     static Spec defaults() {
         Spec spec = new Spec();
         spec.enabled = true;

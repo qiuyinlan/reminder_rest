@@ -50,7 +50,7 @@ public final class TaskActivity extends Activity {
     private boolean completedExpanded;
     private boolean habitExpanded = true;
     private boolean habitDoneExpanded;
-    /** 任务页多选：移入宝箱 / 删除。 */
+    /** 任务页多选：移动分类 / 移入宝箱 / 删除。 */
     private boolean selectMode;
     private final java.util.Set<Integer> selectedIds = new java.util.HashSet<>();
     private LinearLayout selectionBar;
@@ -60,6 +60,11 @@ public final class TaskActivity extends Activity {
     /** 任务或微习惯打勾后底部临时出现的「记一笔 / 撤回」操作条。 */
     private LinearLayout completionBar;
     private TextView completionUndo;
+    /** 批量删除后底部临时出现的撤销条；快照由页面持有，销毁即释放。 */
+    private LinearLayout deleteUndoBar;
+    private TextView deleteUndoText;
+    private TaskDeleteUndo.Batch deleteUndoBatch;
+    private final Runnable deleteUndoTimeout = this::onDeleteUndoTimeout;
     private ReminderSettings.Rule completionTask;
     private Habits.Habit completionHabit;
     private long completionDayStart;
@@ -142,49 +147,76 @@ public final class TaskActivity extends Activity {
         shell.addView(buildSelectionBar(), selectionBarParams());
         completionBar = buildCompletionBar();
         shell.addView(completionBar, selectionBarParams());
+        deleteUndoBar = buildDeleteUndoBar();
+        shell.addView(deleteUndoBar, selectionBarParams());
     }
 
     @Override
     public boolean dispatchTouchEvent(MotionEvent event) {
-        if (completionBar != null && completionBar.getVisibility() == View.VISIBLE
-                && event.getAction() == MotionEvent.ACTION_DOWN) {
-            int[] location = new int[2];
-            completionBar.getLocationOnScreen(location);
-            float x = event.getRawX();
-            float y = event.getRawY();
-            boolean inside = x >= location[0] && x < location[0] + completionBar.getWidth()
-                    && y >= location[1] && y < location[1] + completionBar.getHeight();
-            if (!inside) hideCompletionBar();
+        if (event.getAction() == MotionEvent.ACTION_DOWN) {
+            if (isCompletionBarVisible() && !touchInside(completionBar, event)) {
+                hideCompletionBar();
+            }
+            if (isDeleteUndoVisible() && !touchInside(deleteUndoBar, event)) {
+                discardDeleteUndo();
+            }
         }
         return super.dispatchTouchEvent(event);
     }
 
+    private boolean touchInside(View view, MotionEvent event) {
+        if (view == null) return false;
+        int[] location = new int[2];
+        view.getLocationOnScreen(location);
+        float x = event.getRawX();
+        float y = event.getRawY();
+        return x >= location[0] && x < location[0] + view.getWidth()
+                && y >= location[1] && y < location[1] + view.getHeight();
+    }
+
     private LinearLayout buildSelectionBar() {
         selectionBar = new LinearLayout(this);
+        selectionBar.setOrientation(LinearLayout.VERTICAL);
         selectionBar.setGravity(Gravity.CENTER_VERTICAL);
         selectionBar.setPadding(dp(10), dp(8), dp(10), dp(8));
         selectionBar.setBackground(FormKit.round(this, UiPalette.SURFACE, 16));
         selectionBar.setElevation(dp(6));
+        LinearLayout summary = new LinearLayout(this);
+        summary.setGravity(Gravity.CENTER_VERTICAL);
+        selectionBar.addView(summary, new LinearLayout.LayoutParams(-1, -2));
         selectAllView = text("全选", 12, UiPalette.ACCENT, true);
         selectAllView.setPadding(dp(8), dp(6), dp(8), dp(6));
         selectAllView.setOnClickListener(v -> toggleSelectAll());
-        selectionBar.addView(selectAllView);
+        summary.addView(selectAllView);
         selectionCount = text("0 条", 12, UiPalette.MUTED, false);
         selectionCount.setPadding(dp(8), 0, 0, 0);
-        selectionBar.addView(selectionCount, new LinearLayout.LayoutParams(0, -2, 1f));
+        summary.addView(selectionCount, new LinearLayout.LayoutParams(0, -2, 1f));
+        // 操作另起一行，窄屏和大字体下不挤占选中数量。
+        LinearLayout actions = new LinearLayout(this);
+        actions.setGravity(Gravity.CENTER_VERTICAL);
+        selectionBar.addView(actions, new LinearLayout.LayoutParams(-1, -2));
+        TextView category = text("移动分类", 12, UiPalette.ACCENT, true);
+        category.setGravity(Gravity.CENTER);
+        category.setPadding(dp(10), dp(6), dp(10), dp(6));
+        category.setBackground(FormKit.round(this, UiPalette.PALE, 12));
+        category.setContentDescription("将选中任务移动到分类");
+        category.setOnClickListener(v -> moveSelectedToCategory());
+        LinearLayout.LayoutParams categoryParams = new LinearLayout.LayoutParams(0, -2, 1f);
+        categoryParams.rightMargin = dp(6);
+        actions.addView(category, categoryParams);
         TextView move = text("移入宝箱", 12, Color.WHITE, true);
         move.setGravity(Gravity.CENTER);
         move.setPadding(dp(10), dp(6), dp(10), dp(6));
         move.setBackground(FormKit.round(this, UiPalette.ACCENT, 12));
         move.setOnClickListener(v -> moveSelectedToBox());
-        selectionBar.addView(move);
+        actions.addView(move, new LinearLayout.LayoutParams(0, -2, 1f));
         TextView del = text("删除", 12, UiPalette.WARN, true);
         del.setGravity(Gravity.CENTER);
         del.setPadding(dp(10), dp(6), dp(10), dp(6));
         del.setBackground(FormKit.round(this, UiPalette.WARN_SOFT, 12));
-        LinearLayout.LayoutParams delParams = new LinearLayout.LayoutParams(-2, -2);
+        LinearLayout.LayoutParams delParams = new LinearLayout.LayoutParams(0, -2, 1f);
         delParams.leftMargin = dp(6);
-        selectionBar.addView(del, delParams);
+        actions.addView(del, delParams);
         del.setOnClickListener(v -> confirmDeleteSelected());
         selectionBar.setVisibility(View.GONE);
         return selectionBar;
@@ -219,6 +251,30 @@ public final class TaskActivity extends Activity {
         return bar;
     }
 
+    /** 批量删除后的撤销条：沿用完成撤回条的位置和样式，只留一行提示 + 撤销。 */
+    private LinearLayout buildDeleteUndoBar() {
+        LinearLayout bar = new LinearLayout(this);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.setPadding(dp(14), dp(8), dp(10), dp(8));
+        bar.setBackground(FormKit.round(this, UiPalette.SURFACE, 16));
+        bar.setElevation(dp(6));
+        bar.setVisibility(View.GONE);
+
+        deleteUndoText = text("", 13, UiPalette.INK, false);
+        deleteUndoText.setMaxLines(1);
+        deleteUndoText.setEllipsize(TextUtils.TruncateAt.END);
+        bar.addView(deleteUndoText, new LinearLayout.LayoutParams(0, -2, 1f));
+
+        TextView undo = text("撤销", 13, UiPalette.WARN, true);
+        undo.setGravity(Gravity.CENTER);
+        undo.setPadding(dp(14), dp(8), dp(14), dp(8));
+        undo.setBackground(FormKit.round(this, UiPalette.WARN_SOFT, 12));
+        undo.setContentDescription("撤销删除任务");
+        undo.setOnClickListener(v -> undoBatchDelete());
+        bar.addView(undo);
+        return bar;
+    }
+
     private void showCompletionBar(ReminderSettings.Rule task, long dayStart) {
         if (completionBar == null || task == null
                 || !ReminderSettings.MODULE_TASK.equals(module)) return;
@@ -238,11 +294,12 @@ public final class TaskActivity extends Activity {
     }
 
     private void showCompletionBarFor(long dayStart) {
+        discardDeleteUndo();
         completionDayStart = dayStart;
         completionBar.setVisibility(View.VISIBLE);
         completionBar.setAlpha(0f);
         completionBar.animate().alpha(1f).setDuration(140).start();
-        if (addFabView != null && !selectMode) addFabView.setVisibility(View.GONE);
+        updateAddFabVisibility();
     }
 
     private void hideCompletionBar() {
@@ -253,13 +310,91 @@ public final class TaskActivity extends Activity {
         if (addFabView != null) {
             addFabView.post(() -> {
                 if (addFabView != null) addFabView.setVisibility(
-                        selectMode || isCompletionBarVisible() ? View.GONE : View.VISIBLE);
+                        selectMode || isTransientBarVisible() ? View.GONE : View.VISIBLE);
             });
         }
     }
 
     private boolean isCompletionBarVisible() {
         return completionBar != null && completionBar.getVisibility() == View.VISIBLE;
+    }
+
+    private boolean isDeleteUndoVisible() {
+        return deleteUndoBar != null && deleteUndoBar.getVisibility() == View.VISIBLE;
+    }
+
+    private boolean isTransientBarVisible() {
+        return isCompletionBarVisible() || isDeleteUndoVisible();
+    }
+
+    private void updateAddFabVisibility() {
+        if (addFabView == null) return;
+        addFabView.setVisibility(selectMode || isTransientBarVisible()
+                ? View.GONE : View.VISIBLE);
+    }
+
+    private void showDeleteUndoBar(TaskDeleteUndo.Batch batch) {
+        if (deleteUndoBar == null || batch == null || batch.taskCount() == 0
+                || selectMode || !ReminderSettings.MODULE_TASK.equals(module)) {
+            discardDeleteUndo();
+            return;
+        }
+        long now = System.currentTimeMillis();
+        if (batch.expired(now)) {
+            discardDeleteUndo();
+            Toast.makeText(this, "撤销已过期", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        deleteUndoBatch = batch;
+        deleteUndoText.setText("已删除 " + batch.taskCount() + " 条任务");
+        deleteUndoBar.removeCallbacks(deleteUndoTimeout);
+        deleteUndoBar.setVisibility(View.VISIBLE);
+        deleteUndoBar.setAlpha(0f);
+        deleteUndoBar.animate().alpha(1f).setDuration(140).start();
+        deleteUndoBar.postDelayed(deleteUndoTimeout, batch.expiresAt - now);
+        updateAddFabVisibility();
+    }
+
+    private void hideDeleteUndoBar() {
+        if (deleteUndoBar != null) {
+            deleteUndoBar.removeCallbacks(deleteUndoTimeout);
+            deleteUndoBar.setVisibility(View.GONE);
+        }
+    }
+
+    private void discardDeleteUndo() {
+        hideDeleteUndoBar();
+        deleteUndoBatch = null;
+        updateAddFabVisibility();
+    }
+
+    private void onDeleteUndoTimeout() {
+        deleteUndoBatch = null;
+        hideDeleteUndoBar();
+        updateAddFabVisibility();
+    }
+
+    private void undoBatchDelete() {
+        TaskDeleteUndo.Batch batch = deleteUndoBatch;
+        deleteUndoBatch = null;
+        hideDeleteUndoBar();
+        if (batch == null) {
+            updateAddFabVisibility();
+            return;
+        }
+        if (batch.expired(System.currentTimeMillis())) {
+            updateAddFabVisibility();
+            Toast.makeText(this, "撤销已过期", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        int restored = TaskDeleteUndo.restore(this, batch);
+        reload();
+        updateAddFabVisibility();
+        if (restored > 0) {
+            Toast.makeText(this, "已恢复 " + restored + " 条任务", Toast.LENGTH_SHORT).show();
+        } else {
+            Toast.makeText(this, "原位置已有新任务，未覆盖", Toast.LENGTH_SHORT).show();
+        }
     }
 
     private void openCompletionNote() {
@@ -486,6 +621,7 @@ public final class TaskActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        discardDeleteUndo();
         super.onDestroy();
         subtaskScrollPositions.clear();
     }
@@ -914,11 +1050,38 @@ public final class TaskActivity extends Activity {
         if (selectAllView != null) selectAllView.setText(all ? "全不选" : "全选");
     }
 
+    private void moveSelectedToCategory() {
+        // 只处理当前日期/分类下仍然可见的选中任务，不能误移动之前页面的选择。
+        final java.util.Set<Integer> ids = new java.util.HashSet<>();
+        int commonCategory = -1;
+        for (ReminderSettings.Rule task : selectableTasks()) {
+            if (!selectedIds.contains(task.id)) continue;
+            if (ids.isEmpty()) commonCategory = task.categoryId;
+            else if (commonCategory != task.categoryId) commonCategory = -1;
+            ids.add(task.id);
+        }
+        if (ids.isEmpty()) {
+            Toast.makeText(this, "先选几条", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        discardDeleteUndo();
+        CategoryPicker.show(this, commonCategory, cat -> {
+            // 弹窗期间不保存旧 Rule：从存储读取最新字段，只更新分类。
+            int count = ReminderSettings.moveTasksToCategory(this, ids, cat.id);
+            selectedIds.clear();
+            selectMode = false;
+            reload();
+            Toast.makeText(this, "已移到「" + cat.name + "」 " + count + " 条",
+                    Toast.LENGTH_SHORT).show();
+        });
+    }
+
     private void moveSelectedToBox() {
         if (selectedIds.isEmpty()) {
             Toast.makeText(this, "先选几条", Toast.LENGTH_SHORT).show();
             return;
         }
+        discardDeleteUndo();
         int count = 0;
         for (ReminderSettings.Rule task : selectableTasks()) {
             if (!selectedIds.contains(task.id)) continue;
@@ -938,21 +1101,34 @@ public final class TaskActivity extends Activity {
             Toast.makeText(this, "先选几条", Toast.LENGTH_SHORT).show();
             return;
         }
-        final int count = selectedIds.size();
+        final List<Integer> ids = new ArrayList<>();
+        for (ReminderSettings.Rule task : selectableTasks()) {
+            if (selectedIds.contains(task.id)) ids.add(task.id);
+        }
+        if (ids.isEmpty()) {
+            Toast.makeText(this, "先选几条", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        final int count = ids.size();
         new AlertDialog.Builder(this)
                 .setTitle("删除选中任务")
                 .setMessage("删除 " + count + " 条任务？提醒和子任务会一起删除。")
                 .setNegativeButton("取消", null)
                 .setPositiveButton("删除", (d, w) -> {
-                    for (ReminderSettings.Rule task : selectableTasks()) {
-                        if (!selectedIds.contains(task.id)) continue;
-                        Subtasks.deleteForParent(this, task.id);
-                        ReminderSettings.deleteRule(this, task.id);
-                    }
+                    hideCompletionBar();
+                    discardDeleteUndo();
+                    TaskDeleteUndo.Batch batch = TaskDeleteUndo.deleteTasks(
+                            this, ids, System.currentTimeMillis());
                     selectedIds.clear();
                     selectMode = false;
                     reload();
-                    Toast.makeText(this, "已删除 " + count + " 条", Toast.LENGTH_SHORT).show();
+                    if (batch == null) {
+                        Toast.makeText(this, "这批任务已经不在清单里了", Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    showDeleteUndoBar(batch);
+                    Toast.makeText(this, "已删除 " + batch.taskCount() + " 条",
+                            Toast.LENGTH_SHORT).show();
                 })
                 .show();
     }
@@ -1281,10 +1457,13 @@ public final class TaskActivity extends Activity {
     }
 
     private void reload() {
-        if (selectMode) hideCompletionBar();
+        if (selectMode) {
+            hideCompletionBar();
+            // 开始新一批选择就放弃上一批的撤销，避免之后误恢复更早删的任务。
+            discardDeleteUndo();
+        }
         if (selectionBar != null) selectionBar.setVisibility(selectMode ? View.VISIBLE : View.GONE);
-        if (addFabView != null) addFabView.setVisibility(
-                selectMode || isCompletionBarVisible() ? View.GONE : View.VISIBLE);
+        updateAddFabVisibility();
         // 重画前先记住当前滚动位置，画完再滑回去
         final int restoreY = lastScrollY;
 
@@ -1298,6 +1477,12 @@ public final class TaskActivity extends Activity {
         for (TaskCategories.Category cat : cats) catIds.add(cat.id);
         if (categoryFilter >= 0 && !catIds.contains(categoryFilter)) {
             categoryFilter = -2;
+        }
+        if (selectMode) {
+            java.util.Set<Integer> visibleIds = new java.util.HashSet<>();
+            for (ReminderSettings.Rule task : selectableTasks()) visibleIds.add(task.id);
+            selectedIds.retainAll(visibleIds);
+            refreshSelectionBar();
         }
         boolean filtering = categoryFilter >= 0 || categoryFilter == -3;
         boolean habitFilter = categoryFilter == -3;
@@ -2739,9 +2924,23 @@ public final class TaskActivity extends Activity {
                 .setMessage("确定删除「" + rule.title + "」？")
                 .setNegativeButton("取消", null)
                 .setPositiveButton("删除", (d, w) -> {
-                    Subtasks.deleteForParent(this, rule.id);
-                    ReminderSettings.deleteRule(this, rule.id);
-                    reload();
+                    hideCompletionBar();
+                    discardDeleteUndo();
+                    if (rule.isTaskModule()) {
+                        List<Integer> ids = new ArrayList<>();
+                        ids.add(rule.id);
+                        TaskDeleteUndo.Batch batch = TaskDeleteUndo.deleteTasks(
+                                this, ids, System.currentTimeMillis());
+                        reload();
+                        if (batch != null) {
+                            showDeleteUndoBar(batch);
+                            Toast.makeText(this, "已删除 1 条", Toast.LENGTH_SHORT).show();
+                        }
+                    } else {
+                        Subtasks.deleteForParent(this, rule.id);
+                        ReminderSettings.deleteRule(this, rule.id);
+                        reload();
+                    }
                 })
                 .create();
         FormKit.showStyled(this, dialog);
@@ -2753,6 +2952,8 @@ public final class TaskActivity extends Activity {
                 .setMessage("会删除所有任务和它们的提醒，微习惯及其子任务保留，历史记录保留。确定吗？")
                 .setNegativeButton("取消", null)
                 .setPositiveButton("清空", (d, w) -> {
+                    hideCompletionBar();
+                    discardDeleteUndo();
                     // 只删当前模块任务自己的子任务；微习惯的子任务父 id 是 100000+，不能一起清
                     List<ReminderSettings.Rule> tasks = new ArrayList<>(tasksAll());
                     for (ReminderSettings.Rule task : tasks) {
@@ -2771,6 +2972,7 @@ public final class TaskActivity extends Activity {
                 .setMessage("把今天所有任务的完成状态清掉，重新开始打卡。")
                 .setNegativeButton("取消", null)
                 .setPositiveButton("重置", (d, w) -> {
+                    discardDeleteUndo();
                     ReminderRecord.deleteForDay(this, module,
                             ReminderRecord.dayStart(System.currentTimeMillis()));
                     reload();

@@ -120,13 +120,18 @@ final class ReminderRecord {
 
     /** 取消某模块某天某个事项的完成状态（卡片勾选框取消时用）。 */
     static void deleteCompletion(Context context, String module, String action, long dayStart) {
-        long dayEnd = dayStart + 24 * 60 * 60 * 1000L;
+        deleteCompletion(context, module, action, dayStart, dayStart + 24 * 60 * 60 * 1000L);
+    }
+
+    /** 取消指定时间范围 [fromMillis, toMillis) 内的完成记录，一次写回。 */
+    static void deleteCompletion(Context context, String module, String action,
+                                 long fromMillis, long toMillis) {
         JSONArray records = new JSONArray();
         for (ReminderRecord record : all(context)) {
             boolean match = record.module.equals(module)
                     && KIND_DONE.equals(record.kind)
                     && record.action.equals(action)
-                    && record.endedAt >= dayStart && record.endedAt < dayEnd;
+                    && record.endedAt >= fromMillis && record.endedAt < toMillis;
             if (!match) records.put(record.toJson());
         }
         prefs(context).edit().putString("records", records.toString()).apply();

@@ -585,6 +585,25 @@ final class ReminderSettings {
         ReminderScheduler.update(context);
     }
 
+    /** 批量移动任务分类：只改现存任务的分类，一次保存，子任务和其他模块不动。 */
+    static int moveTasksToCategory(Context context, Set<Integer> ids, int categoryId) {
+        if (ids.isEmpty()) return 0;
+        List<Rule> all = new ArrayList<>(rules(context));
+        int count = 0;
+        boolean changed = false;
+        for (int i = 0; i < all.size(); i++) {
+            Rule rule = all.get(i);
+            if (!ids.contains(rule.id) || !rule.isTaskModule()) continue;
+            count++;
+            if (rule.categoryId != categoryId) {
+                all.set(i, rule.withCategory(categoryId));
+                changed = true;
+            }
+        }
+        if (changed) saveRules(context, all);
+        return count;
+    }
+
     static void deleteRule(Context context, int ruleId) {
         SingleReminder.removeBody(context, ruleId);
         SingleReminder.removeTask(context, ruleId);
