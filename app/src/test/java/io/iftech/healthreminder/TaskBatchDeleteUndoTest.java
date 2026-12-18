@@ -9,6 +9,7 @@ import static org.junit.Assert.assertTrue;
 import android.app.AlertDialog;
 import android.app.Application;
 import android.content.Context;
+import android.os.Looper;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.TextView;
@@ -21,6 +22,7 @@ import org.robolectric.RobolectricTestRunner;
 import org.robolectric.RuntimeEnvironment;
 import org.robolectric.android.controller.ActivityController;
 import org.robolectric.annotation.Config;
+import org.robolectric.Shadows;
 import org.robolectric.shadows.ShadowAlertDialog;
 import org.robolectric.shadows.ShadowToast;
 
@@ -268,6 +270,8 @@ public final class TaskBatchDeleteUndoTest {
         assertNotNull(dialog);
         assertTrue(dialog.isShowing());
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+        // AlertDialog 的按钮点击通过主线程 Handler 派发，需要推进队列才会执行删除回调。
+        Shadows.shadowOf(Looper.getMainLooper()).idle();
     }
 
     private static void assertFields(ReminderSettings.Rule expected,
