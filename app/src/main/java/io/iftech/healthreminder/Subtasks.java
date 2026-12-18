@@ -200,4 +200,14 @@ final class Subtasks {
     static String parentKey(int parentId) {
         return "p" + parentId;
     }
+
+    static int parentIdOf(ReminderSettings.Rule subtask) {
+        if (subtask == null || !subtask.isSubtaskModule()
+                || subtask.deckId == null || !subtask.deckId.startsWith("p")) return -1;
+        try {
+            return Integer.parseInt(subtask.deckId.substring(1));
+        } catch (NumberFormatException ignored) {
+            return -1;
+        }
+    }
 }

@@ -38,7 +38,9 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * 悬浮条：退出 App 后仍浮在屏幕上的半透明长条。
@@ -1065,7 +1067,7 @@ public final class FocusBubbleService extends Service {
         }
     }
 
-    /** 收起态：列正在做的任务名，点一下展开大窗。 */
+    /** 收起态：列正在做的任务名和子任务，点一下展开大窗。 */
     private void fillMiniBox(FocusStore.TaskSlot main, FocusStore.TaskSlot sub1,
                              FocusStore.TaskSlot sub2) {
         if (miniBox == null) return;
@@ -1073,46 +1075,154 @@ public final class FocusBubbleService extends Service {
         miniBox.removeAllViewsInLayout();
 
         long dayStart = ReminderRecord.dayStart(System.currentTimeMillis());
-        List<Integer> doingIds = TaskProgress.ids(this, dayStart);
-        List<ReminderSettings.Rule> doing = new ArrayList<>();
-        for (ReminderSettings.Rule task : Tasks.today(this)) {
-            if (!doingIds.contains(task.id)) continue;
-            if (ReminderRecord.completedOn(this, ReminderSettings.MODULE_TASK, task.title, dayStart)) continue;
-            doing.add(task);
-        }
+        List<ReminderSettings.Rule> doing = inProgressTasks(this, dayStart);
+        List<ReminderSettings.Rule> standaloneSubs =
+                standaloneInProgressSubtasks(this, dayStart);
 
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
-        for (int i = 0; i < Math.min(3, doing.size()); i++) {
-            final ReminderSettings.Rule task = doing.get(i);
-            LinearLayout line = new LinearLayout(this);
-            line.setOrientation(LinearLayout.HORIZONTAL);
-            line.setGravity(Gravity.CENTER_VERTICAL);
-            line.addView(buildCheckBox("完成 " + task.title,
-                            v -> completeTaskRule(task)),
-                    new LinearLayout.LayoutParams(dp(14), dp(14)));
-            // 收起态和展开态用同一个字号，避免展开后突然变大
-            TextView name = FormKit.text(viewContext, task.title, 11, UiPalette.INK, true);
-            name.setMaxLines(1);
-            name.setEllipsize(TextUtils.TruncateAt.END);
-            name.setMaxWidth(dp(150));
-            LinearLayout.LayoutParams nameParams = new LinearLayout.LayoutParams(-2, -2);
-            nameParams.leftMargin = dp(6);
-            line.addView(name, nameParams);
-            line.setOnClickListener(v -> toggleExpand());
-            box.addView(line, new LinearLayout.LayoutParams(-2, -2));
+        int total = doing.size() + standaloneSubs.size();
+        int shown = 0;
+        for (final ReminderSettings.Rule task : doing) {
+            if (shown >= 3) break;
+            shown++;
+            box.addView(miniTaskLine(task), new LinearLayout.LayoutParams(-2, -2));
+            appendMiniSubtasks(box, task.id, dayStart);
         }
-        if (doing.size() > 3) {
-            box.addView(FormKit.text(viewContext, "还有 " + (doing.size() - 3) + " 件",
+        for (final ReminderSettings.Rule sub : standaloneSubs) {
+            if (shown >= 3) break;
+            shown++;
+            box.addView(miniSubtaskLine(sub, dayStart), new LinearLayout.LayoutParams(-2, -2));
+        }
+        if (total > 3) {
+            box.addView(FormKit.text(viewContext, "还有 " + (total - 3) + " 件",
                     10, UiPalette.MUTED, false));
         }
-        if (doing.isEmpty()) {
+        if (total == 0) {
             box.addView(FormKit.text(viewContext, "没有进行中的任务", 11, UiPalette.MUTED, false));
         }
         box.setContentDescription("展开任务列表");
         box.setPadding(0, dp(2), 0, dp(2));
         box.setOnClickListener(v -> toggleExpand());
         miniBox.addView(box, new LinearLayout.LayoutParams(-2, -2));
+    }
+
+    /** 正在做的主任务（悬浮窗收起态用）。 */
+    static List<ReminderSettings.Rule> inProgressTasks(Context context, long dayStart) {
+        List<Integer> doingIds = TaskProgress.ids(context, dayStart);
+        List<ReminderSettings.Rule> doing = new ArrayList<>();
+        for (ReminderSettings.Rule task : Tasks.today(context)) {
+            if (!doingIds.contains(task.id)) continue;
+            if (ReminderRecord.completedOn(context, ReminderSettings.MODULE_TASK,
+                    task.title, dayStart)) continue;
+            doing.add(task);
+        }
+        return doing;
+    }
+
+    /** 只标记了「进行中」的子任务：父任务没标记时，在悬浮窗里单独显示它。 */
+    static List<ReminderSettings.Rule> standaloneInProgressSubtasks(Context context,
+                                                                    long dayStart) {
+        List<Integer> doingIds = TaskProgress.ids(context, dayStart);
+        Set<Integer> todayTaskIds = new HashSet<>();
+        for (ReminderSettings.Rule task : Tasks.today(context)) todayTaskIds.add(task.id);
+        List<ReminderSettings.Rule> result = new ArrayList<>();
+        for (int id : doingIds) {
+            ReminderSettings.Rule sub = ReminderSettings.ruleById(context, id);
+            if (sub == null || !sub.isSubtaskModule()) continue;
+            int parentId = Subtasks.parentIdOf(sub);
+            if (parentId <= 0 || !todayTaskIds.contains(parentId)) continue;
+            if (doingIds.contains(parentId)) continue;
+            ReminderSettings.Rule parent = ReminderSettings.ruleById(context, parentId);
+            if (parent == null || !parent.isTaskModule()) continue;
+            if (ReminderRecord.completedOn(context, ReminderSettings.MODULE_TASK,
+                    parent.title, dayStart)) continue;
+            if (Subtasks.doneToday(context, parentId, sub.title, dayStart)) continue;
+            result.add(sub);
+        }
+        return result;
+    }
+
+    private LinearLayout miniTaskLine(final ReminderSettings.Rule task) {
+        LinearLayout line = new LinearLayout(this);
+        line.setOrientation(LinearLayout.HORIZONTAL);
+        line.setGravity(Gravity.CENTER_VERTICAL);
+        line.addView(buildCheckBox("完成 " + task.title, v -> completeTaskRule(task)),
+                new LinearLayout.LayoutParams(dp(14), dp(14)));
+        // 收起态和展开态用同一个字号，避免展开后突然变大
+        TextView name = FormKit.text(viewContext, task.title, 11, UiPalette.INK, true);
+        name.setMaxLines(1);
+        name.setEllipsize(TextUtils.TruncateAt.END);
+        name.setMaxWidth(dp(150));
+        LinearLayout.LayoutParams nameParams = new LinearLayout.LayoutParams(-2, -2);
+        nameParams.leftMargin = dp(6);
+        line.addView(name, nameParams);
+        line.setOnClickListener(v -> toggleExpand());
+        return line;
+    }
+
+    private void appendMiniSubtasks(LinearLayout box, int parentId, long dayStart) {
+        List<ReminderSettings.Rule> subs = Subtasks.of(this, parentId);
+        if (subs.isEmpty()) return;
+        for (final ReminderSettings.Rule sub : subs) {
+            final boolean done = Subtasks.doneToday(this, parentId, sub.title, dayStart);
+            final boolean doing = !done && TaskProgress.isInProgress(this, sub.id, dayStart);
+            LinearLayout line = new LinearLayout(this);
+            line.setOrientation(LinearLayout.HORIZONTAL);
+            line.setGravity(Gravity.CENTER_VERTICAL);
+            line.setPadding(dp(20), dp(1), 0, dp(1));
+            line.addView(buildCheckBox("完成 " + sub.title, done,
+                            v -> completeSubtask(parentId, sub)),
+                    new LinearLayout.LayoutParams(dp(12), dp(12)));
+            TextView name = FormKit.text(viewContext, sub.title, 10,
+                    done ? UiPalette.MUTED : UiPalette.INK, false);
+            name.setMaxLines(1);
+            name.setEllipsize(TextUtils.TruncateAt.END);
+            name.setMaxWidth(dp(140));
+            if (done) name.setPaintFlags(name.getPaintFlags() | android.graphics.Paint.STRIKE_THRU_TEXT_FLAG);
+            LinearLayout.LayoutParams nameParams = new LinearLayout.LayoutParams(-2, -2);
+            nameParams.leftMargin = dp(5);
+            line.addView(name, nameParams);
+            if (doing) {
+                TextView tag = FormKit.text(viewContext, "进行中", 8,
+                        UiPalette.ACCENT, true);
+                tag.setPadding(dp(4), 0, 0, 0);
+                line.addView(tag);
+            }
+            line.setOnClickListener(v -> toggleExpand());
+            line.setOnLongClickListener(v -> {
+                showSubtaskStatusMenu(parentId, sub, dayStart);
+                return true;
+            });
+            box.addView(line, new LinearLayout.LayoutParams(-2, -2));
+        }
+    }
+
+    private LinearLayout miniSubtaskLine(final ReminderSettings.Rule sub, long dayStart) {
+        final int parentId = Subtasks.parentIdOf(sub);
+        LinearLayout line = new LinearLayout(this);
+        line.setOrientation(LinearLayout.HORIZONTAL);
+        line.setGravity(Gravity.CENTER_VERTICAL);
+        line.addView(buildCheckBox("完成子任务 " + sub.title,
+                        v -> completeSubtask(parentId, sub)),
+                new LinearLayout.LayoutParams(dp(14), dp(14)));
+        TextView name = FormKit.text(viewContext, "↳ " + sub.title, 10,
+                UiPalette.INK, true);
+        name.setMaxLines(1);
+        name.setEllipsize(TextUtils.TruncateAt.END);
+        name.setMaxWidth(dp(150));
+        LinearLayout.LayoutParams nameParams = new LinearLayout.LayoutParams(-2, -2);
+        nameParams.leftMargin = dp(6);
+        line.addView(name, nameParams);
+        TextView tag = FormKit.text(viewContext, "进行中", 8, UiPalette.ACCENT, true);
+        tag.setPadding(dp(4), 0, 0, 0);
+        line.addView(tag);
+        line.setOnClickListener(v -> toggleExpand());
+        line.setOnLongClickListener(v -> {
+            showSubtaskStatusMenu(parentId, sub, dayStart);
+            return true;
+        });
+        return line;
     }
 
     /** 统一样式的方框，点一下执行 onClick。 */
@@ -1269,17 +1379,28 @@ public final class FocusBubbleService extends Service {
                 if (!Habits.isCompletedToday(this, habit.id, dayStart)) habits.add(habit);
             }
         }
+        List<ReminderSettings.Rule> standaloneSubs = new ArrayList<>();
+        if (!onlyHabits) {
+            for (ReminderSettings.Rule sub : standaloneInProgressSubtasks(this, dayStart)) {
+                int parentId = Subtasks.parentIdOf(sub);
+                ReminderSettings.Rule parent = ReminderSettings.ruleById(this, parentId);
+                if (parent == null || ideaIds.contains(parentId)) continue;
+                int catId = catIds.contains(parent.categoryId) ? parent.categoryId : 0;
+                if (bubbleCategoryFilter >= 0 && catId != bubbleCategoryFilter) continue;
+                standaloneSubs.add(sub);
+            }
+        }
 
         slotBox.addView(buildTaskCategoryNav(cats), new LinearLayout.LayoutParams(-1, -2));
 
-        if (pending.isEmpty() && habits.isEmpty() && doing.isEmpty()) {
+        if (pending.isEmpty() && habits.isEmpty() && doing.isEmpty() && standaloneSubs.isEmpty()) {
             String emptyText = bubbleCategoryFilter == -3 ? "今天没有微习惯"
                     : bubbleCategoryFilter >= 0 ? "这个分类今天没有任务" : "今天都做完了";
             TextView empty = FormKit.text(viewContext, emptyText, 11, UiPalette.MUTED, false);
             empty.setPadding(0, dp(4), 0, dp(4));
             slotBox.addView(empty);
         }
-        if (!doing.isEmpty()) {
+        if (!doing.isEmpty() || !standaloneSubs.isEmpty()) {
             slotBox.addView(buildBoardSectionLabel("正在做"));
             for (final ReminderSettings.Rule task : doing) {
                 View rowView = buildTaskBoardRow(task.title, task.id, true,
@@ -1292,9 +1413,21 @@ public final class FocusBubbleService extends Service {
                 View subs = buildSubtaskBlock(task.id, dayStart);
                 if (subs != null) slotBox.addView(subs);
             }
+            for (final ReminderSettings.Rule sub : standaloneSubs) {
+                final int parentId = Subtasks.parentIdOf(sub);
+                View rowView = buildTaskBoardRow("↳ " + sub.title, sub.id, true,
+                        v -> completeSubtask(parentId, sub));
+                rowView.setContentDescription("子任务 " + sub.title + "，进行中");
+                rowView.setOnLongClickListener(v -> {
+                    showSubtaskStatusMenu(parentId, sub, dayStart);
+                    return true;
+                });
+                slotBox.addView(rowView);
+            }
         }
         if (!pending.isEmpty()) {
-            if (!doing.isEmpty()) slotBox.addView(buildBoardSectionLabel("其他任务"));
+            if (!doing.isEmpty() || !standaloneSubs.isEmpty())
+                slotBox.addView(buildBoardSectionLabel("其他任务"));
             else slotBox.addView(buildBoardSectionLabel("任务"));
             for (final ReminderSettings.Rule task : pending) {
                 View rowView = buildTaskBoardRow(task.title, task.id, v -> completeTaskRule(task));
@@ -1427,6 +1560,43 @@ public final class FocusBubbleService extends Service {
         } catch (RuntimeException ignored) { }
     }
 
+    /** 悬浮窗里长按子任务：标记进行中或完成。 */
+    private void showSubtaskStatusMenu(final int parentId,
+                                       final ReminderSettings.Rule sub,
+                                       final long dayStart) {
+        final boolean doing = TaskProgress.isInProgress(this, sub.id, dayStart);
+        final boolean done = Subtasks.doneToday(this, parentId, sub.title, dayStart);
+        String[] items = {doing ? "取消进行中" : "设为进行中",
+                done ? "取消完成" : "标记完成"};
+        AlertDialog dialog = new AlertDialog.Builder(this,
+                android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle(sub.title)
+                .setItems(items, (d, which) -> {
+                    if (which == 0) {
+                        boolean next = !TaskProgress.isInProgress(this, sub.id, dayStart);
+                        TaskProgress.set(this, sub.id, dayStart, next);
+                        Toast.makeText(this, next ? "子任务已设为进行中" : "已取消进行中",
+                                Toast.LENGTH_SHORT).show();
+                        render();
+                    } else if (done) {
+                        Subtasks.toggle(this, parentId, sub.title, true, dayStart);
+                        render();
+                    } else {
+                        completeSubtask(parentId, sub);
+                    }
+                })
+                .create();
+        android.view.Window window = dialog.getWindow();
+        if (window != null) {
+            window.setType(Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                    ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+                    : WindowManager.LayoutParams.TYPE_PHONE);
+        }
+        try {
+            dialog.show();
+        } catch (RuntimeException ignored) { }
+    }
+
     /** 最后完成的任务（用于撤回） */
     private ReminderSettings.Rule lastCompletedRule;
     private long lastCompletedDayStart;
@@ -1501,6 +1671,35 @@ public final class FocusBubbleService extends Service {
         render();
     }
 
+    /** 悬浮窗勾掉一条子任务；最后一步会自动完成父任务，顺便清掉进行中标记。 */
+    private void completeSubtask(int parentId, ReminderSettings.Rule sub) {
+        long dayStart = ReminderRecord.dayStart(System.currentTimeMillis());
+        if (Subtasks.doneToday(this, parentId, sub.title, dayStart)) return;
+        Subtasks.toggle(this, parentId, sub.title, false, dayStart);
+        TaskProgress.clear(this, sub.id, dayStart);
+        if (Subtasks.allCompleted(this, parentId, dayStart)) {
+            TaskProgress.clear(this, parentId, dayStart);
+            clearSubtaskProgress(parentId, dayStart);
+            clearSlotsForTask(parentId);
+        }
+        render();
+    }
+
+    private void clearSubtaskProgress(int parentId, long dayStart) {
+        for (ReminderSettings.Rule sub : Subtasks.of(this, parentId)) {
+            TaskProgress.clear(this, sub.id, dayStart);
+        }
+    }
+
+    private void clearSlotsForTask(int taskId) {
+        for (String key : new String[]{FocusStore.KEY_MAIN, FocusStore.KEY_SUB1, FocusStore.KEY_SUB2}) {
+            FocusStore.TaskSlot slot = slotOf(key);
+            if (!slot.isEmpty() && slot.ruleId == taskId) {
+                FocusStore.clearSlot(this, key);
+            }
+        }
+    }
+
     /** 悬浮窗勾掉一条任务，顺带把子任务和它占的槽位一起处理。 */
     private void completeTaskRule(ReminderSettings.Rule task) {
         long now = System.currentTimeMillis();
@@ -1516,13 +1715,8 @@ public final class FocusBubbleService extends Service {
                 ReminderRecord.KIND_DONE, now, now, "悬浮窗完成", ReminderSettings.MODULE_TASK);
         ReminderSettings.markCompleted(this, task.id, Math.max(1, task.dailyTarget));
         TaskProgress.clear(this, task.id, dayStart);
-
-        for (String key : new String[]{FocusStore.KEY_MAIN, FocusStore.KEY_SUB1, FocusStore.KEY_SUB2}) {
-            FocusStore.TaskSlot slot = slotOf(key);
-            if (!slot.isEmpty() && slot.ruleId == task.id) {
-                FocusStore.clearSlot(this, key);
-            }
-        }
+        clearSubtaskProgress(task.id, dayStart);
+        clearSlotsForTask(task.id);
 
         // 记录最后完成的任务，用于撤回
         lastCompletedRule = task;
@@ -2135,6 +2329,7 @@ public final class FocusBubbleService extends Service {
         for (int i = 0; i < subs.size(); i++) {
             final ReminderSettings.Rule sub = subs.get(i);
             final boolean subDone = Subtasks.doneToday(this, ruleId, sub.title, dayStart);
+            final boolean subDoing = !subDone && TaskProgress.isInProgress(this, sub.id, dayStart);
 
             LinearLayout pill = new LinearLayout(this);
             pill.setOrientation(LinearLayout.HORIZONTAL);
@@ -2158,10 +2353,26 @@ public final class FocusBubbleService extends Service {
             LinearLayout.LayoutParams nameParams = new LinearLayout.LayoutParams(-2, -2);
             nameParams.leftMargin = dp(5);
             pill.addView(name, nameParams);
+            if (subDoing) {
+                TextView tag = FormKit.text(viewContext, "进行中", 8,
+                        UiPalette.ACCENT, true);
+                tag.setPadding(dp(4), 0, 0, 0);
+                pill.addView(tag);
+            }
+            pill.setContentDescription((subDone ? "已完成 " : "") + sub.title
+                    + (subDoing ? " 进行中" : ""));
 
             pill.setOnClickListener(v -> {
-                Subtasks.toggle(FocusBubbleService.this, ruleId, sub.title, subDone, dayStart);
-                render();
+                if (subDone) {
+                    Subtasks.toggle(FocusBubbleService.this, ruleId, sub.title, true, dayStart);
+                    render();
+                } else {
+                    completeSubtask(ruleId, sub);
+                }
+            });
+            pill.setOnLongClickListener(v -> {
+                showSubtaskStatusMenu(ruleId, sub, dayStart);
+                return true;
             });
             flow.addView(pill, new LinearLayout.LayoutParams(-2, -2));
 
