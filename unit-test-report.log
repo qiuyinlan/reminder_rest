@@ -1,0 +1,227 @@
+RESULT: success
+
+== DIAG ==
+
+== junit ==
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="io.iftech.healthreminder.MembershipRepositoryTest" tests="7" skipped="0" failures="0" errors="0" timestamp="2026-12-18T13:45:59" hostname="runnervmee2he" time="0.018">
+  <properties/>
+  <testcase name="entitlementUsesServerActiveValueAndExpiry" classname="io.iftech.healthreminder.MembershipRepositoryTest" time="0.007"/>
+  <testcase name="unauthorizedAndNetworkFailureDoNotGrantMembership" classname="io.iftech.healthreminder.MembershipRepositoryTest" time="0.001"/>
+  <testcase name="logoutClearsCredentialsEvenWhenNetworkFails" classname="io.iftech.healthreminder.MembershipRepositoryTest" time="0.0"/>
+  <testcase name="redeemRefreshesServerEntitlementAndRejectsFailure" classname="io.iftech.healthreminder.MembershipRepositoryTest" time="0.005"/>
+  <testcase name="sendCodeAccepts202AndSurfacesRateLimit" classname="io.iftech.healthreminder.MembershipRepositoryTest" time="0.002"/>
+  <testcase name="freeUserCanRemainLoggedOutAndThirdItemIsFree" classname="io.iftech.healthreminder.MembershipRepositoryTest" time="0.0"/>
+  <testcase name="loginSavesServerTokenAndAccount" classname="io.iftech.healthreminder.MembershipRepositoryTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="io.iftech.healthreminder.TaskBatchCategoryTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-12-18T13:46:03" hostname="runnervmee2he" time="0.443">
+  <properties/>
+  <testcase name="emptySelectionOnlyShowsHint" classname="io.iftech.healthreminder.TaskBatchCategoryTest" time="0.133"/>
+  <testcase name="batchMovePreservesAllOtherFieldsAndSubtasks" classname="io.iftech.healthreminder.TaskBatchCategoryTest" time="0.056"/>
+  <testcase name="pickerCancelKeepsSelectionAndFilteredMoveRefreshesList" classname="io.iftech.healthreminder.TaskBatchCategoryTest" time="0.254"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="io.iftech.healthreminder.WallpaperCatalogTest" tests="2" skipped="0" failures="0" errors="0" timestamp="2026-12-18T13:46:05" hostname="runnervmee2he" time="0.002">
+  <properties/>
+  <testcase name="unknownIdsFallBackToDefault" classname="io.iftech.healthreminder.WallpaperCatalogTest" time="0.002"/>
+  <testcase name="builtInCatalogIsComplete" classname="io.iftech.healthreminder.WallpaperCatalogTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="io.iftech.healthreminder.TaskCategoryStorageTest" tests="2" skipped="0" failures="0" errors="0" timestamp="2026-12-18T13:46:05" hostname="runnervmee2he" time="0.065">
+  <properties/>
+  <testcase name="everyWithMethodKeepsCategoryId" classname="io.iftech.healthreminder.TaskCategoryStorageTest" time="0.023"/>
+  <testcase name="categoryIdSurvivesSaveAndReload" classname="io.iftech.healthreminder.TaskCategoryStorageTest" time="0.042"/>
+  <system-out><![CDATA[[DIAG] added category id=1 all=[0:默认][1:学习]
+[DIAG] stored categoryId after create=0
+[DIAG] rule handed to upsert has categoryId=1
+[DIAG] stored after move=1 raw=[{"id":1,"title":"背单词","icon":"","color":-1,"reminderMessage":"","overlayArtwork":"default","start":540,"end":720,"interval":60,"intervalSeconds":3600,"dailyTarget":1,"remindAfterTarget":true,"enabled":true,"scheduleMode":"interval","timePointsSeconds":[],"module":"task","deckId":"","quiz":false,"daysMask":0,"onceAt":0,"step":0,"categoryId":1}]
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="io.iftech.healthreminder.BodyCategoryScreensTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-12-18T13:45:51" hostname="runnervmee2he" time="5.231">
+  <properties/>
+  <testcase name="customCategoryChipSitsBesideSweetAndSleepAndOpensItsCalendar" classname="io.iftech.healthreminder.BodyCategoryScreensTest" time="4.799"/>
+  <testcase name="exportPageKeepsFiltersSeparateFromFullBackup" classname="io.iftech.healthreminder.BodyCategoryScreensTest" time="0.188"/>
+  <testcase name="selectedCustomCategoryShowsAnswerAndMonthlyCount" classname="io.iftech.healthreminder.BodyCategoryScreensTest" time="0.244"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="io.iftech.healthreminder.BodyCategoriesTest" tests="4" skipped="0" failures="0" errors="0" timestamp="2026-12-18T13:45:45" hostname="runnervmee2he" time="6.189">
+  <properties/>
+  <testcase name="rejectsBlankDuplicateAndReservedNames" classname="io.iftech.healthreminder.BodyCategoriesTest" time="5.842"/>
+  <testcase name="fullBackupRestoresCategoryMetadataAndAnswers" classname="io.iftech.healthreminder.BodyCategoriesTest" time="0.211"/>
+  <testcase name="daysAreIndependent" classname="io.iftech.healthreminder.BodyCategoriesTest" time="0.068"/>
+  <testcase name="metadataAndAnswersReloadWithoutChangingLegacyNotes" classname="io.iftech.healthreminder.BodyCategoriesTest" time="0.067"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="io.iftech.healthreminder.BodyHomeChipsTest" tests="2" skipped="0" failures="0" errors="0" timestamp="2026-12-18T13:45:56" hostname="runnervmee2he" time="1.83">
+  <properties/>
+  <testcase name="customVisibilityDefaultsOnAndPersists" classname="io.iftech.healthreminder.BodyHomeChipsTest" time="0.047"/>
+  <testcase name="customCategoryStartsVisibleAndCanBeHiddenFromHome" classname="io.iftech.healthreminder.BodyHomeChipsTest" time="1.783"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="io.iftech.healthreminder.SleepModeTest" tests="8" skipped="0" failures="0" errors="0" timestamp="2026-12-18T13:45:59" hostname="runnervmee2he" time="0.548">
+  <properties/>
+  <testcase name="elapsedDeadlineCannotBeExtendedByClockChanges" classname="io.iftech.healthreminder.SleepModeTest" time="0.066"/>
+  <testcase name="changingDeadlineToPastEndsSessionAndCannotRestartIt" classname="io.iftech.healthreminder.SleepModeTest" time="0.077"/>
+  <testcase name="cutoffFallbackAndCap" classname="io.iftech.healthreminder.SleepModeTest" time="0.044"/>
+  <testcase name="configuredSleepEndIsUsedNotNextWakeOrFallback" classname="io.iftech.healthreminder.SleepModeTest" time="0.109"/>
+  <testcase name="sleepSnoozeDoesNotPostDuringAcknowledgedSession" classname="io.iftech.healthreminder.SleepModeTest" time="0.074"/>
+  <testcase name="acknowledgmentIsNotDoneOrPendingAndDoesNotExtendOnRepeat" classname="io.iftech.healthreminder.SleepModeTest" time="0.089"/>
+  <testcase name="graceConsentExpiryAndBootAreFailOpen" classname="io.iftech.healthreminder.SleepModeTest" time="0.049"/>
+  <testcase name="cutoffCrossesMidnightAndUsesNextWakePoint" classname="io.iftech.healthreminder.SleepModeTest" time="0.039"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[Invalid ID 0x00000000.
+Invalid ID 0x00000000.
+Invalid ID 0x00000000.
+]]></system-err>
+</testsuite>
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="io.iftech.healthreminder.ReminderScheduleMathTest" tests="5" skipped="0" failures="0" errors="0" timestamp="2026-12-18T13:45:59" hostname="runnervmee2he" time="0.001">
+  <properties/>
+  <testcase name="tomorrowOnlySkipsLaterPointsToday" classname="io.iftech.healthreminder.ReminderScheduleMathTest" time="0.0"/>
+  <testcase name="choosesNextSelectedTimeToday" classname="io.iftech.healthreminder.ReminderScheduleMathTest" time="0.0"/>
+  <testcase name="skipsThePointThatIsExactlyNow" classname="io.iftech.healthreminder.ReminderScheduleMathTest" time="0.001"/>
+  <testcase name="movesToTomorrowAfterTheLastPoint" classname="io.iftech.healthreminder.ReminderScheduleMathTest" time="0.0"/>
+  <testcase name="treatsMidnightAsAValidDailyTimePoint" classname="io.iftech.healthreminder.ReminderScheduleMathTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="io.iftech.healthreminder.AppUpdateManagerTest" tests="4" skipped="0" failures="0" errors="0" timestamp="2026-12-18T13:45:45" hostname="runnervmee2he" time="0.017">
+  <properties/>
+  <testcase name="acceptsSnakeCaseApkUrl" classname="io.iftech.healthreminder.AppUpdateManagerTest" time="0.014"/>
+  <testcase name="parsesHttpsUpdateManifest" classname="io.iftech.healthreminder.AppUpdateManagerTest" time="0.0"/>
+  <testcase name="automaticCheckIntervalIsOneDay" classname="io.iftech.healthreminder.AppUpdateManagerTest" time="0.0"/>
+  <testcase name="rejectsInsecureOrUnverifiableUpdates" classname="io.iftech.healthreminder.AppUpdateManagerTest" time="0.002"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="io.iftech.healthreminder.SingleReminderTest" tests="6" skipped="0" failures="0" errors="0" timestamp="2026-12-18T13:45:59" hostname="runnervmee2he" time="0.409">
+  <properties/>
+  <testcase name="habitSingleReminderIsOnePersistentRule" classname="io.iftech.healthreminder.SingleReminderTest" time="0.115"/>
+  <testcase name="habitDeletionRemovesOwnedReminder" classname="io.iftech.healthreminder.SingleReminderTest" time="0.052"/>
+  <testcase name="bodySingleReminderOverridesOnlyWhenEnabled" classname="io.iftech.healthreminder.SingleReminderTest" time="0.054"/>
+  <testcase name="habitCompletionIsDerivedFromHabitAndClearedOnUndo" classname="io.iftech.healthreminder.SingleReminderTest" time="0.065"/>
+  <testcase name="intervalMinutesMustBePositiveAndBounded" classname="io.iftech.healthreminder.SingleReminderTest" time="0.036"/>
+  <testcase name="bodyCompletionAndDeletionCleanOwnedReminder" classname="io.iftech.healthreminder.SingleReminderTest" time="0.085"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="io.iftech.healthreminder.SleepReminderWindowTest" tests="6" skipped="0" failures="0" errors="0" timestamp="2026-12-18T13:46:00" hostname="runnervmee2he" time="0.198">
+  <properties/>
+  <testcase name="eveningThroughNextMorningIsHalfOpen" classname="io.iftech.healthreminder.SleepReminderWindowTest" time="0.031"/>
+  <testcase name="allReminderEntrancesRejectClosedWindow" classname="io.iftech.healthreminder.SleepReminderWindowTest" time="0.057"/>
+  <testcase name="earlyMorningStartEndsSameMorningNotTomorrow" classname="io.iftech.healthreminder.SleepReminderWindowTest" time="0.027"/>
+  <testcase name="endSettingPersistsSeparatelyFromRoutineStart" classname="io.iftech.healthreminder.SleepReminderWindowTest" time="0.035"/>
+  <testcase name="equalTimesDisabledAndMidnightEndAreSafe" classname="io.iftech.healthreminder.SleepReminderWindowTest" time="0.023"/>
+  <testcase name="weekdayBelongsToStartDateAndOnceDoesNotRepeat" classname="io.iftech.healthreminder.SleepReminderWindowTest" time="0.025"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[Invalid ID 0x00000000.
+]]></system-err>
+</testsuite>
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="io.iftech.healthreminder.TaskBatchDeleteUndoTest" tests="5" skipped="0" failures="0" errors="0" timestamp="2026-12-18T13:46:04" hostname="runnervmee2he" time="1.179">
+  <properties/>
+  <testcase name="batchUndoRestoresTaskSubtasksReminderAndKeepsHistory" classname="io.iftech.healthreminder.TaskBatchDeleteUndoTest" time="0.088"/>
+  <testcase name="undoMergesOnlyMissingIdsWithoutOverwritingNewOrChangedTasks" classname="io.iftech.healthreminder.TaskBatchDeleteUndoTest" time="0.065"/>
+  <testcase name="secondBatchReplacesUndoAndTimeoutEndsUndoWindow" classname="io.iftech.healthreminder.TaskBatchDeleteUndoTest" time="0.493"/>
+  <testcase name="pauseAndResumeKeepThePendingUndoAvailable" classname="io.iftech.healthreminder.TaskBatchDeleteUndoTest" time="0.272"/>
+  <testcase name="selectedDeleteShowsUndoBarAndUndoRestoresTheBatch" classname="io.iftech.healthreminder.TaskBatchDeleteUndoTest" time="0.261"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="io.iftech.healthreminder.StatsSmokeTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-12-18T13:46:00" hostname="runnervmee2he" time="0.807">
+  <properties/>
+  <testcase name="opensWithFemaleAndClosedPeriod" classname="io.iftech.healthreminder.StatsSmokeTest" time="0.282"/>
+  <testcase name="opensWithFemaleAndOngoingPeriod" classname="io.iftech.healthreminder.StatsSmokeTest" time="0.278"/>
+  <testcase name="opensWithoutProfileOrRecords" classname="io.iftech.healthreminder.StatsSmokeTest" time="0.247"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="io.iftech.healthreminder.SubtaskBatchActionsTest" tests="8" skipped="0" failures="0" errors="0" timestamp="2026-12-18T13:46:01" hostname="runnervmee2he" time="1.97">
+  <properties/>
+  <testcase name="deleteRestoresFieldsReminderStepAndOnlyThisParentsSubtasks" classname="io.iftech.healthreminder.SubtaskBatchActionsTest" time="0.121"/>
+  <testcase name="selectAllCancelAndEmptySelectionKeepDataIntact" classname="io.iftech.healthreminder.SubtaskBatchActionsTest" time="0.219"/>
+  <testcase name="habitParentSubtasksDeleteAndRestoreWithoutTouchingHabit" classname="io.iftech.healthreminder.SubtaskBatchActionsTest" time="0.054"/>
+  <testcase name="restoredSubtaskDoesNotDuplicateStepOccupiedByNewSubtask" classname="io.iftech.healthreminder.SubtaskBatchActionsTest" time="0.066"/>
+  <testcase name="undoOnlyMergesMissingIdsWithoutOverwritingNewOrChangedItems" classname="io.iftech.healthreminder.SubtaskBatchActionsTest" time="0.072"/>
+  <testcase name="batchDeleteShowsUndoBarAndUndoRestoresOnlyThatBatch" classname="io.iftech.healthreminder.SubtaskBatchActionsTest" time="0.481"/>
+  <testcase name="secondBatchReplacesUndoTimeoutEndsWindowAndDestroyClearsIt" classname="io.iftech.healthreminder.SubtaskBatchActionsTest" time="0.762"/>
+  <testcase name="moveSelectedToBoxCreatesIndependentBoxTasksAndKeepsUnselected" classname="io.iftech.healthreminder.SubtaskBatchActionsTest" time="0.193"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="io.iftech.healthreminder.TaskNotesHabitTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-12-18T13:46:05" hostname="runnervmee2he" time="0.135">
+  <properties/>
+  <testcase name="habitWithoutNoteStaysOutOfNotedOnlyTimeline" classname="io.iftech.health
+== log tail ==
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/8.11.1/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+
+> Configure project :app
+WARNING: The option setting 'android.overridePathCheck=true' is experimental.
+The current default is 'false'.
+
+> Task :app:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :app:preBuild UP-TO-DATE
+> Task :app:preDebugBuild UP-TO-DATE
+> Task :app:generateDebugBuildConfig
+> Task :app:generateDebugResValues
+> Task :app:checkDebugAarMetadata
+> Task :app:mapDebugSourceSetPaths
+> Task :app:generateDebugResources
+> Task :app:packageDebugResources
+> Task :app:createDebugCompatibleScreenManifests
+> Task :app:extractDeepLinksDebug
+> Task :app:mergeDebugResources
+> Task :app:parseDebugLocalResources
+> Task :app:processDebugMainManifest
+> Task :app:processDebugManifest
+> Task :app:javaPreCompileDebug
+> Task :app:processDebugManifestForPackage
+> Task :app:preDebugUnitTestBuild UP-TO-DATE
+> Task :app:javaPreCompileDebugUnitTest
+> Task :app:mergeDebugShaders
+> Task :app:compileDebugShaders NO-SOURCE
+> Task :app:generateDebugAssets UP-TO-DATE
+> Task :app:mergeDebugAssets
+> Task :app:processDebugResources
+> Task :app:packageDebugUnitTestForUnitTest
+> Task :app:generateDebugUnitTestConfig
+> Task :app:compileDebugKotlin
+
+> Task :app:compileDebugJavaWithJavac
+Note: Some input files use or override a deprecated API.
+Note: Recompile with -Xlint:deprecation for details.
+
+> Task :app:processDebugJavaRes
+> Task :app:bundleDebugClassesToCompileJar
+> Task :app:bundleDebugClassesToRuntimeJar
+> Task :app:compileDebugUnitTestKotlin NO-SOURCE
+> Task :app:compileDebugUnitTestJavaWithJavac
+> Task :app:processDebugUnitTestJavaRes NO-SOURCE
+> Task :app:testDebugUnitTest
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/test-1797601503862.json
+[Incubating] Problems report is available at: file:///home/runner/work/reminder_rest/reminder_rest/build/reports/problems/problems-report.html
+
+BUILD SUCCESSFUL in 1m 7s
+27 actionable tasks: 27 executed
