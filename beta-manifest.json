@@ -1,7 +1,7 @@
 {
-    "versionCode": 293,
-    "versionName": "0.3.0-beta281",
-    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta281/rest-bean.apk",
-    "sha256": "d83f0fc75760b2bb527bedf08a97bab9ac95f1f57a7a2df2d9852059fa000afc",
-    "notes": "任务延期保留子任务勾选；多选支持移动分类，删除后可撤销"
+    "versionCode": 294,
+    "versionName": "0.3.0-beta282",
+    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta282/rest-bean.apk",
+    "sha256": "b4c16f9de84e4511b3b04453fc5f9bb71398c3dd5e6fa81aca8347fd25b92fcf",
+    "notes": "子任务页支持多选：可批量移入宝箱或删除，删除后可撤销"
 }
