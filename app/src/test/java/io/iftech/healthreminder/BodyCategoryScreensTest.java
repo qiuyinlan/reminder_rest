@@ -35,6 +35,25 @@ public final class BodyCategoryScreensTest {
         assertTrue(contains(root, "导出"));
         controller.pause().stop().destroy();
     }
+    @Test public void customCategoryChipSitsBesideSweetAndSleepAndOpensItsCalendar() {
+        Context app = RuntimeEnvironment.getApplication(); UiPalette.load(app); CrashLog.clear(app);
+        app.getSharedPreferences("body_categories", Context.MODE_PRIVATE).edit().clear().commit();
+        BodyCategories.Category category = BodyCategories.add(app, "胃口", "", "今天吃得怎么样？");
+        Calendar day = Calendar.getInstance();
+        BodyCategories.save(app, category.id, day, "吃得不错");
+        ActivityController<StatsActivity> controller =
+                Robolectric.buildActivity(StatsActivity.class).setup().visible();
+        View root = controller.get().findViewById(android.R.id.content);
+        assertTrue(contains(root, "甜品"));
+        assertTrue(contains(root, "睡眠"));
+        View chip = findByDescription(root, "查看胃口记录");
+        assertNotNull(chip);
+        chip.performClick();
+        root = controller.get().findViewById(android.R.id.content);
+        assertTrue(contains(root, "本月记录 1 天"));
+        controller.pause().stop().destroy();
+    }
+
     @Test public void exportPageKeepsFiltersSeparateFromFullBackup() {
         UiPalette.load(RuntimeEnvironment.getApplication());
         ActivityController<BodyExportActivity> controller = Robolectric.buildActivity(BodyExportActivity.class).setup();
@@ -50,5 +69,17 @@ public final class BodyCategoryScreensTest {
             for (int i = 0; i < group.getChildCount(); i++) if (contains(group.getChildAt(i), text)) return true;
         }
         return false;
+    }
+
+    private View findByDescription(View view, String description) {
+        if (description.equals(view.getContentDescription())) return view;
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                View found = findByDescription(group.getChildAt(i), description);
+                if (found != null) return found;
+            }
+        }
+        return null;
     }
 }

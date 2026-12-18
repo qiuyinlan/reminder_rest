@@ -34,6 +34,7 @@ import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.ImageButton;
 import android.widget.ImageView;
+import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -475,10 +476,6 @@ public final class StatsActivity extends Activity {
         if (ReminderSettings.MODULE_BODY.equals(moduleFilter)) {
             BodyCategories.Category current = BodyCategories.find(this, bodyCategoryId);
             if (current == null) bodyCategoryId = "";
-            TextView category = text("记录分类：" + (current == null ? "全部身体情况" : current.name) + " ▾", 14, GREEN, true);
-            category.setPadding(0, dp(10), 0, dp(6));
-            category.setOnClickListener(v -> chooseBodyCategory());
-            header.addView(category);
         }
 
         TextView help = text(helpText(), 13, MUTED, false);
@@ -533,7 +530,15 @@ public final class StatsActivity extends Activity {
         LinearLayout.LayoutParams sleepChipParams = new LinearLayout.LayoutParams(-2, -2);
         sleepChipParams.leftMargin = dp(8);
         boardRow.addView(boardChip("睡眠", BodyChips.BOARD_SLEEP), sleepChipParams);
-        if (!customBodySelected()) calendar.addView(boardRow, new LinearLayout.LayoutParams(-1, -2));
+        for (BodyCategories.Category category : BodyCategories.all(this)) {
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-2, -2);
+            params.leftMargin = dp(8);
+            boardRow.addView(customBoardChip(category), params);
+        }
+        HorizontalScrollView boardScroll = new HorizontalScrollView(this);
+        boardScroll.setHorizontalScrollBarEnabled(false);
+        boardScroll.addView(boardRow, new HorizontalScrollView.LayoutParams(-2, -2));
+        calendar.addView(boardScroll, new LinearLayout.LayoutParams(-1, -2));
         String[] week = {"日", "一", "二", "三", "四", "五", "六"};
         LinearLayout weekRow = new LinearLayout(this);
         for (String day : week) {
@@ -955,9 +960,32 @@ public final class StatsActivity extends Activity {
 
     private void shiftMonth(int amount) { month.add(Calendar.MONTH, amount); render(); }
 
-    /** 日历顶上切换看甜品还是看睡眠。 */
+    /** 日历顶上切换看甜品、睡眠或自定义分类。 */
     private TextView boardChip(String name, final int mode) {
-        boolean on = BodyChips.boardMode(this) == mode;
+        boolean on = bodyCategoryId.isEmpty() && BodyChips.boardMode(this) == mode;
+        TextView chip = boardChipView(name, on);
+        chip.setOnClickListener(v -> {
+            boolean changed = !bodyCategoryId.isEmpty() || BodyChips.boardMode(StatsActivity.this) != mode;
+            if (!changed) return;
+            bodyCategoryId = "";
+            BodyChips.setBoardMode(StatsActivity.this, mode);
+            render();
+        });
+        return chip;
+    }
+
+    private TextView customBoardChip(final BodyCategories.Category category) {
+        TextView chip = boardChipView(category.name, category.id.equals(bodyCategoryId));
+        chip.setContentDescription("查看" + category.name + "记录");
+        chip.setOnClickListener(v -> {
+            if (category.id.equals(bodyCategoryId)) return;
+            bodyCategoryId = category.id;
+            render();
+        });
+        return chip;
+    }
+
+    private TextView boardChipView(String name, boolean on) {
         TextView chip = text(name, 12, on ? Color.WHITE : MUTED, true);
         chip.setGravity(Gravity.CENTER);
         chip.setPadding(dp(12), dp(5), dp(12), dp(5));
@@ -965,11 +993,6 @@ public final class StatsActivity extends Activity {
         background.setCornerRadius(dp(11));
         background.setColor(on ? MINT : MINT_PALE);
         chip.setBackground(background);
-        chip.setOnClickListener(v -> {
-            if (BodyChips.boardMode(StatsActivity.this) == mode) return;
-            BodyChips.setBoardMode(StatsActivity.this, mode);
-            render();
-        });
         return chip;
     }
 
@@ -1075,21 +1098,6 @@ public final class StatsActivity extends Activity {
 
     private boolean customBodySelected() {
         return ReminderSettings.MODULE_BODY.equals(moduleFilter) && !bodyCategoryId.isEmpty();
-    }
-
-    private void chooseBodyCategory() {
-        List<BodyCategories.Category> categories = BodyCategories.all(this);
-        String[] labels = new String[categories.size() + 1]; labels[0] = "全部身体情况";
-        int checked = 0;
-        for (int i = 0; i < categories.size(); i++) {
-            labels[i + 1] = categories.get(i).name;
-            if (categories.get(i).id.equals(bodyCategoryId)) checked = i + 1;
-        }
-        new AlertDialog.Builder(this).setTitle("切换身体记录分类")
-                .setSingleChoiceItems(labels, checked, (d, which) -> {
-                    bodyCategoryId = which == 0 ? "" : categories.get(which - 1).id;
-                    d.dismiss(); render();
-                }).setNegativeButton("取消", null).show();
     }
 
     private void addCustomBodyCard(LinearLayout target) {
