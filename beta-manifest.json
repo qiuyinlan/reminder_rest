@@ -1,7 +1,7 @@
 {
-    "versionCode": 294,
-    "versionName": "0.3.0-beta282",
-    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta282/rest-bean.apk",
-    "sha256": "b4c16f9de84e4511b3b04453fc5f9bb71398c3dd5e6fa81aca8347fd25b92fcf",
-    "notes": "子任务页支持多选：可批量移入宝箱或删除，删除后可撤销"
+    "versionCode": 295,
+    "versionName": "0.3.0-beta283",
+    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta283/rest-bean.apk",
+    "sha256": "56554cbd7a8b87aacb40ed4618106258057f5f9edbc21bf605eea5191146a017",
+    "notes": "首页自定义身体分类改为跟甜食睡眠同款胶囊，可隐藏显示、多时滑动；统计页分类与甜品睡眠并列"
 }
