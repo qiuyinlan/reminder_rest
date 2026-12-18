@@ -197,7 +197,7 @@ final class Subtasks {
         return parentKey(parentId) + ":" + title;
     }
 
-    private static String parentKey(int parentId) {
+    static String parentKey(int parentId) {
         return "p" + parentId;
     }
 }
