@@ -90,7 +90,8 @@ public final class AppWatchService extends AccessibilityService {
         if (SleepMode.blocking(this) && interactive() && foreground != null
                 && !foreground.equals(getPackageName()) && !essential.contains(foreground)
                 && !whitelist.contains(foreground)) {
-            sleepWindow.show(SleepMode.endAt(this));
+            if (SleepMode.testActive(this)) sleepWindow.showTest(SleepMode.endAt(this));
+            else sleepWindow.show(SleepMode.endAt(this));
         } else if (RestMode.blocking(this) && interactive() && foreground != null
                 && !essential.contains(foreground) && !whitelist.contains(foreground)) {
             sleepWindow.showRest(RestMode.endAt(this), RestMode.title(this));

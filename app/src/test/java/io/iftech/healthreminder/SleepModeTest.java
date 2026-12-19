@@ -129,6 +129,21 @@ public final class SleepModeTest {
         assertFalse(SleepMode.active(app));
         assertEquals(0, ReminderRecord.all(app).size());
     }
+    @Test public void oneMinuteTestLockBlocksWithoutConsentAndExpires() {
+        long now = System.currentTimeMillis();
+        long end = now + SleepMode.TEST_DURATION;
+        SleepMode.prefs(app).edit().putLong("test_start", now).putLong("test_end", end)
+                .putLong("test_elapsed_end", android.os.SystemClock.elapsedRealtime()
+                        + SleepMode.TEST_DURATION).commit();
+        assertTrue(SleepMode.testActive(app));
+        assertTrue(SleepMode.blocking(app));
+        assertEquals(end, SleepMode.endAt(app));
+        assertFalse(SleepMode.prefs(app).getBoolean("consent", false));
+        SleepMode.prefs(app).edit().putLong("test_end", now - 1).commit();
+        assertFalse(SleepMode.testActive(app));
+        assertFalse(SleepMode.active(app));
+        assertEquals(0, SleepMode.prefs(app).getLong("test_start", 0));
+    }
     @Test public void sleepSnoozeDoesNotPostDuringAcknowledgedSession() {
         long now = System.currentTimeMillis();
         session(now, now + 3600000, true, true);

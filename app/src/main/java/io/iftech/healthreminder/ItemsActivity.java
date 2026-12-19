@@ -437,9 +437,11 @@ public final class ItemsActivity extends Activity {
             if (rule.id != ReminderSettings.ROUTINE_SLEEP_ID) { pickRoutineTime(rule); return; }
             FormKit.options(this, "睡眠霸屏时间",
                     new String[]{"修改开始时间", "修改结束时间 · "
-                            + MainActivity.clock(SleepReminderWindow.endMinute(this))}, -1, which -> {
+                            + MainActivity.clock(SleepReminderWindow.endMinute(this)),
+                            "测试锁机（1 分钟）"}, -1, which -> {
                         if (which == 0) pickRoutineTime(rule);
-                        else pickSleepEndTime();
+                        else if (which == 1) pickSleepEndTime();
+                        else SleepMode.startTest(this);
                     });
         });
 

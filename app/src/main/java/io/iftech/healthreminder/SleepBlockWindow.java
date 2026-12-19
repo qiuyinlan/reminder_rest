@@ -23,6 +23,11 @@ final class SleepBlockWindow {
         show("该放下手机了", end);
     }
 
+    /** 1 分钟测试锁机：标题明确是测试，避免误以为真的到了睡觉时间。 */
+    void showTest(long end) {
+        show("测试锁机中", end);
+    }
+
     /** 休息霸屏：和睡眠拦截共用遮挡层，只换标题。 */
     void showRest(long end, String title) {
         show(title == null || title.trim().isEmpty() ? "该休息一下了" : title.trim(), end);
