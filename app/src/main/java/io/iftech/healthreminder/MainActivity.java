@@ -181,6 +181,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
         addDailyBodyNote();
 
         addReminderSection(body, "复盘", reviewRules, "还没有开启复盘提醒。", false);
+        addRoutineReminderSection(body);
         addTaskReminderSection(body, taskOverviewRules);
         addReminderSection(body, "其他提醒事项", bodyRules, "还没有提醒事项，请到事项页添加。", true);
 
@@ -343,6 +344,85 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
             for (ReminderSettings.Rule rule : rules) addRuleRow(schedule, rule);
         }
         body.addView(schedule, full());
+    }
+
+    /** 首页「作息」：起床 / 睡眠固定提醒，展示下一次执行的倒计时，点一下去事项页改时间。 */
+    private void addRoutineReminderSection(LinearLayout parent) {
+        List<ReminderSettings.Rule> routines = new ArrayList<>();
+        for (ReminderSettings.Rule rule : ReminderSettings.routineRules(this)) {
+            if (!rule.isRestModule()) routines.add(rule);
+        }
+        LinearLayout head = row();
+        head.setPadding(0, dp(22), 0, dp(10));
+        head.addView(label("作息", 18, INK, true), new LinearLayout.LayoutParams(0, -2, 1));
+        parent.addView(head);
+
+        if (routines.isEmpty()) {
+            LinearLayout empty = new LinearLayout(this);
+            empty.setOrientation(LinearLayout.VERTICAL);
+            addEmptyMessage(empty, "还没有作息提醒。");
+            parent.addView(empty, full());
+            return;
+        }
+
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(15), dp(4), dp(15), dp(4));
+        card.setBackground(round(Color.WHITE, 17));
+        card.setElevation(dp(1));
+        parent.addView(card, full());
+        for (int i = 0; i < routines.size(); i++) {
+            final ReminderSettings.Rule rule = routines.get(i);
+            if (i > 0) addDivider(card);
+            LinearLayout item = new LinearLayout(this);
+            item.setOrientation(LinearLayout.VERTICAL);
+            item.setPadding(0, dp(12), 0, dp(12));
+            LinearLayout titleLine = row();
+            TextView badge = label("作息", 10, GREEN, true);
+            badge.setPadding(dp(8), dp(3), dp(8), dp(3));
+            badge.setBackground(round(UiPalette.PALE, 9));
+            titleLine.addView(badge);
+            TextView title = label(rule.title, 15, INK, true);
+            title.setSingleLine(true);
+            title.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            LinearLayout.LayoutParams titleParams = new LinearLayout.LayoutParams(0, -2, 1);
+            titleParams.leftMargin = dp(8);
+            titleLine.addView(title, titleParams);
+            item.addView(titleLine);
+            final TextView countdown = label("", 12, GREEN, true);
+            countdown.setPadding(0, dp(5), 0, 0);
+            item.addView(countdown);
+            countdown.post(new Runnable() {
+                @Override public void run() {
+                    if (!countdown.isAttachedToWindow()) return;
+                    long now = System.currentTimeMillis();
+                    if (!ReminderSettings.enabled(MainActivity.this)
+                            || !ReminderSettings.active(MainActivity.this, rule)) {
+                        countdown.setText("已暂停");
+                        countdown.setTextColor(MUTED);
+                    } else {
+                        long nextAt = ReminderScheduler.scheduledAt(MainActivity.this, rule.id);
+                        if (nextAt <= 0L) {
+                            nextAt = ReminderScheduler.nextTime(rule, now);
+                        }
+                        if (nextAt <= now) {
+                            ReminderScheduler.reconcileAfterScreenOn(MainActivity.this);
+                            nextAt = ReminderScheduler.scheduledAt(MainActivity.this, rule.id);
+                        }
+                        if (nextAt <= now) {
+                            countdown.setText("未安排");
+                            countdown.setTextColor(MUTED);
+                        } else {
+                            countdown.setText(countdownStyled("还有 " + countdownText(nextAt - now)));
+                            countdown.setTextColor(GREEN);
+                        }
+                    }
+                    countdown.postDelayed(this, 1000);
+                }
+            });
+            item.setOnClickListener(v -> startActivity(new Intent(MainActivity.this, ItemsActivity.class)));
+            card.addView(item, full());
+        }
     }
 
     /** 首页「任务提醒」：任务总览规则和单独开启的任务提醒放在同一个区块。 */
