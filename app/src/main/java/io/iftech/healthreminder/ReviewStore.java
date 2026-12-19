@@ -295,12 +295,17 @@ final class ReviewStore {
 
     /** 今天完成的任务和微习惯，带完成时间。任务有「记一笔」时把备注并进同一条。 */
     static List<Map.Entry<Long, String>> doneToday(Context context) {
-        return doneToday(context, false);
+        return doneOnDay(context, ReminderRecord.dayStart(System.currentTimeMillis()), false);
+    }
+
+    /** 某一天完成的任务和微习惯，带完成时间。任务有「记一笔」时把备注并进同一条。 */
+    static List<Map.Entry<Long, String>> doneOnDay(Context context, long dayStart) {
+        return doneOnDay(context, dayStart, false);
     }
 
     /** 复盘未开启「完成」时，仍展示带「记一笔」的任务和微习惯完成记录。 */
-    private static List<Map.Entry<Long, String>> doneToday(Context context, boolean onlyNotedTasks) {
-        long dayStart = ReminderRecord.dayStart(System.currentTimeMillis());
+    private static List<Map.Entry<Long, String>> doneOnDay(Context context, long dayStart,
+                                                            boolean onlyNotedTasks) {
         long dayEnd = dayStart + 24 * 60 * 60 * 1000L;
         List<Map.Entry<Long, String>> items = new ArrayList<>();
         for (ReminderSettings.Rule task : Tasks.all(context)) {
@@ -365,14 +370,21 @@ final class ReviewStore {
 
     /** 今天的时间线：复盘记录和完成项按时间穿插在一起。 */
     static List<TimelineItem> timeline(Context context, boolean includeDone) {
+        return timelineOnDay(context, dayKey(),
+                ReminderRecord.dayStart(System.currentTimeMillis()), includeDone);
+    }
+
+    /** 某一天的时间线：复盘记录和完成项按时间穿插在一起。 */
+    static List<TimelineItem> timelineOnDay(Context context, String key, long dayStart,
+                                            boolean includeDone) {
         List<TimelineItem> result = new ArrayList<>();
-        List<Entry> entries = today(context);
+        List<Entry> entries = entries(context, key);
         for (int i = 0; i < entries.size(); i++) {
             Entry entry = entries.get(i);
             result.add(new TimelineItem(entry.at, entry.text, false, i));
         }
         for (Map.Entry<Long, String> item : includeDone
-                ? doneToday(context) : doneToday(context, true)) {
+                ? doneOnDay(context, dayStart) : doneOnDay(context, dayStart, true)) {
             result.add(new TimelineItem(item.getKey(), item.getValue(), true, -1));
         }
         result.sort((a, b) -> {
@@ -384,10 +396,27 @@ final class ReviewStore {
         return result;
     }
 
+    /** dayKey（2026-11-20）对应的当天零点。 */
+    static long dayStartForKey(String key) {
+        try {
+            Date date = new SimpleDateFormat("yyyy-MM-dd", Locale.CHINA).parse(key);
+            return date == null ? 0L : ReminderRecord.dayStart(date.getTime());
+        } catch (Exception ignored) {
+            return 0L;
+        }
+    }
+
     /** 复制用的文本，顺序和页面上看到的时间线一致。 */
     static String timelineAsText(Context context, boolean includeDone) {
+        return timelineAsTextForDay(context, dayKey(),
+                ReminderRecord.dayStart(System.currentTimeMillis()), includeDone);
+    }
+
+    /** 某一天复制用的文本，顺序和页面上看到的时间线一致。 */
+    static String timelineAsTextForDay(Context context, String key, long dayStart,
+                                       boolean includeDone) {
         StringBuilder sb = new StringBuilder();
-        for (TimelineItem item : timeline(context, includeDone)) {
+        for (TimelineItem item : timelineOnDay(context, key, dayStart, includeDone)) {
             if (sb.length() > 0) sb.append('\n');
             if (item.at > 0) sb.append(clock(item.at)).append(' ');
             if (item.completion) sb.append("✅ ");

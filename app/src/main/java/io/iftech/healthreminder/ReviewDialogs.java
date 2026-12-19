@@ -209,11 +209,9 @@ final class ReviewDialogs {
 
     /** 复制某一天那几条（统计页用）。 */
     static void copyDay(Context context, String dayKey) {
-        boolean today = dayKey.equals(ReviewStore.dayKey());
-        boolean includeDone = today && ReviewStore.includeDoneInCopy(context);
-        String text = today
-                ? ReviewStore.timelineAsText(context, includeDone).trim()
-                : ReviewStore.read(context, dayKey).trim();
+        boolean includeDone = ReviewStore.includeDoneInCopy(context);
+        String text = ReviewStore.timelineAsTextForDay(context, dayKey,
+                ReviewStore.dayStartForKey(dayKey), includeDone).trim();
         if (text.isEmpty()) {
             Toast.makeText(context, "这一天还没写", Toast.LENGTH_SHORT).show();
             return;

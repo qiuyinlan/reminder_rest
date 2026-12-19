@@ -1432,7 +1432,10 @@ public final class StatsActivity extends Activity {
     /** 复盘分区：日历下面只看选中那一天，一条一条列，长按某条单独改；复制也只复制这一天。 */
     private void addReviewDayCard(LinearLayout content) {
         final String key = PeriodLog.dayKey(selected);
-        final List<ReviewStore.Entry> dayEntries = ReviewStore.entries(this, key);
+        final boolean includeDone = ReviewStore.includeDoneInCopy(this);
+        final long dayStart = ReviewStore.dayStartForKey(key);
+        final List<ReviewStore.TimelineItem> timeline =
+                ReviewStore.timelineOnDay(this, key, dayStart, includeDone);
 
         TextView heading = text(DateFormat.getDateInstance(DateFormat.FULL)
                 .format(selected.getTime()), 16, INK, true);
@@ -1448,7 +1451,23 @@ public final class StatsActivity extends Activity {
         LinearLayout head = new LinearLayout(this);
         head.setGravity(Gravity.CENTER_VERTICAL);
         head.addView(text("复盘", 15, INK, true), new LinearLayout.LayoutParams(0, -2, 1f));
-        if (!dayEntries.isEmpty()) {
+        // 「完成」小胶囊：和复盘页一致，打开后把这一天完成的任务/微习惯按时间插进复盘时间线。
+        TextView doneToggle = text("完成", 10, includeDone ? GREEN : MUTED, true);
+        doneToggle.setGravity(Gravity.CENTER);
+        doneToggle.setPadding(dp(11), dp(3), dp(11), dp(3));
+        doneToggle.setContentDescription("在复盘时间线里显示这一天完成的任务和微习惯");
+        GradientDrawable doneBg = FormKit.round(this,
+                includeDone ? MINT_LIGHT : Color.TRANSPARENT, 20);
+        doneBg.setStroke(dp(1), includeDone ? GREEN : BORDER);
+        doneToggle.setBackground(doneBg);
+        doneToggle.setOnClickListener(v -> {
+            ReviewStore.setIncludeDoneInCopy(StatsActivity.this, !includeDone);
+            render();
+        });
+        LinearLayout.LayoutParams doneParams = new LinearLayout.LayoutParams(-2, -2);
+        doneParams.rightMargin = dp(2);
+        head.addView(doneToggle, doneParams);
+        if (!timeline.isEmpty()) {
             TextView copy = text("复制", 12, GREEN, true);
             copy.setPadding(dp(10), dp(6), dp(2), dp(6));
             copy.setContentDescription("复制这一天的复盘");
@@ -1466,31 +1485,34 @@ public final class StatsActivity extends Activity {
         head.addView(add, addParams);
         card.addView(head);
 
-        if (dayEntries.isEmpty()) {
+        if (timeline.isEmpty()) {
             TextView empty = text("这一天还没写。点一下补一条。", 14, MUTED, false);
             empty.setPadding(0, dp(8), 0, 0);
             card.addView(empty);
             card.setOnClickListener(v ->
                     ReviewDialogs.addEntry(StatsActivity.this, key, this::render));
         } else {
-            for (int i = 0; i < dayEntries.size(); i++) {
-                final int index = i;
-                final ReviewStore.Entry entry = dayEntries.get(i);
+            for (ReviewStore.TimelineItem item : timeline) {
                 LinearLayout entryRow = new LinearLayout(this);
                 entryRow.setOrientation(LinearLayout.VERTICAL);
                 entryRow.setPadding(0, dp(10), 0, 0);
-                entryRow.setContentDescription("复盘记录，长按编辑");
-                if (entry.at > 0) {
-                    entryRow.addView(text(ReviewStore.clock(entry.at), 11, GREEN, true));
+                if (item.at > 0) {
+                    entryRow.addView(text(ReviewStore.clock(item.at), 11, GREEN, true));
                 }
-                TextView line = text(entry.text, 14, INK, false);
+                TextView line = text(item.completion ? "✓ " + item.text : item.text,
+                        14, INK, false);
                 line.setLineSpacing(dp(4), 1f);
                 line.setPadding(0, dp(3), 0, 0);
                 entryRow.addView(line);
-                entryRow.setOnLongClickListener(v -> {
-                    ReviewDialogs.editEntry(StatsActivity.this, key, index, entry.text, entry.at, this::render);
-                    return true;
-                });
+                if (!item.completion) {
+                    final int index = item.entryIndex;
+                    entryRow.setContentDescription("复盘记录，长按编辑");
+                    entryRow.setOnLongClickListener(v -> {
+                        ReviewDialogs.editEntry(StatsActivity.this, key, index, item.text, item.at,
+                                this::render);
+                        return true;
+                    });
+                }
                 card.addView(entryRow);
             }
         }
