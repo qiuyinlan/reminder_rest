@@ -1,7 +1,7 @@
 {
-    "versionCode": 297,
-    "versionName": "0.3.0-beta285",
-    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta285/rest-bean.apk",
-    "sha256": "8619b132d8c53a3f8368921fd3c4cda9a639a92f999d09b3223fe2c5a42eb7e9",
-    "notes": "首页新增「作息」板块，展示起床 / 睡眠下一次执行的倒计时"
+    "versionCode": 298,
+    "versionName": "0.3.0-beta286",
+    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta286/rest-bean.apk",
+    "sha256": "6cdd1e1cd9f3537b1f05a8e3a4c5ea942751193f73b0e45cf08cd0879252ce83",
+    "notes": "统计页复盘新增「完成」开关，可按时间穿插查看当天完成的任务和微习惯"
 }
