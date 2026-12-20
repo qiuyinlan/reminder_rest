@@ -1205,27 +1205,31 @@ public final class FocusActivity extends Activity {
         FormKit.showStyled(this, dialog);
     }
 
-    /** 两栏人生看板：保持紧凑，子目标在独立详情中查看。 */
+    private boolean lifeBoardExpanded = true;
+
     private View buildLifeBoard() {
         LinearLayout board = new LinearLayout(this);
         board.setOrientation(LinearLayout.VERTICAL);
-        board.setPadding(dp(14), dp(14), dp(14), dp(14));
-        board.setBackground(FormKit.round(this, Color.WHITE, 16));
+        board.setPadding(dp(16), dp(16), dp(16), dp(16));
+        board.setBackground(FormKit.round(this, Color.WHITE, 18));
         board.setElevation(dp(1));
         LinearLayout titleRow = new LinearLayout(this);
         titleRow.setGravity(Gravity.CENTER_VERTICAL);
-        titleRow.addView(text("我的人生", 18, UiPalette.INK, true), new LinearLayout.LayoutParams(0, -2, 1f));
-        titleRow.addView(text("双栏看板", 11, UiPalette.MUTED, false));
+        titleRow.addView(text("我的人生", 20, UiPalette.INK, true), new LinearLayout.LayoutParams(0, -2, 1f));
+        TextView toggle = text(lifeBoardExpanded ? "收起" : "展开", 14, UiPalette.ACCENT, true);
+        toggle.setPadding(dp(12), dp(6), 0, dp(6));
+        toggle.setOnClickListener(v -> { lifeBoardExpanded = !lifeBoardExpanded; render(); });
+        titleRow.addView(toggle);
         board.addView(titleRow);
         LinearLayout columns = new LinearLayout(this);
         columns.setGravity(Gravity.TOP);
-        columns.setPadding(0, dp(12), 0, 0);
+        columns.setPadding(0, dp(16), 0, 0);
         columns.addView(buildLifeLane("主线", LifeStore.MAIN), new LinearLayout.LayoutParams(0, -2, 1f));
         View divider = new View(this);
         divider.setBackgroundColor(UiPalette.hairline());
         LinearLayout.LayoutParams dividerParams = new LinearLayout.LayoutParams(dp(1), -1);
-        dividerParams.leftMargin = dp(10);
-        dividerParams.rightMargin = dp(10);
+        dividerParams.leftMargin = dp(12);
+        dividerParams.rightMargin = dp(12);
         columns.addView(divider, dividerParams);
         columns.addView(buildLifeLane("支线", LifeStore.SIDE), new LinearLayout.LayoutParams(0, -2, 1f));
         board.addView(columns);
@@ -1242,104 +1246,128 @@ public final class FocusActivity extends Activity {
             }
             return true;
         });
-        box.addView(text(label, 12, lane == LifeStore.MAIN ? UiPalette.ACCENT : UiPalette.MUTED, true));
-        List<LifeStore.Goal> goals = LifeStore.load(this);
+        TextView laneTitle = text(label, 16, lane == LifeStore.MAIN ? UiPalette.ACCENT : UiPalette.INK, true);
+        laneTitle.setPadding(dp(2), 0, 0, dp(10));
+        box.addView(laneTitle);
         List<LifeStore.Goal> laneGoals = new ArrayList<>();
-        for (LifeStore.Goal goal : goals) {
-            if (goal.parentId.isEmpty() && goal.lane == lane) laneGoals.add(goal);
-        }
+        for (LifeStore.Goal goal : LifeStore.load(this)) if (goal.parentId.isEmpty() && goal.lane == lane) laneGoals.add(goal);
         Collections.sort(laneGoals, Comparator.comparingInt(goal -> goal.order));
         for (LifeStore.Goal goal : laneGoals) box.addView(buildLifeGoal(goal));
-        TextView add = text("＋ 添加" + label + "目标", 12, UiPalette.ACCENT, true);
-        add.setPadding(dp(4), dp(9), 0, dp(9));
+        TextView add = text("＋ 添加目标", 14, UiPalette.ACCENT, true);
+        add.setPadding(dp(4), dp(12), 0, dp(10));
         add.setOnClickListener(v -> addLifeGoal(lane, ""));
         box.addView(add);
         return box;
     }
 
     private View buildLifeGoal(final LifeStore.Goal goal) {
-        LinearLayout row = new LinearLayout(this);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(dp(4), dp(8), dp(2), dp(8));
-        row.setBackground(FormKit.round(this, UiPalette.PALE, 9));
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
-        params.bottomMargin = dp(5);
-        row.setLayoutParams(params);
-        row.addView(text(goal.title, 13, UiPalette.INK, true), new LinearLayout.LayoutParams(0, -2, 1f));
-        row.addView(text("›", 18, UiPalette.MUTED, false));
-        row.setOnDragListener((view, event) -> {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(12), dp(10), dp(10), dp(10));
+        card.setBackground(FormKit.round(this, UiPalette.PALE, 12));
+        LinearLayout.LayoutParams cardParams = new LinearLayout.LayoutParams(-1, -2);
+        cardParams.bottomMargin = dp(10);
+        card.setLayoutParams(cardParams);
+        LinearLayout head = new LinearLayout(this);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        TextView title = text(goal.title, 16, UiPalette.INK, true);
+        head.addView(title, new LinearLayout.LayoutParams(0, -2, 1f));
+        TextView more = text("···", 18, UiPalette.MUTED, true);
+        more.setPadding(dp(8), dp(2), 0, dp(2));
+        more.setOnClickListener(v -> showLifeMenu(goal));
+        head.addView(more);
+        card.addView(head);
+        head.setOnLongClickListener(v -> startLifeDrag(head, goal));
+        if (lifeBoardExpanded) {
+            List<LifeStore.Goal> children = new ArrayList<>();
+            for (LifeStore.Goal item : LifeStore.load(this)) if (goal.id.equals(item.parentId)) children.add(item);
+            Collections.sort(children, Comparator.comparingInt(item -> item.order));
+            if (!children.isEmpty()) {
+                TextView label = text("子目标", 12, UiPalette.MUTED, true);
+                label.setPadding(dp(2), dp(12), 0, dp(4));
+                card.addView(label);
+                for (LifeStore.Goal child : children) card.addView(buildLifeChild(child));
+            }
+            List<LifeStore.TaskLink> links = LifeStore.tasksForGoal(this, goal.id);
+            if (!links.isEmpty()) {
+                TextView label = text("关联任务", 12, UiPalette.MUTED, true);
+                label.setPadding(dp(2), dp(12), 0, dp(4));
+                card.addView(label);
+                for (LifeStore.TaskLink link : links) {
+                    ReminderSettings.Rule task = ReminderSettings.ruleById(this, link.taskId);
+                    if (task != null) card.addView(buildLifeTaskRow(task, link.dayStart));
+                }
+            }
+            LinearLayout actions = new LinearLayout(this);
+            actions.setGravity(Gravity.CENTER_VERTICAL);
+            TextView addTask = text("＋ 关联任务", 14, UiPalette.ACCENT, true);
+            addTask.setPadding(dp(2), dp(12), dp(16), dp(4));
+            addTask.setOnClickListener(v -> addLifeTask(goal));
+            TextView addChild = text("＋ 子目标", 14, UiPalette.ACCENT, true);
+            addChild.setPadding(dp(2), dp(12), dp(4), dp(4));
+            addChild.setOnClickListener(v -> addLifeGoal(goal.lane, goal.id));
+            actions.addView(addTask);
+            actions.addView(addChild);
+            card.addView(actions);
+        }
+        card.setOnDragListener((view, event) -> {
             if (event.getAction() == DragEvent.ACTION_DROP && event.getLocalState() instanceof String) {
                 reorderGoal((String) event.getLocalState(), goal.id);
                 render();
             }
             return true;
         });
-        row.setOnClickListener(v -> showLifeDetails(goal));
-        row.setOnLongClickListener(v -> {
-            if (android.os.Build.VERSION.SDK_INT >= 24) {
-                row.startDragAndDrop(ClipData.newPlainText("life-goal", goal.id), new View.DragShadowBuilder(row), goal.id, 0);
-            }
-            showLifeMenu(goal);
-            return true;
-        });
+        return card;
+    }
+
+    private View buildLifeChild(final LifeStore.Goal child) {
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(8), dp(8), dp(4), dp(8));
+        row.setBackground(FormKit.round(this, Color.WHITE, 8));
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+        params.bottomMargin = dp(5);
+        row.setLayoutParams(params);
+        row.addView(text(child.title, 14, UiPalette.INK, false), new LinearLayout.LayoutParams(0, -2, 1f));
+        TextView more = text("···", 16, UiPalette.MUTED, true);
+        more.setPadding(dp(8), 0, 0, 0);
+        more.setOnClickListener(v -> showLifeMenu(child));
+        row.addView(more);
         return row;
     }
 
-    private void showLifeDetails(LifeStore.Goal parent) {
-        LinearLayout content = new LinearLayout(this);
-        content.setOrientation(LinearLayout.VERTICAL);
-        List<LifeStore.Goal> goals = LifeStore.load(this);
-        int count = 0;
-        for (LifeStore.Goal goal : goals) {
-            if (!parent.id.equals(goal.parentId)) continue;
-            TextView child = text("•  " + goal.title, 14, UiPalette.INK, false);
-            child.setPadding(0, dp(8), 0, dp(8));
-            child.setOnLongClickListener(v -> { showLifeMenu(goal); return true; });
-            content.addView(child);
-            count++;
-        }
-        if (count == 0) content.addView(text("还没有子目标", 13, UiPalette.MUTED, false));
+    private View buildLifeTaskRow(final ReminderSettings.Rule task, long dayStart) {
+        boolean done = ReminderRecord.completedOn(this, ReminderSettings.MODULE_TASK, task.title, dayStart);
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(8), dp(8), dp(4), dp(8));
+        row.setBackground(FormKit.round(this, Color.WHITE, 8));
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+        params.bottomMargin = dp(5);
+        row.setLayoutParams(params);
+        TextView check = text(done ? "✓" : "○", 20, done ? UiPalette.ACCENT : UiPalette.MUTED, true);
+        check.setPadding(0, 0, dp(10), 0);
+        row.addView(check);
+        TextView title = text(task.title, 14, done ? UiPalette.MUTED : UiPalette.INK, done);
+        row.addView(title, new LinearLayout.LayoutParams(0, -2, 1f));
+        row.addView(text(lifeTaskDayLabel(dayStart), 12, UiPalette.MUTED, false));
+        View.OnClickListener toggle = v -> toggleLifeTask(task, dayStart);
+        check.setOnClickListener(toggle);
+        title.setOnClickListener(toggle);
+        return row;
+    }
 
-        List<LifeStore.TaskLink> linkedTasks = LifeStore.tasksForGoal(this, parent.id);
-        if (!linkedTasks.isEmpty()) {
-            TextView taskHeader = text("关联任务", 12, UiPalette.MUTED, true);
-            taskHeader.setPadding(0, dp(14), 0, dp(4));
-            content.addView(taskHeader);
-            for (LifeStore.TaskLink link : linkedTasks) {
-                ReminderSettings.Rule task = ReminderSettings.ruleById(this, link.taskId);
-                if (task == null) continue;
-                long dayStart = link.dayStart;
-                boolean done = ReminderRecord.completedOn(this, ReminderSettings.MODULE_TASK, task.title, dayStart);
-                LinearLayout taskRow = new LinearLayout(this);
-                taskRow.setGravity(Gravity.CENTER_VERTICAL);
-                TextView check = text(done ? "✓" : "○", 20, done ? UiPalette.ACCENT : UiPalette.MUTED, true);
-                check.setPadding(0, dp(4), dp(10), dp(4));
-                TextView taskText = text(task.title + " · " + lifeTaskDayLabel(dayStart), 13,
-                        done ? UiPalette.MUTED : UiPalette.INK, done);
-                taskRow.addView(check);
-                taskRow.addView(taskText, new LinearLayout.LayoutParams(0, -2, 1f));
-                View.OnClickListener toggle = v -> toggleLifeTask(task, dayStart);
-                check.setOnClickListener(toggle);
-                taskText.setOnClickListener(toggle);
-                content.addView(taskRow);
-            }
+    private boolean startLifeDrag(View view, LifeStore.Goal goal) {
+        if (android.os.Build.VERSION.SDK_INT >= 24) {
+            view.startDragAndDrop(ClipData.newPlainText("life-goal", goal.id), new View.DragShadowBuilder(view), goal.id, 0);
+            return true;
         }
-        final AlertDialog[] detailsRef = {null};
-        TextView addTask = text("＋ 添加任务", 13, UiPalette.ACCENT, true);
-        addTask.setPadding(0, dp(12), 0, dp(4));
-        addTask.setOnClickListener(v -> {
-            if (detailsRef[0] != null) detailsRef[0].dismiss();
-            addLifeTask(parent);
-        });
-        content.addView(addTask);
-        TextView add = text("＋ 添加子目标", 13, UiPalette.ACCENT, true);
-        add.setPadding(0, dp(12), 0, dp(4));
-        add.setOnClickListener(v -> addLifeGoal(parent.lane, parent.id));
-        content.addView(add);
-        AlertDialog dialog = new AlertDialog.Builder(this).setTitle(parent.title).setView(content)
-                .setPositiveButton("关闭", null).create();
-        detailsRef[0] = dialog;
-        FormKit.showStyled(this, dialog);
+        showLifeMenu(goal);
+        return true;
+    }
+
+    private void showLifeDetails(LifeStore.Goal parent) {
+        showLifeMenu(parent);
     }
 
     private String lifeTaskDayLabel(long dayStart) {
@@ -1402,7 +1430,6 @@ public final class FocusActivity extends Activity {
             ReminderSettings.upsertRule(this, task);
             LifeStore.addTaskLink(this, goal.id, task.id, dayStart);
             dialog.dismiss();
-            showLifeDetails(goal);
             render();
         }));
         FormKit.showStyled(this, dialog);
