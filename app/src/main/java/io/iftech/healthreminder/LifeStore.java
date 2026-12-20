@@ -20,6 +20,7 @@ final class LifeStore {
     private static final String KEY_INITIALIZED = "initialized";
     private static final String KEY_TASKS = "tasks";
     private static final String KEY_LAST_LANE = "last_lane";
+    private static final String KEY_PATH = "path";
     private static final String KEY_DEFAULTS_CLEANED = "defaults_cleaned_v1";
     private static final String[] LEGACY_DEFAULT_TITLES = {
             "职业发展", "经济独立", "身体健康",
@@ -121,6 +122,40 @@ final class LifeStore {
     static void setLastLane(Context context, int lane) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
                 .putInt(KEY_LAST_LANE, lane == SIDE ? SIDE : MAIN).apply();
+    }
+
+    static List<String> loadPath(Context context) {
+        List<String> result = new ArrayList<>();
+        try {
+            JSONArray array = new JSONArray(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                    .getString(KEY_PATH, "[]"));
+            for (int i = 0; i < array.length(); i++) {
+                String id = array.optString(i, "");
+                if (!id.isEmpty()) result.add(id);
+            }
+        } catch (JSONException ignored) { }
+        return result;
+    }
+
+    static void savePath(Context context, List<String> path) {
+        JSONArray array = new JSONArray();
+        for (String id : path) array.put(id);
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                .putString(KEY_PATH, array.toString()).apply();
+    }
+
+    static Goal byId(Context context, String id) {
+        if (id == null || id.isEmpty()) return null;
+        for (Goal goal : load(context)) if (goal.id.equals(id)) return goal;
+        return null;
+    }
+
+    static List<Goal> children(Context context, String parentId) {
+        List<Goal> result = new ArrayList<>();
+        String target = parentId == null ? "" : parentId;
+        for (Goal goal : load(context)) if (target.equals(goal.parentId)) result.add(goal);
+        result.sort((a, b) -> Integer.compare(a.order, b.order));
+        return result;
     }
 
     static void save(Context context, List<Goal> goals) {
