@@ -1,7 +1,7 @@
 {
-    "versionCode": 306,
-    "versionName": "0.3.0-beta294",
-    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta294/rest-bean.apk",
-    "sha256": "699718df96cc777d57c0f9d937f0964dc98e392e36414604ba1fc7bae297ed57",
-    "notes": "主线/支线页三点菜单加入创建主线/支线入口，目标菜单明确为创建子主线/子支线"
+    "versionCode": 307,
+    "versionName": "0.3.0-beta295",
+    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta295/rest-bean.apk",
+    "sha256": "0e614a7529918edce4ded3403b26c3f924972d2a63f229e3a460c66120ae3fa4",
+    "notes": "修复睡眠拦截在无障碍服务短暂断开时整晚不生效，服务恢复后会继续按 10 分钟宽限拦截"
 }
