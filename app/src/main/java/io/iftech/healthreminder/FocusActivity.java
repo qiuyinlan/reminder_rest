@@ -1440,6 +1440,7 @@ public final class FocusActivity extends Activity {
     }
 
     private void addLifeTask(final LifeStore.Goal goal) {
+        LifeStore.setLastLane(this, goal.lane);
         final EditText input = FormKit.textInput(this, "任务名称", "");
         final Calendar day = Calendar.getInstance();
         LinearLayout form = new LinearLayout(this);
@@ -1480,6 +1481,7 @@ public final class FocusActivity extends Activity {
     }
 
     private void addLifeGoal(int lane, String parentId) {
+        LifeStore.setLastLane(this, lane);
         final EditText input = FormKit.textInput(this, parentId.isEmpty() ? "目标名称" : "子目标名称", "");
         AlertDialog dialog = new AlertDialog.Builder(this).setTitle(parentId.isEmpty() ? "添加目标" : "添加子目标")
                 .setView(input).setNegativeButton("取消", null).setPositiveButton("保存", null).create();
