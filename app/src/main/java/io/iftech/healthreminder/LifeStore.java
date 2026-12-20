@@ -18,6 +18,7 @@ final class LifeStore {
     private static final String PREFS = "life_board";
     private static final String KEY_GOALS = "goals";
     private static final String KEY_INITIALIZED = "initialized";
+    private static final String KEY_TASKS = "tasks";
 
     private LifeStore() { }
 
@@ -34,6 +35,20 @@ final class LifeStore {
             this.title = title;
             this.lane = lane;
             this.order = order;
+        }
+    }
+
+    static final class TaskLink {
+        final String id;
+        final String goalId;
+        final int taskId;
+        final long dayStart;
+
+        TaskLink(String id, String goalId, int taskId, long dayStart) {
+            this.id = id;
+            this.goalId = goalId;
+            this.taskId = taskId;
+            this.dayStart = dayStart;
         }
     }
 
@@ -80,6 +95,63 @@ final class LifeStore {
     }
 
     static String newId() { return UUID.randomUUID().toString(); }
+
+    static List<TaskLink> loadTasks(Context context) {
+        List<TaskLink> result = new ArrayList<>();
+        try {
+            JSONArray array = new JSONArray(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                    .getString(KEY_TASKS, "[]"));
+            for (int i = 0; i < array.length(); i++) {
+                JSONObject item = array.optJSONObject(i);
+                if (item == null) continue;
+                result.add(new TaskLink(item.optString("id", UUID.randomUUID().toString()),
+                        item.optString("goalId", ""), item.optInt("taskId", 0),
+                        item.optLong("dayStart", 0L)));
+            }
+        } catch (JSONException ignored) { }
+        return result;
+    }
+
+    static void saveTasks(Context context, List<TaskLink> tasks) {
+        JSONArray array = new JSONArray();
+        for (TaskLink task : tasks) {
+            JSONObject item = new JSONObject();
+            try {
+                item.put("id", task.id);
+                item.put("goalId", task.goalId);
+                item.put("taskId", task.taskId);
+                item.put("dayStart", task.dayStart);
+                array.put(item);
+            } catch (JSONException ignored) { }
+        }
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                .putString(KEY_TASKS, array.toString()).apply();
+    }
+
+    static List<TaskLink> tasksForGoal(Context context, String goalId) {
+        List<TaskLink> result = new ArrayList<>();
+        for (TaskLink task : loadTasks(context)) if (goalId.equals(task.goalId)) result.add(task);
+        return result;
+    }
+
+    static boolean isLinkedTask(Context context, int taskId, long dayStart) {
+        for (TaskLink task : loadTasks(context)) {
+            if (task.taskId == taskId && task.dayStart == dayStart) return true;
+        }
+        return false;
+    }
+
+    static void addTaskLink(Context context, String goalId, int taskId, long dayStart) {
+        List<TaskLink> tasks = loadTasks(context);
+        tasks.add(new TaskLink(newId(), goalId, taskId, dayStart));
+        saveTasks(context, tasks);
+    }
+
+    static void removeTasksForGoal(Context context, String goalId) {
+        List<TaskLink> tasks = loadTasks(context);
+        for (int i = tasks.size() - 1; i >= 0; i--) if (goalId.equals(tasks.get(i).goalId)) tasks.remove(i);
+        saveTasks(context, tasks);
+    }
 
     static List<Goal> defaults() {
         List<Goal> goals = new ArrayList<>();

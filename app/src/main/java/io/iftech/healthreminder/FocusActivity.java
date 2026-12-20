@@ -27,6 +27,7 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import java.util.ArrayList;
+import java.util.Calendar;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
@@ -1298,12 +1299,112 @@ public final class FocusActivity extends Activity {
             count++;
         }
         if (count == 0) content.addView(text("还没有子目标", 13, UiPalette.MUTED, false));
+
+        List<LifeStore.TaskLink> linkedTasks = LifeStore.tasksForGoal(this, parent.id);
+        if (!linkedTasks.isEmpty()) {
+            TextView taskHeader = text("关联任务", 12, UiPalette.MUTED, true);
+            taskHeader.setPadding(0, dp(14), 0, dp(4));
+            content.addView(taskHeader);
+            for (LifeStore.TaskLink link : linkedTasks) {
+                ReminderSettings.Rule task = ReminderSettings.ruleById(this, link.taskId);
+                if (task == null) continue;
+                long dayStart = link.dayStart;
+                boolean done = ReminderRecord.completedOn(this, ReminderSettings.MODULE_TASK, task.title, dayStart);
+                LinearLayout taskRow = new LinearLayout(this);
+                taskRow.setGravity(Gravity.CENTER_VERTICAL);
+                TextView check = text(done ? "✓" : "○", 20, done ? UiPalette.ACCENT : UiPalette.MUTED, true);
+                check.setPadding(0, dp(4), dp(10), dp(4));
+                TextView taskText = text(task.title + " · " + lifeTaskDayLabel(dayStart), 13,
+                        done ? UiPalette.MUTED : UiPalette.INK, done);
+                taskRow.addView(check);
+                taskRow.addView(taskText, new LinearLayout.LayoutParams(0, -2, 1f));
+                View.OnClickListener toggle = v -> toggleLifeTask(task, dayStart);
+                check.setOnClickListener(toggle);
+                taskText.setOnClickListener(toggle);
+                content.addView(taskRow);
+            }
+        }
+        final AlertDialog[] detailsRef = {null};
+        TextView addTask = text("＋ 添加任务", 13, UiPalette.ACCENT, true);
+        addTask.setPadding(0, dp(12), 0, dp(4));
+        addTask.setOnClickListener(v -> {
+            if (detailsRef[0] != null) detailsRef[0].dismiss();
+            addLifeTask(parent);
+        });
+        content.addView(addTask);
         TextView add = text("＋ 添加子目标", 13, UiPalette.ACCENT, true);
         add.setPadding(0, dp(12), 0, dp(4));
         add.setOnClickListener(v -> addLifeGoal(parent.lane, parent.id));
         content.addView(add);
         AlertDialog dialog = new AlertDialog.Builder(this).setTitle(parent.title).setView(content)
                 .setPositiveButton("关闭", null).create();
+        detailsRef[0] = dialog;
+        FormKit.showStyled(this, dialog);
+    }
+
+    private String lifeTaskDayLabel(long dayStart) {
+        Calendar day = Calendar.getInstance();
+        day.setTimeInMillis(dayStart);
+        return String.format(Locale.CHINA, "%d月%d日", day.get(Calendar.MONTH) + 1, day.get(Calendar.DAY_OF_MONTH));
+    }
+
+    private void toggleLifeTask(ReminderSettings.Rule task, long dayStart) {
+        boolean done = ReminderRecord.completedOn(this, ReminderSettings.MODULE_TASK, task.title, dayStart);
+        if (done) {
+            ReminderRecord.deleteCompletion(this, ReminderSettings.MODULE_TASK, task.title, dayStart);
+            if (dayStart == ReminderRecord.dayStart(System.currentTimeMillis())) {
+                ReminderSettings.unmarkCompleted(this, task.id);
+            }
+        } else {
+            // 完成记录落在任务所属日期；这样未来日期的看板勾选也会被任务页读到。
+            long completedAt = dayStart + 9 * 60 * 60 * 1000L;
+            ReminderRecord.finish(this, UUID.randomUUID().toString(), task.title, ReminderRecord.KIND_DONE,
+                    completedAt, completedAt, "人生看板勾选", ReminderSettings.MODULE_TASK);
+            if (dayStart == ReminderRecord.dayStart(System.currentTimeMillis())) {
+                ReminderSettings.markCompleted(this, task.id, Math.max(1, task.dailyTarget));
+            }
+        }
+        render();
+    }
+
+    private void addLifeTask(final LifeStore.Goal goal) {
+        final EditText input = FormKit.textInput(this, "任务名称", "");
+        final Calendar day = Calendar.getInstance();
+        LinearLayout form = new LinearLayout(this);
+        form.setOrientation(LinearLayout.VERTICAL);
+        form.setPadding(dp(18), dp(8), dp(18), 0);
+        form.addView(input, new LinearLayout.LayoutParams(-1, -2));
+        TextView date = text("", 13, UiPalette.ACCENT, true);
+        date.setPadding(0, dp(10), 0, dp(4));
+        date.setOnClickListener(v -> CalendarPicker.show(this, day, picked -> {
+            day.setTimeInMillis(picked.getTimeInMillis());
+            date.setText("同步到 " + lifeTaskDayLabel(ReminderRecord.dayStart(day.getTimeInMillis())));
+        }));
+        date.setText("同步到 " + lifeTaskDayLabel(ReminderRecord.dayStart(day.getTimeInMillis())));
+        form.addView(date);
+        AlertDialog dialog = new AlertDialog.Builder(this).setTitle("添加任务")
+                .setView(form).setNegativeButton("取消", null).setPositiveButton("保存", null).create();
+        dialog.setOnShowListener(d -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            String title = input.getText().toString().trim();
+            if (title.isEmpty()) return;
+            long dayStart = ReminderRecord.dayStart(day.getTimeInMillis());
+            ArrayList<Integer> points = new ArrayList<>();
+            points.add(9 * 3600);
+            Calendar once = (Calendar) day.clone();
+            once.set(Calendar.HOUR_OF_DAY, 9);
+            once.set(Calendar.MINUTE, 0);
+            once.set(Calendar.SECOND, 0);
+            once.set(Calendar.MILLISECOND, 0);
+            ReminderSettings.Rule task = ReminderSettings.Rule.withSpecificTimes(
+                    ReminderSettings.nextRuleId(this), title, 9 * 60, 9 * 60, 24 * 3600,
+                    points, 1, true, false).withModule(ReminderSettings.MODULE_TASK)
+                    .withSchedule(true, points, 0, once.getTimeInMillis());
+            ReminderSettings.upsertRule(this, task);
+            LifeStore.addTaskLink(this, goal.id, task.id, dayStart);
+            dialog.dismiss();
+            showLifeDetails(goal);
+            render();
+        }));
         FormKit.showStyled(this, dialog);
     }
 
@@ -1352,7 +1453,10 @@ public final class FocusActivity extends Activity {
         new AlertDialog.Builder(this).setTitle("删除目标？").setMessage(goal.title)
                 .setNegativeButton("取消", null).setPositiveButton("删除", (d, w) -> {
                     List<LifeStore.Goal> goals = LifeStore.load(this);
-                    for (int i = goals.size() - 1; i >= 0; i--) if (goals.get(i).id.equals(goal.id) || goals.get(i).parentId.equals(goal.id)) goals.remove(i);
+                    for (int i = goals.size() - 1; i >= 0; i--) if (goals.get(i).id.equals(goal.id) || goals.get(i).parentId.equals(goal.id)) {
+                        LifeStore.removeTasksForGoal(this, goals.get(i).id);
+                        goals.remove(i);
+                    }
                     LifeStore.save(this, goals); render();
                 }).show();
     }

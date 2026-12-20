@@ -2633,19 +2633,24 @@ public final class TaskActivity extends Activity {
 
     private void toggleDone(ReminderSettings.Rule task, boolean done, long dayStart,
                             boolean allSubDone, boolean delayReload) {
-        if (!selectedIsToday() && !ReminderSettings.MODULE_BOARD.equals(module)) {
+        boolean selectedOnceDay = task.isOnceSchedule()
+                && ReminderRecord.dayStart(task.onceAt) == dayStart;
+        if (!selectedIsToday() && !ReminderSettings.MODULE_BOARD.equals(module) && !selectedOnceDay) {
             Toast.makeText(this, "只能给今天的任务打勾，到那天再打", Toast.LENGTH_SHORT).show();
             return;
         }
         if (done) {
             ReminderRecord.deleteCompletion(this, module, task.title, dayStart);
-            ReminderSettings.unmarkCompleted(this, task.id);
+            if (selectedIsToday()) ReminderSettings.unmarkCompleted(this, task.id);
             hideCompletionBar();
         } else {
-            long now = System.currentTimeMillis();
+            long now = selectedOnceDay && !selectedIsToday()
+                    ? dayStart + 9 * 60 * 60 * 1000L : System.currentTimeMillis();
             ReminderRecord.finish(this, java.util.UUID.randomUUID().toString(), task.title,
                     ReminderRecord.KIND_DONE, now, now, "任务清单勾选", module);
-            ReminderSettings.markCompleted(this, task.id, Math.max(1, task.dailyTarget));
+            if (selectedIsToday()) {
+                ReminderSettings.markCompleted(this, task.id, Math.max(1, task.dailyTarget));
+            }
             TaskProgress.clear(this, task.id, dayStart);
         }
         if (!done) showCompletionBar(task, dayStart);
