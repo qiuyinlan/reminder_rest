@@ -1,7 +1,7 @@
 {
-    "versionCode": 305,
-    "versionName": "0.3.0-beta293",
-    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta293/rest-bean.apk",
-    "sha256": "9664db069fe2a7fc0ecb48e5318d9e2038bfd1b770270f137e0a64e3d58a2e34",
-    "notes": "人生看板支持无限层级子目标并进入独立页面卡片，添加子目标/关联任务收进菜单，顶栏固定全部收起/展开"
+    "versionCode": 306,
+    "versionName": "0.3.0-beta294",
+    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta294/rest-bean.apk",
+    "sha256": "699718df96cc777d57c0f9d937f0964dc98e392e36414604ba1fc7bae297ed57",
+    "notes": "主线/支线页三点菜单加入创建主线/支线入口，目标菜单明确为创建子主线/子支线"
 }
