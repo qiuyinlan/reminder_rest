@@ -65,7 +65,10 @@ final class SleepMode {
     static boolean blocking(Context c) {
         if (testActive(c)) return true;
         long end = sessionEndAt(c);
-        return end > 0 && optedIn(c) && prefs(c).getBoolean("blocking", false)
+        // consent 已经明确表示愿意拦截；本次确认时服务暂时没连上，等无障碍服务恢复后也要继续生效，
+        // 不能因为一次 connected=false 就把整晚的拦截永久关掉。
+        return end > 0 && optedIn(c)
+                && (prefs(c).getBoolean("blocking", false) || AppWatchService.connected())
                 && System.currentTimeMillis() >= prefs(c).getLong("start", 0) + GRACE;
     }
 
@@ -127,14 +130,19 @@ final class SleepMode {
         if (windowEnd == 0) { a.finish(); return; }
         if (sessionEndAt(a) <= 0) {
             long now = System.currentTimeMillis();
-            boolean ready = optedIn(a) && AppWatchService.connected();
+            boolean consented = optedIn(a);
+            boolean connected = AppWatchService.connected();
             long end = Math.min(windowEnd, now + MAX_DURATION);
             prefs(a).edit().putLong("start", now).putLong("end", end)
                     .putLong("elapsed_end", android.os.SystemClock.elapsedRealtime() + end - now)
-                    .putInt("boot", boot(a)).putBoolean("blocking", ready).apply();
+                    .putInt("boot", boot(a)).putBoolean("blocking", consented).apply();
             ReminderRecord.finish(a, "bedtime-" + now, action, ReminderRecord.KIND_BEDTIME,
                     now, now, "准备睡觉（非实际入睡）");
-            Toast.makeText(a, ready ? "已记录准备睡觉，10 分钟后拦截" : "已记录准备睡觉；睡眠拦截未开启", Toast.LENGTH_LONG).show();
+            String message = consented
+                    ? (connected ? "已记录准备睡觉，10 分钟后拦截"
+                    : "已记录准备睡觉；无障碍服务未连接，连上后拦截")
+                    : "已记录准备睡觉；睡眠拦截未开启";
+            Toast.makeText(a, message, Toast.LENGTH_LONG).show();
         }
         ReminderScheduler.cancelSnooze(a, ReminderSettings.ROUTINE_SLEEP_ID);
         ReminderScheduler.resetNext(a, ReminderSettings.ROUTINE_SLEEP_ID);
