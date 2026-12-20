@@ -19,6 +19,13 @@ final class LifeStore {
     private static final String KEY_GOALS = "goals";
     private static final String KEY_INITIALIZED = "initialized";
     private static final String KEY_TASKS = "tasks";
+    private static final String KEY_LAST_LANE = "last_lane";
+    private static final String KEY_DEFAULTS_CLEANED = "defaults_cleaned_v1";
+    private static final String[] LEGACY_DEFAULT_TITLES = {
+            "职业发展", "经济独立", "身体健康",
+            "AI 副业", "英语学习", "情感关系", "体验生活", "个人成长",
+            "获得实习", "积累项目经验", "提升专业能力"
+    };
 
     private LifeStore() { }
 
@@ -55,10 +62,11 @@ final class LifeStore {
     static List<Goal> load(Context context) {
         SharedPreferences prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         if (!prefs.getBoolean(KEY_INITIALIZED, false)) {
-            List<Goal> defaults = defaults();
-            save(context, defaults);
-            prefs.edit().putBoolean(KEY_INITIALIZED, true).apply();
-            return defaults;
+            List<Goal> empty = new ArrayList<>();
+            save(context, empty);
+            prefs.edit().putBoolean(KEY_INITIALIZED, true)
+                    .putBoolean(KEY_DEFAULTS_CLEANED, true).apply();
+            return empty;
         }
         List<Goal> result = new ArrayList<>();
         try {
@@ -70,7 +78,49 @@ final class LifeStore {
                         item.optInt("lane", MAIN), item.optInt("order", i)));
             }
         } catch (JSONException ignored) { }
+        if (!prefs.getBoolean(KEY_DEFAULTS_CLEANED, false)) {
+            result = removeLegacyDefaults(context, result);
+            save(context, result);
+            prefs.edit().putBoolean(KEY_DEFAULTS_CLEANED, true).apply();
+        }
         return result;
+    }
+
+    private static List<Goal> removeLegacyDefaults(Context context, List<Goal> goals) {
+        List<String> removedIds = new ArrayList<>();
+        for (Goal goal : goals) {
+            if (isLegacyDefaultTitle(goal.title)) removedIds.add(goal.id);
+        }
+        boolean changed = true;
+        while (changed) {
+            changed = false;
+            for (Goal goal : goals) {
+                if (!removedIds.contains(goal.id) && removedIds.contains(goal.parentId)) {
+                    removedIds.add(goal.id);
+                    changed = true;
+                }
+            }
+        }
+        List<Goal> kept = new ArrayList<>();
+        for (Goal goal : goals) {
+            if (!removedIds.contains(goal.id)) kept.add(goal);
+        }
+        for (String id : removedIds) removeTasksForGoal(context, id);
+        return kept;
+    }
+
+    private static boolean isLegacyDefaultTitle(String title) {
+        for (String value : LEGACY_DEFAULT_TITLES) if (value.equals(title)) return true;
+        return false;
+    }
+
+    static int lastLane(Context context) {
+        return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getInt(KEY_LAST_LANE, MAIN);
+    }
+
+    static void setLastLane(Context context, int lane) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                .putInt(KEY_LAST_LANE, lane == SIDE ? SIDE : MAIN).apply();
     }
 
     static void save(Context context, List<Goal> goals) {
@@ -154,27 +204,6 @@ final class LifeStore {
     }
 
     static List<Goal> defaults() {
-        List<Goal> goals = new ArrayList<>();
-        add(goals, "职业发展", MAIN, 0);
-        add(goals, "经济独立", MAIN, 1);
-        add(goals, "身体健康", MAIN, 2);
-        add(goals, "AI 副业", SIDE, 0);
-        add(goals, "英语学习", SIDE, 1);
-        add(goals, "情感关系", SIDE, 2);
-        add(goals, "体验生活", SIDE, 3);
-        add(goals, "个人成长", SIDE, 4);
-        String career = goals.get(0).id;
-        addChild(goals, career, "获得实习", 0);
-        addChild(goals, career, "积累项目经验", 1);
-        addChild(goals, career, "提升专业能力", 2);
-        return goals;
-    }
-
-    private static void add(List<Goal> goals, String title, int lane, int order) {
-        goals.add(goal(newId(), "", title, lane, order));
-    }
-
-    private static void addChild(List<Goal> goals, String parent, String title, int order) {
-        goals.add(goal(newId(), parent, title, MAIN, order));
+        return new ArrayList<>();
     }
 }
