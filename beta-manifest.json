@@ -1,7 +1,7 @@
 {
-    "versionCode": 300,
-    "versionName": "0.3.0-beta288",
-    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta288/rest-bean.apk",
-    "sha256": "39df045573ca2b89f1feb9ce870b11fe8b71936bfa179db438fb3f5ead9fe3a9",
-    "notes": "现在页改为双栏人生看板，支持主线/支线目标、子目标详情、长按编辑删除排序和跨栏拖动；悬浮条设置迁移到设置页。"
+    "versionCode": 301,
+    "versionName": "0.3.0-beta289",
+    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta289/rest-bean.apk",
+    "sha256": "e7f7f98a49e2c2c35f52fb7a49ea580228c2129194ef7089a9a765a1d5c318ca",
+    "notes": "人生看板支持在目标详情中添加任务、选择同步日期，并与任务页共享完成状态"
 }
