@@ -1439,27 +1439,78 @@ public final class FocusActivity extends Activity {
         render();
     }
 
+    private interface LifeTitleCallback { void onSave(String title); }
+
+    private LinearLayout lifeDialogActions(final AlertDialog dialog, String confirmText, final Runnable onSave) {
+        LinearLayout actions = new LinearLayout(this);
+        actions.setOrientation(LinearLayout.HORIZONTAL);
+        TextView cancel = text("取消", 15, UiPalette.MUTED, true);
+        cancel.setGravity(Gravity.CENTER);
+        cancel.setPadding(0, dp(13), 0, dp(13));
+        cancel.setBackground(FormKit.round(this, UiPalette.PALE, 12));
+        cancel.setOnClickListener(v -> dialog.dismiss());
+        TextView save = text(confirmText, 15, Color.WHITE, true);
+        save.setGravity(Gravity.CENTER);
+        save.setPadding(0, dp(13), 0, dp(13));
+        save.setBackground(FormKit.round(this, UiPalette.ACCENT, 12));
+        save.setOnClickListener(v -> onSave.run());
+        LinearLayout.LayoutParams cancelParams = new LinearLayout.LayoutParams(0, -2, 1f);
+        cancelParams.rightMargin = dp(10);
+        actions.addView(cancel, cancelParams);
+        actions.addView(save, new LinearLayout.LayoutParams(0, -2, 1f));
+        return actions;
+    }
+
+    private LinearLayout lifeDialogShell(String eyebrow, String title, String subtitle) {
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(dp(22), dp(20), dp(22), dp(20));
+        root.addView(text(eyebrow, 12, UiPalette.ACCENT, true));
+        TextView heading = text(title, 22, UiPalette.INK, true);
+        LinearLayout.LayoutParams headingParams = new LinearLayout.LayoutParams(-1, -2);
+        headingParams.topMargin = dp(4);
+        root.addView(heading, headingParams);
+        if (subtitle != null && !subtitle.isEmpty()) {
+            TextView sub = text(subtitle, 13, UiPalette.MUTED, false);
+            sub.setLineSpacing(dp(2), 1f);
+            LinearLayout.LayoutParams subParams = new LinearLayout.LayoutParams(-1, -2);
+            subParams.topMargin = dp(6);
+            root.addView(sub, subParams);
+        }
+        return root;
+    }
+
     private void addLifeTask(final LifeStore.Goal goal) {
         LifeStore.setLastLane(this, goal.lane);
-        final EditText input = FormKit.textInput(this, "任务名称", "");
         final Calendar day = Calendar.getInstance();
-        LinearLayout form = new LinearLayout(this);
-        form.setOrientation(LinearLayout.VERTICAL);
-        form.setPadding(dp(18), dp(8), dp(18), 0);
-        form.addView(input, new LinearLayout.LayoutParams(-1, -2));
-        TextView date = text("", 13, UiPalette.ACCENT, true);
-        date.setPadding(0, dp(10), 0, dp(4));
-        date.setOnClickListener(v -> CalendarPicker.show(this, day, picked -> {
+        LinearLayout root = lifeDialogShell("关联任务", "添加任务", "同步到任务页后，两边的勾选状态保持一致");
+        TextView label = text("任务名称", 12, UiPalette.MUTED, true);
+        label.setPadding(0, dp(18), 0, dp(6));
+        root.addView(label);
+        final EditText input = FormKit.textInput(this, "比如：投递三家公司", "");
+        input.setTextSize(16);
+        input.setPadding(dp(14), dp(12), dp(14), dp(12));
+        input.setMinHeight(dp(52));
+        root.addView(input, new LinearLayout.LayoutParams(-1, -2));
+
+        final LinearLayout dateField = FormKit.timeField(this, "同步日期",
+                lifeTaskDayLabel(ReminderRecord.dayStart(day.getTimeInMillis())));
+        LinearLayout.LayoutParams dateParams = new LinearLayout.LayoutParams(-1, -2);
+        dateParams.topMargin = dp(16);
+        root.addView(dateField, dateParams);
+        dateField.setOnClickListener(v -> CalendarPicker.show(this, day, picked -> {
             day.setTimeInMillis(picked.getTimeInMillis());
-            date.setText("同步到 " + lifeTaskDayLabel(ReminderRecord.dayStart(day.getTimeInMillis())));
+            FormKit.updateTimeField(dateField,
+                    lifeTaskDayLabel(ReminderRecord.dayStart(day.getTimeInMillis())));
         }));
-        date.setText("同步到 " + lifeTaskDayLabel(ReminderRecord.dayStart(day.getTimeInMillis())));
-        form.addView(date);
-        AlertDialog dialog = new AlertDialog.Builder(this).setTitle("添加任务")
-                .setView(form).setNegativeButton("取消", null).setPositiveButton("保存", null).create();
-        dialog.setOnShowListener(d -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+
+        final AlertDialog dialog = new AlertDialog.Builder(this).setView(root).create();
+        LinearLayout actions = lifeDialogActions(dialog, "保存", () -> {
             String title = input.getText().toString().trim();
-            if (title.isEmpty()) return;
+            if (title.isEmpty()) {
+                Toast.makeText(this, "先写个任务名", Toast.LENGTH_SHORT).show();
+                return;
+            }
             long dayStart = ReminderRecord.dayStart(day.getTimeInMillis());
             ArrayList<Integer> points = new ArrayList<>();
             points.add(9 * 3600);
@@ -1476,62 +1527,100 @@ public final class FocusActivity extends Activity {
             LifeStore.addTaskLink(this, goal.id, task.id, dayStart);
             dialog.dismiss();
             render();
-        }));
+        });
+        LinearLayout.LayoutParams actionsParams = new LinearLayout.LayoutParams(-1, -2);
+        actionsParams.topMargin = dp(20);
+        root.addView(actions, actionsParams);
         FormKit.showStyled(this, dialog);
     }
 
-    private void addLifeGoal(int lane, String parentId) {
-        LifeStore.setLastLane(this, lane);
-        final EditText input = FormKit.textInput(this, parentId.isEmpty() ? "目标名称" : "子目标名称", "");
-        AlertDialog dialog = new AlertDialog.Builder(this).setTitle(parentId.isEmpty() ? "添加目标" : "添加子目标")
-                .setView(input).setNegativeButton("取消", null).setPositiveButton("保存", null).create();
-        dialog.setOnShowListener(d -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
-            String title = input.getText().toString().trim();
-            if (title.isEmpty()) return;
-            List<LifeStore.Goal> goals = LifeStore.load(this);
-            int max = -1;
-            for (LifeStore.Goal item : goals) if (item.lane == lane && item.parentId.equals(parentId)) max = Math.max(max, item.order);
-            goals.add(LifeStore.goal(LifeStore.newId(), parentId, title, lane, max + 1));
-            LifeStore.save(this, goals);
+    private void showLifeTitleDialog(String eyebrow, String title, String subtitle, String hint,
+                                     String initial, String confirmText, final LifeTitleCallback onSave) {
+        LinearLayout root = lifeDialogShell(eyebrow, title, subtitle);
+        TextView label = text("名称", 12, UiPalette.MUTED, true);
+        label.setPadding(0, dp(18), 0, dp(6));
+        root.addView(label);
+        final EditText input = FormKit.textInput(this, hint, initial);
+        input.setTextSize(16);
+        input.setPadding(dp(14), dp(12), dp(14), dp(12));
+        input.setMinHeight(dp(52));
+        root.addView(input, new LinearLayout.LayoutParams(-1, -2));
+        final AlertDialog dialog = new AlertDialog.Builder(this).setView(root).create();
+        LinearLayout actions = lifeDialogActions(dialog, confirmText, () -> {
+            String value = input.getText().toString().trim();
+            if (value.isEmpty()) {
+                Toast.makeText(this, "先写个名字", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            onSave.onSave(value);
             dialog.dismiss();
-            render();
-        }));
+        });
+        LinearLayout.LayoutParams actionsParams = new LinearLayout.LayoutParams(-1, -2);
+        actionsParams.topMargin = dp(20);
+        root.addView(actions, actionsParams);
         FormKit.showStyled(this, dialog);
+    }
+
+    private void addLifeGoal(final int lane, final String parentId) {
+        LifeStore.setLastLane(this, lane);
+        boolean isChild = !parentId.isEmpty();
+        String eyebrow = isChild ? "子目标" : (lane == LifeStore.MAIN ? "主线目标" : "支线目标");
+        String subtitle = isChild
+                ? "把目标拆成能执行的一步"
+                : (lane == LifeStore.MAIN ? "给主线定一个明确方向" : "记录想发展的另一条线");
+        showLifeTitleDialog(eyebrow, isChild ? "添加子目标" : "添加目标", subtitle,
+                isChild ? "比如：先做完一个项目" : "比如：找到一份后端实习", "", "添加", title -> {
+                    List<LifeStore.Goal> goals = LifeStore.load(this);
+                    int max = -1;
+                    for (LifeStore.Goal item : goals) {
+                        if (item.lane == lane && item.parentId.equals(parentId)) max = Math.max(max, item.order);
+                    }
+                    goals.add(LifeStore.goal(LifeStore.newId(), parentId, title, lane, max + 1));
+                    LifeStore.save(this, goals);
+                    render();
+                });
     }
 
     private void showLifeMenu(final LifeStore.Goal goal) {
-        new AlertDialog.Builder(this).setItems(new String[]{"编辑", "删除", "移到" + (goal.lane == LifeStore.MAIN ? "支线" : "主线")},
-                (dialog, which) -> {
+        FormKit.options(this, goal.title,
+                new String[]{"编辑", "删除", "移到" + (goal.lane == LifeStore.MAIN ? "支线" : "主线")}, 1,
+                which -> {
                     if (which == 0) editLifeGoal(goal);
                     else if (which == 1) deleteLifeGoal(goal);
-                    else { moveGoalToLane(goal.id, goal.lane == LifeStore.MAIN ? LifeStore.SIDE : LifeStore.MAIN); render(); }
-                }).show();
+                    else {
+                        moveGoalToLane(goal.id, goal.lane == LifeStore.MAIN ? LifeStore.SIDE : LifeStore.MAIN);
+                        render();
+                    }
+                });
     }
 
     private void editLifeGoal(final LifeStore.Goal goal) {
-        EditText input = FormKit.textInput(this, "目标名称", goal.title);
-        AlertDialog dialog = new AlertDialog.Builder(this).setTitle("编辑目标").setView(input)
-                .setNegativeButton("取消", null).setPositiveButton("保存", null).create();
-        dialog.setOnShowListener(d -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
-            String title = input.getText().toString().trim();
-            if (title.isEmpty()) return;
+        showLifeTitleDialog("编辑", "编辑目标", "改完立即生效", "目标名称", goal.title, "保存", title -> {
             List<LifeStore.Goal> goals = LifeStore.load(this);
-            for (int i = 0; i < goals.size(); i++) if (goals.get(i).id.equals(goal.id)) goals.set(i, LifeStore.goal(goal.id, goal.parentId, title, goal.lane, goal.order));
-            LifeStore.save(this, goals); dialog.dismiss(); render();
-        }));
-        FormKit.showStyled(this, dialog);
+            for (int i = 0; i < goals.size(); i++) {
+                if (goals.get(i).id.equals(goal.id)) {
+                    goals.set(i, LifeStore.goal(goal.id, goal.parentId, title, goal.lane, goal.order));
+                }
+            }
+            LifeStore.save(this, goals);
+            render();
+        });
     }
 
     private void deleteLifeGoal(final LifeStore.Goal goal) {
-        new AlertDialog.Builder(this).setTitle("删除目标？").setMessage(goal.title)
+        AlertDialog dialog = new AlertDialog.Builder(this).setTitle("删除目标？").setMessage(goal.title)
                 .setNegativeButton("取消", null).setPositiveButton("删除", (d, w) -> {
                     List<LifeStore.Goal> goals = LifeStore.load(this);
-                    for (int i = goals.size() - 1; i >= 0; i--) if (goals.get(i).id.equals(goal.id) || goals.get(i).parentId.equals(goal.id)) {
-                        LifeStore.removeTasksForGoal(this, goals.get(i).id);
-                        goals.remove(i);
+                    for (int i = goals.size() - 1; i >= 0; i--) {
+                        if (goals.get(i).id.equals(goal.id) || goals.get(i).parentId.equals(goal.id)) {
+                            LifeStore.removeTasksForGoal(this, goals.get(i).id);
+                            goals.remove(i);
+                        }
                     }
-                    LifeStore.save(this, goals); render();
-                }).show();
+                    LifeStore.save(this, goals);
+                    render();
+                }).create();
+        FormKit.showStyled(this, dialog);
     }
 
     private void moveGoalToLane(String id, int lane) {
