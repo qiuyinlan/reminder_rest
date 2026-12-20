@@ -34,6 +34,7 @@ public final class SettingsActivity extends Activity {
     private LinearLayout page;
     /** 从「去开启悬浮窗」离开设置页，回来后自动打开锁屏任务卡。 */
     private boolean pendingLockScreenEnable;
+    private boolean pendingBubbleEnable;
     private TextView lockScreenDetail;
     private TextView sleepModeDetail;
 
@@ -42,6 +43,13 @@ public final class SettingsActivity extends Activity {
         AppUpdateManager.resumePendingInstall(this);
         updateLockScreenCardDetail();
         if (sleepModeDetail != null) sleepModeDetail.setText(SleepMode.status(this));
+        if (pendingBubbleEnable && (android.os.Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(this))) {
+            pendingBubbleEnable = false;
+            FocusBubbleService.setOn(this, true);
+            FocusBubbleService.start(this);
+            recreate();
+            return;
+        }
         if (pendingLockScreenEnable && LockScreenCardService.canUseFullScreen(this)
                 && Settings.canDrawOverlays(this)) {
             pendingLockScreenEnable = false;
@@ -194,6 +202,29 @@ public final class SettingsActivity extends Activity {
         });
         lockCard.addView(previewPill);
         updateLockScreenCardDetail();
+
+        LinearLayout bubbleCard = new LinearLayout(this);
+        bubbleCard.setGravity(Gravity.CENTER_VERTICAL);
+        bubbleCard.setPadding(dp(16), dp(12), dp(16), dp(12));
+        bubbleCard.setBackground(round(Color.WHITE, 14));
+        bubbleCard.setOnClickListener(v -> toggleFocusBubble());
+        LinearLayout.LayoutParams bubbleParams = new LinearLayout.LayoutParams(-1, -2);
+        bubbleParams.topMargin = dp(9);
+        page.addView(bubbleCard, bubbleParams);
+        TextView bubbleMark = text("浮", 16, GREEN, true);
+        bubbleMark.setGravity(Gravity.CENTER);
+        bubbleMark.setBackground(round(MINT_PALE, 12));
+        LinearLayout.LayoutParams bubbleMarkParams = new LinearLayout.LayoutParams(dp(42), dp(42));
+        bubbleMarkParams.rightMargin = dp(12);
+        bubbleCard.addView(bubbleMark, bubbleMarkParams);
+        LinearLayout bubbleCopy = new LinearLayout(this);
+        bubbleCopy.setOrientation(LinearLayout.VERTICAL);
+        bubbleCopy.addView(text("悬浮条", 15, INK, true));
+        TextView bubbleDetail = text(FocusBubbleService.isOn(this) ? "已开启，退出应用后仍显示当前任务" : "已关闭，开启后显示当前任务", 12, MUTED, false);
+        bubbleDetail.setPadding(0, dp(4), 0, 0);
+        bubbleCopy.addView(bubbleDetail);
+        bubbleCard.addView(bubbleCopy, new LinearLayout.LayoutParams(0, -2, 1));
+        bubbleCard.addView(text("›", 23, GREEN, false));
 
         LinearLayout profileHeader = new LinearLayout(this);
         profileHeader.setGravity(Gravity.CENTER_VERTICAL);
@@ -763,7 +794,28 @@ public final class SettingsActivity extends Activity {
         return view;
     }
 
-    /** 锁屏任务卡的状态文案：开关在任务页 ⋯ 里，这里显示当前状态。 */
+    private void toggleFocusBubble() {
+        if (FocusBubbleService.isOn(this)) {
+            FocusBubbleService.setOn(this, false);
+            FocusBubbleService.stop(this);
+            recreate();
+            return;
+        }
+        if (android.os.Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(this)) {
+            pendingBubbleEnable = true;
+            Toast.makeText(this, "要先允许「显示在其他应用上层」", Toast.LENGTH_SHORT).show();
+            try {
+                startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                        Uri.parse("package:" + getPackageName())));
+            } catch (RuntimeException ignored) { }
+            return;
+        }
+        FocusBubbleService.setOn(this, true);
+        FocusBubbleService.start(this);
+        recreate();
+    }
+
+    /** 锁屏任务卡的状态文案。 */
     private void updateLockScreenCardDetail() {
         if (lockScreenDetail == null) return;
         if (!LockScreenCardService.isEnabled(this)) {
