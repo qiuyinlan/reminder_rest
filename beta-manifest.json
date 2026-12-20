@@ -1,7 +1,7 @@
 {
-    "versionCode": 303,
-    "versionName": "0.3.0-beta291",
-    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta291/rest-bean.apk",
-    "sha256": "ef55d05858a5e9f7f789e15cf38e4e0c8b8408c6ce3289b881700e6f42e6db71",
-    "notes": "人生看板改成主线/支线两张大卡片横向切换并记忆上次页面，移除默认自带目标和右上角任务入口"
+    "versionCode": 304,
+    "versionName": "0.3.0-beta292",
+    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta292/rest-bean.apk",
+    "sha256": "ac7c4446c335d5db3535aef1af8051f66b88ffba3a2eae2d8a349ecc4f6c62ba",
+    "notes": "优化人生看板添加目标/子目标/关联任务的弹窗 UI，统一圆角卡片、输入框和按钮样式"
 }
