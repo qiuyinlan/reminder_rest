@@ -1329,6 +1329,13 @@ public final class FocusActivity extends Activity {
         head.addView(text(label, 24, lane == LifeStore.MAIN ? UiPalette.ACCENT : UiPalette.INK, true),
                 new LinearLayout.LayoutParams(0, -2, 1f));
         head.addView(text(lane == LifeStore.MAIN ? "1 / 2" : "2 / 2", 13, UiPalette.MUTED, true));
+        TextView more = text("···", 19, UiPalette.MUTED, true);
+        more.setPadding(dp(10), dp(2), 0, dp(2));
+        more.setContentDescription(lane == LifeStore.MAIN ? "创建主线" : "创建支线");
+        more.setOnClickListener(v -> FormKit.options(this, label,
+                new String[]{lane == LifeStore.MAIN ? "创建主线" : "创建支线"}, -1,
+                which -> addLifeGoal(lane, "")));
+        head.addView(more);
         card.addView(head);
 
         TextView hintView = text(hint, 12, UiPalette.MUTED, false);
@@ -1340,20 +1347,14 @@ public final class FocusActivity extends Activity {
             if (goal.lane == lane) laneGoals.add(goal);
         }
         if (laneGoals.isEmpty()) {
-            TextView empty = text("还没有目标", 15, UiPalette.MUTED, false);
+            TextView empty = text("还没有" + label + "\n点右上角 ··· 创建", 15, UiPalette.MUTED, false);
             empty.setGravity(Gravity.CENTER);
-            empty.setPadding(0, dp(110), 0, dp(110));
+            empty.setLineSpacing(dp(4), 1f);
+            empty.setPadding(0, dp(100), 0, dp(100));
             card.addView(empty, new LinearLayout.LayoutParams(-1, -2));
         } else {
             for (LifeStore.Goal goal : laneGoals) card.addView(buildLifeGoalCard(goal));
         }
-
-        TextView add = text("＋ 添加" + label + "目标", 15, UiPalette.ACCENT, true);
-        add.setGravity(Gravity.CENTER);
-        add.setPadding(0, dp(15), 0, dp(15));
-        add.setBackground(FormKit.round(this, UiPalette.PALE, 12));
-        add.setOnClickListener(v -> addLifeGoal(lane, ""));
-        card.addView(add, new LinearLayout.LayoutParams(-1, -2));
 
         card.setOnDragListener((view, event) -> {
             if (event.getAction() == DragEvent.ACTION_DROP && event.getLocalState() instanceof String) {
@@ -1382,7 +1383,8 @@ public final class FocusActivity extends Activity {
         TextView title = text(goal.title, 17, UiPalette.INK, true);
         head.addView(title, new LinearLayout.LayoutParams(0, -2, 1f));
         if (!children.isEmpty()) {
-            TextView badge = text(children.size() + " 个子目标", 11, UiPalette.MUTED, false);
+            TextView badge = text(children.size() + (goal.lane == LifeStore.MAIN ? " 条子主线" : " 条子支线"),
+                    11, UiPalette.MUTED, false);
             badge.setPadding(dp(7), dp(3), dp(7), dp(3));
             badge.setBackground(FormKit.round(this, Color.WHITE, 8));
             head.addView(badge);
@@ -1474,7 +1476,8 @@ public final class FocusActivity extends Activity {
         card.addView(crumb, crumbParams);
 
         if (lifeCollapsed) {
-            TextView collapsed = text("已收起子目标和任务，点右上角展开", 14, UiPalette.MUTED, false);
+            String childName = current.lane == LifeStore.MAIN ? "子主线" : "子支线";
+            TextView collapsed = text("已收起" + childName + "和任务，点右上角展开", 14, UiPalette.MUTED, false);
             collapsed.setGravity(Gravity.CENTER);
             collapsed.setPadding(0, dp(80), 0, dp(80));
             card.addView(collapsed, new LinearLayout.LayoutParams(-1, -2));
@@ -1484,14 +1487,16 @@ public final class FocusActivity extends Activity {
         List<LifeStore.Goal> children = LifeStore.children(this, current.id);
         List<LifeStore.TaskLink> links = LifeStore.tasksForGoal(this, current.id);
         if (children.isEmpty() && links.isEmpty()) {
-            TextView empty = text("还没有子目标或任务，点右上角 ··· 添加", 14, UiPalette.MUTED, false);
+            String childName = current.lane == LifeStore.MAIN ? "子主线" : "子支线";
+            TextView empty = text("还没有" + childName + "或任务，点右上角 ··· 创建", 14, UiPalette.MUTED, false);
             empty.setGravity(Gravity.CENTER);
             empty.setPadding(0, dp(80), 0, dp(80));
             card.addView(empty, new LinearLayout.LayoutParams(-1, -2));
             return page;
         }
         if (!children.isEmpty()) {
-            TextView label = text("子目标", 12, UiPalette.MUTED, true);
+            TextView label = text(current.lane == LifeStore.MAIN ? "子主线" : "子支线",
+                    12, UiPalette.MUTED, true);
             label.setPadding(dp(2), dp(18), 0, dp(8));
             card.addView(label);
             for (LifeStore.Goal child : children) card.addView(buildLifeGoalCard(child));
@@ -1717,12 +1722,17 @@ public final class FocusActivity extends Activity {
     private void addLifeGoal(final int lane, final String parentId) {
         LifeStore.setLastLane(this, lane);
         boolean isChild = !parentId.isEmpty();
-        String eyebrow = isChild ? "子目标" : (lane == LifeStore.MAIN ? "主线目标" : "支线目标");
+        String eyebrow = isChild
+                ? (lane == LifeStore.MAIN ? "子主线" : "子支线")
+                : (lane == LifeStore.MAIN ? "主线" : "支线");
+        String action = isChild
+                ? (lane == LifeStore.MAIN ? "创建子主线" : "创建子支线")
+                : (lane == LifeStore.MAIN ? "创建主线" : "创建支线");
         String subtitle = isChild
-                ? "把目标拆成能执行的一步"
+                ? "继续往下拆一层，直到能直接行动"
                 : (lane == LifeStore.MAIN ? "给主线定一个明确方向" : "记录想发展的另一条线");
-        showLifeTitleDialog(eyebrow, isChild ? "添加子目标" : "添加目标", subtitle,
-                isChild ? "比如：先做完一个项目" : "比如：找到一份后端实习", "", "添加", title -> {
+        showLifeTitleDialog(eyebrow, action, subtitle,
+                isChild ? "比如：先跑通一个小项目" : "比如：找到一份后端实习", "", "创建", title -> {
                     List<LifeStore.Goal> goals = LifeStore.load(this);
                     int max = -1;
                     for (LifeStore.Goal item : goals) {
@@ -1737,10 +1747,11 @@ public final class FocusActivity extends Activity {
 
     private void showLifeMenu(final LifeStore.Goal goal) {
         boolean topLevel = goal.parentId.isEmpty();
+        String childAction = goal.lane == LifeStore.MAIN ? "创建子主线" : "创建子支线";
         String[] labels = topLevel
-                ? new String[]{"添加子目标", "关联任务", "编辑", "删除",
+                ? new String[]{childAction, "关联任务", "编辑", "删除",
                 "移到" + (goal.lane == LifeStore.MAIN ? "支线" : "主线")}
-                : new String[]{"添加子目标", "关联任务", "编辑", "删除"};
+                : new String[]{childAction, "关联任务", "编辑", "删除"};
         FormKit.options(this, goal.title, labels, 3, which -> {
             if (which == 0) addLifeGoal(goal.lane, goal.id);
             else if (which == 1) addLifeTask(goal);
