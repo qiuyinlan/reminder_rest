@@ -1418,16 +1418,11 @@ public final class FocusActivity extends Activity {
         List<LifePage> pages = new ArrayList<>();
         for (int lane : new int[]{LifeStore.MAIN, LifeStore.SIDE}) {
             pages.add(new LifePage(lanePageKey(lane), lane, null));
-            for (LifeStore.Goal goal : childrenOf(goals, "", lane)) appendGoalPages(pages, goals, goal);
+            for (LifeStore.Goal goal : childrenOf(goals, "", lane)) {
+                pages.add(new LifePage(goalPageKey(goal.id), goal.lane, goal));
+            }
         }
         return pages;
-    }
-
-    private void appendGoalPages(List<LifePage> pages, List<LifeStore.Goal> goals, LifeStore.Goal goal) {
-        pages.add(new LifePage(goalPageKey(goal.id), goal.lane, goal));
-        for (LifeStore.Goal child : childrenOf(goals, goal.id, goal.lane)) {
-            appendGoalPages(pages, goals, child);
-        }
     }
 
     private List<LifeStore.Goal> childrenOf(List<LifeStore.Goal> goals, String parentId, int lane) {
@@ -1441,6 +1436,19 @@ public final class FocusActivity extends Activity {
 
     private LifePage resolveLifePage(List<LifePage> pages) {
         for (LifePage page : pages) if (page.key.equals(lifePageKey)) return page;
+        // 次级子目标现在不单独占页，旧版本停在这里时回到它的顶层卡片。
+        if (lifePageKey.startsWith(PAGE_PREFIX_GOAL)) {
+            LifeStore.Goal goal = LifeStore.byId(this, lifePageKey.substring(PAGE_PREFIX_GOAL.length()));
+            int guard = 0;
+            while (goal != null && !goal.parentId.isEmpty() && guard++ < 128) {
+                goal = LifeStore.byId(this, goal.parentId);
+            }
+            if (goal != null) {
+                for (LifePage page : pages) {
+                    if (page.key.equals(goalPageKey(goal.id))) return rememberLifePage(page);
+                }
+            }
+        }
         LifePage fallback = null;
         for (LifePage page : pages) {
             if (page.key.equals(lanePageKey(LifeStore.lastLane(this)))) {
@@ -1571,7 +1579,7 @@ public final class FocusActivity extends Activity {
             empty.setPadding(0, dp(100), 0, dp(100));
             card.addView(empty, new LinearLayout.LayoutParams(-1, -2));
         } else {
-            for (LifeStore.Goal goal : laneGoals) card.addView(buildLifeGoalCard(goal));
+            for (LifeStore.Goal goal : laneGoals) card.addView(buildLifeGoalCard(goal, 0, false));
         }
         if (overview) addLifeOpenRow(card, lanePageKey(lane));
 
@@ -1586,6 +1594,15 @@ public final class FocusActivity extends Activity {
     }
 
     private View buildLifeGoalCard(final LifeStore.Goal goal) {
+        return buildLifeGoalCard(goal, 0, false);
+    }
+
+    /**
+     * @param depth 层级缩进；顶层子目标为 1
+     * @param expandChildren 是否把下级子目标直接展开在当前卡片里（二级三级不再单独成卡片）
+     */
+    private View buildLifeGoalCard(final LifeStore.Goal goal, final int depth,
+                                   final boolean expandChildren) {
         final List<LifeStore.Goal> children = LifeStore.children(this, goal.id);
         final List<LifeStore.TaskLink> links = LifeStore.tasksForGoal(this, goal.id);
 
@@ -1595,26 +1612,32 @@ public final class FocusActivity extends Activity {
         card.setBackground(FormKit.round(this, UiPalette.PALE, 14));
         LinearLayout.LayoutParams cardParams = new LinearLayout.LayoutParams(-1, -2);
         cardParams.bottomMargin = dp(12);
+        if (depth > 0) cardParams.leftMargin = dp(10);
         card.setLayoutParams(cardParams);
 
         LinearLayout head = new LinearLayout(this);
         head.setGravity(Gravity.CENTER_VERTICAL);
-        TextView title = text(goal.title, 17, UiPalette.INK, true);
+        TextView title = text(goal.title, depth > 0 ? 15 : 17, UiPalette.INK, true);
         head.addView(title, new LinearLayout.LayoutParams(0, -2, 1f));
-        View.OnClickListener enter = v -> openLifeGoalPage(goal);
-        head.setOnClickListener(enter);
-        title.setOnClickListener(enter);
+        if (!expandChildren) {
+            View.OnClickListener enter = v -> openLifeGoalPage(goal);
+            head.setOnClickListener(enter);
+            title.setOnClickListener(enter);
+        }
         if (!children.isEmpty()) {
             TextView badge = text(children.size() + (goal.lane == LifeStore.MAIN ? " 条子主线" : " 条子支线"),
                     11, UiPalette.MUTED, false);
             badge.setPadding(dp(7), dp(3), dp(7), dp(3));
             badge.setBackground(FormKit.round(this, Color.WHITE, 8));
             head.addView(badge);
-            TextView arrow = text("›", 22, UiPalette.MUTED, true);
-            arrow.setPadding(dp(8), 0, dp(2), 0);
-            head.addView(arrow);
-            badge.setOnClickListener(enter);
-            arrow.setOnClickListener(enter);
+            if (!expandChildren) {
+                TextView arrow = text("›", 22, UiPalette.MUTED, true);
+                arrow.setPadding(dp(8), 0, dp(2), 0);
+                head.addView(arrow);
+                View.OnClickListener enter = v -> openLifeGoalPage(goal);
+                badge.setOnClickListener(enter);
+                arrow.setOnClickListener(enter);
+            }
         }
         TextView more = text("···", 19, UiPalette.MUTED, true);
         more.setPadding(dp(10), dp(2), 0, dp(2));
@@ -1622,6 +1645,12 @@ public final class FocusActivity extends Activity {
         head.addView(more);
         card.addView(head);
         head.setOnLongClickListener(v -> startLifeDrag(head, goal));
+
+        if (expandChildren && !children.isEmpty()) {
+            for (LifeStore.Goal child : children) {
+                card.addView(buildLifeGoalCard(child, depth + 1, true));
+            }
+        }
 
         if (!links.isEmpty() && !lifeCollapsed) {
             final boolean taskCollapsed = lifeTaskCollapsed.contains(goal.id);
@@ -1720,7 +1749,7 @@ public final class FocusActivity extends Activity {
                     12, UiPalette.MUTED, true);
             label.setPadding(dp(2), dp(18), 0, dp(8));
             card.addView(label);
-            for (LifeStore.Goal child : children) card.addView(buildLifeGoalCard(child));
+            for (LifeStore.Goal child : children) card.addView(buildLifeGoalCard(child, 1, true));
         }
         if (!links.isEmpty()) {
             final boolean taskCollapsed = lifeTaskCollapsed.contains(current.id);
