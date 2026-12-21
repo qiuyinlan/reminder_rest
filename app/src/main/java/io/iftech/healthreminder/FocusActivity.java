@@ -70,6 +70,15 @@ public final class FocusActivity extends Activity {
     private String lifePageKey = "";
     /** 总览：把所有页面卡片竖着铺开。 */
     private boolean lifeOverview = false;
+    private LifeScrollView lifeScroll;
+    private boolean lifeSnapEnabled;
+    private boolean lifeVerticalTouching;
+    private int lifeVerticalPage;
+    private View lifeRowsView;
+    private View lifeMainPageView;
+    private View lifeSidePageView;
+    private int lifePageMinHeight;
+    private final Runnable lifeVerticalSettle = this::settleLifeVerticalScroll;
     /** 右上角一键收起/展开。 */
     private boolean lifeCollapsed = false;
     /** 每个目标自己的关联任务折叠状态。 */
@@ -108,9 +117,22 @@ public final class FocusActivity extends Activity {
         headerHost.setOrientation(LinearLayout.VERTICAL);
         root.addView(headerHost, new LinearLayout.LayoutParams(-1, -2));
 
-        ScrollView scroll = new ScrollView(this);
+        LifeScrollView scroll = new LifeScrollView(this);
+        lifeScroll = scroll;
+        lifeVerticalPage = LifeStore.lastLane(this) == LifeStore.SIDE ? 1 : 0;
         scroll.setFillViewport(true);
         scroll.setClipToPadding(false);
+        scroll.setTouchListener(touching -> {
+            lifeVerticalTouching = touching;
+            if (!lifeSnapEnabled || lifeScroll == null) return;
+            lifeScroll.removeCallbacks(lifeVerticalSettle);
+            if (!touching) lifeScroll.postDelayed(lifeVerticalSettle, 120);
+        });
+        scroll.setOnScrollChangeListener((v, scrollX, scrollY, oldScrollX, oldScrollY) -> {
+            if (!lifeSnapEnabled || lifeVerticalTouching || lifeScroll == null) return;
+            lifeScroll.removeCallbacks(lifeVerticalSettle);
+            lifeScroll.postDelayed(lifeVerticalSettle, 160);
+        });
         container = new LinearLayout(this);
         container.setOrientation(LinearLayout.VERTICAL);
         container.setPadding(dp(16), dp(8), dp(16), dp(24));
@@ -1284,7 +1306,14 @@ public final class FocusActivity extends Activity {
     private View buildLifeBoard() {
         List<LifePage> pages = buildLifePages();
         LifePage current = resolveLifePage(pages);
-        if (lifeOverview) return buildLifeOverview(pages);
+        if (lifeOverview) {
+            lifeSnapEnabled = false;
+            lifeRowsView = null;
+            lifeMainPageView = null;
+            lifeSidePageView = null;
+            return buildLifeOverview(pages);
+        }
+        lifeSnapEnabled = true;
         return buildLifeLanes(pages, current);
     }
 
@@ -1292,6 +1321,8 @@ public final class FocusActivity extends Activity {
         LinearLayout rows = new LinearLayout(this);
         rows.setOrientation(LinearLayout.VERTICAL);
         final int pageWidth = getResources().getDisplayMetrics().widthPixels - dp(32);
+        lifePageMinHeight = Math.max(dp(460),
+                getResources().getDisplayMetrics().heightPixels - dp(170));
         for (int lane : new int[]{LifeStore.MAIN, LifeStore.SIDE}) {
             List<LifePage> lanePages = new ArrayList<>();
             for (LifePage page : pages) {
@@ -1311,8 +1342,58 @@ public final class FocusActivity extends Activity {
             LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(-1, -2);
             if (lane == LifeStore.SIDE) rowParams.topMargin = dp(18);
             rows.addView(row, rowParams);
+            if (lane == LifeStore.MAIN) lifeMainPageView = row;
+            else lifeSidePageView = row;
+        }
+        lifeRowsView = rows;
+        final int targetPage = lifeVerticalPage;
+        if (lifeScroll != null) {
+            lifeScroll.post(() -> scrollLifeToVerticalPage(targetPage));
         }
         return rows;
+    }
+
+    private int lifeSectionTop(View section) {
+        if (section == null || lifeRowsView == null) return -1;
+        return lifeRowsView.getTop() + section.getTop();
+    }
+
+    private void scrollLifeToVerticalPage(int page) {
+        if (!lifeSnapEnabled || lifeScroll == null || lifeMainPageView == null) return;
+        View section = page == 1 && lifeSidePageView != null ? lifeSidePageView : lifeMainPageView;
+        int top = lifeSectionTop(section);
+        if (top < 0) return;
+        int maxY = 0;
+        View child = lifeScroll.getChildAt(0);
+        if (child != null && lifeScroll.getHeight() > 0) {
+            maxY = Math.max(0, child.getHeight() - lifeScroll.getHeight());
+        }
+        lifeScroll.scrollTo(0, Math.max(0, Math.min(top, maxY)));
+    }
+
+    private void settleLifeVerticalScroll() {
+        if (!lifeSnapEnabled || lifeVerticalTouching || lifeScroll == null
+                || lifeMainPageView == null || lifeSidePageView == null) return;
+        int mainTop = lifeSectionTop(lifeMainPageView);
+        int sideTop = lifeSectionTop(lifeSidePageView);
+        if (mainTop < 0 || sideTop < 0) return;
+        int maxY = 0;
+        View child = lifeScroll.getChildAt(0);
+        if (child != null && lifeScroll.getHeight() > 0) {
+            maxY = Math.max(0, child.getHeight() - lifeScroll.getHeight());
+        }
+        int sideTarget = Math.min(sideTop, maxY);
+        int mid = (mainTop + sideTarget) / 2;
+        int y = lifeScroll.getScrollY();
+        int target;
+        if (y >= mid) {
+            target = sideTarget;
+            lifeVerticalPage = 1;
+        } else {
+            target = mainTop;
+            lifeVerticalPage = 0;
+        }
+        if (Math.abs(y - target) > dp(2)) lifeScroll.smoothScrollTo(0, target);
     }
 
     private View buildLifeLanePager(final List<LifePage> lanePages, int pageWidth, int initialIndex) {
@@ -1453,7 +1534,7 @@ public final class FocusActivity extends Activity {
 
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setMinimumHeight(overview ? 0 : dp(440));
+        card.setMinimumHeight(overview ? 0 : lifePageMinHeight);
         card.setPadding(dp(20), dp(18), dp(20), dp(18));
         card.setBackground(FormKit.round(this, Color.WHITE, 20));
         card.setElevation(dp(2));
@@ -1579,7 +1660,7 @@ public final class FocusActivity extends Activity {
         page.setLayoutParams(new LinearLayout.LayoutParams(pageWidth > 0 ? pageWidth : -1, -2));
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setMinimumHeight(overview ? 0 : dp(440));
+        card.setMinimumHeight(overview ? 0 : lifePageMinHeight);
         card.setPadding(dp(20), dp(16), dp(20), dp(18));
         card.setBackground(FormKit.round(this, Color.WHITE, 20));
         card.setElevation(dp(2));
