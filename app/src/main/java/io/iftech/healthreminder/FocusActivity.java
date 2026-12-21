@@ -1285,7 +1285,51 @@ public final class FocusActivity extends Activity {
         List<LifePage> pages = buildLifePages();
         LifePage current = resolveLifePage(pages);
         if (lifeOverview) return buildLifeOverview(pages);
-        return buildLifePager(pages, current);
+        return buildLifeLanes(pages, current);
+    }
+
+    private View buildLifeLanes(List<LifePage> pages, LifePage current) {
+        LinearLayout rows = new LinearLayout(this);
+        rows.setOrientation(LinearLayout.VERTICAL);
+        final int pageWidth = getResources().getDisplayMetrics().widthPixels - dp(32);
+        for (int lane : new int[]{LifeStore.MAIN, LifeStore.SIDE}) {
+            List<LifePage> lanePages = new ArrayList<>();
+            for (LifePage page : pages) {
+                if (page.lane == lane) lanePages.add(page);
+            }
+            if (lanePages.isEmpty()) continue;
+            int initialIndex = 0;
+            if (current != null && current.lane == lane) {
+                for (int i = 0; i < lanePages.size(); i++) {
+                    if (lanePages.get(i).key.equals(current.key)) {
+                        initialIndex = i;
+                        break;
+                    }
+                }
+            }
+            View row = buildLifeLanePager(lanePages, pageWidth, initialIndex);
+            LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(-1, -2);
+            if (lane == LifeStore.SIDE) rowParams.topMargin = dp(18);
+            rows.addView(row, rowParams);
+        }
+        return rows;
+    }
+
+    private View buildLifeLanePager(final List<LifePage> lanePages, int pageWidth, int initialIndex) {
+        final LifePager pager = new LifePager(this);
+        final LinearLayout pagesView = new LinearLayout(this);
+        pagesView.setOrientation(LinearLayout.HORIZONTAL);
+        pagesView.setGravity(Gravity.TOP);
+        for (int i = 0; i < lanePages.size(); i++) {
+            LifePage page = lanePages.get(i);
+            View view = page.goal == null
+                    ? buildLifeRootPage(page.lane, pageWidth, lifePagerHint(lanePages, i), false, i + 1, lanePages.size())
+                    : buildLifeGoalPage(page.goal, pageWidth, false, i + 1, lanePages.size());
+            pagesView.addView(view);
+        }
+        pager.addView(pagesView, new HorizontalScrollView.LayoutParams(-2, -2));
+        pager.configure(pageWidth, lanePages.size(), initialIndex, index -> rememberLifePage(lanePages.get(index)));
+        return pager;
     }
 
     private List<LifePage> buildLifePages() {
@@ -1359,56 +1403,7 @@ public final class FocusActivity extends Activity {
         render();
     }
 
-    private View buildLifePager(final List<LifePage> pages, final LifePage current) {
-        final int pageWidth = getResources().getDisplayMetrics().widthPixels - dp(32);
-        final HorizontalScrollView pager = new HorizontalScrollView(this);
-        pager.setHorizontalScrollBarEnabled(false);
-        pager.setFillViewport(true);
-        pager.setOverScrollMode(View.OVER_SCROLL_NEVER);
 
-        final LinearLayout pagesView = new LinearLayout(this);
-        pagesView.setOrientation(LinearLayout.HORIZONTAL);
-        pagesView.setGravity(Gravity.TOP);
-        int initialIndex = 0;
-        for (int i = 0; i < pages.size(); i++) {
-            LifePage page = pages.get(i);
-            if (page.key.equals(current.key)) initialIndex = i;
-            View view = page.goal == null
-                    ? buildLifeRootPage(page.lane, pageWidth, lifePagerHint(pages, i), false, i + 1, pages.size())
-                    : buildLifeGoalPage(page.goal, pageWidth, false, i + 1, pages.size());
-            pagesView.addView(view);
-        }
-        pager.addView(pagesView, new HorizontalScrollView.LayoutParams(-2, -2));
-
-        final int pageCount = pages.size();
-        final int startIndex = initialIndex;
-        final boolean[] touching = {false};
-        final Runnable settle = () -> {
-            int index = Math.round(pager.getScrollX() / (float) pageWidth);
-            index = Math.max(0, Math.min(pageCount - 1, index));
-            int targetX = index * pageWidth;
-            if (pager.getScrollX() != targetX) pager.smoothScrollTo(targetX, 0);
-            rememberLifePage(pages.get(index));
-        };
-        pager.setOnScrollChangeListener((v, scrollX, scrollY, oldScrollX, oldScrollY) -> {
-            pager.removeCallbacks(settle);
-            if (!touching[0]) pager.postDelayed(settle, 180);
-        });
-        pager.setOnTouchListener((v, event) -> {
-            int action = event.getActionMasked();
-            if (action == android.view.MotionEvent.ACTION_DOWN) {
-                touching[0] = true;
-                pager.removeCallbacks(settle);
-            } else if (action == android.view.MotionEvent.ACTION_UP
-                    || action == android.view.MotionEvent.ACTION_CANCEL) {
-                touching[0] = false;
-                pager.postDelayed(settle, 180);
-            }
-            return false;
-        });
-        pager.post(() -> pager.scrollTo(startIndex * pageWidth, 0));
-        return pager;
-    }
 
     private String lifePagerHint(List<LifePage> pages, int index) {
         if (index + 1 < pages.size()) return "向右滑：「" + lifePageTitle(pages.get(index + 1)) + "」 →";
