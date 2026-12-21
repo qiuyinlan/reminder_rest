@@ -1606,8 +1606,10 @@ public final class FocusActivity extends Activity {
         top.addView(more);
         card.addView(top);
 
-        TextView eyebrow = text(current.lane == LifeStore.MAIN ? "子主线" : "子支线",
-                12, UiPalette.ACCENT, true);
+        String eyebrowText = current.parentId.isEmpty()
+                ? (current.lane == LifeStore.MAIN ? "主线" : "支线")
+                : (current.lane == LifeStore.MAIN ? "子主线" : "子支线");
+        TextView eyebrow = text(eyebrowText, 12, UiPalette.ACCENT, true);
         eyebrow.setPadding(0, dp(10), 0, 0);
         card.addView(eyebrow);
         TextView heading = text(current.title, 24, UiPalette.INK, true);
