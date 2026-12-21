@@ -21,6 +21,7 @@ final class LifeStore {
     private static final String KEY_TASKS = "tasks";
     private static final String KEY_LAST_LANE = "last_lane";
     private static final String KEY_PATH = "path";
+    private static final String KEY_PAGE = "page_key";
     private static final String KEY_DEFAULTS_CLEANED = "defaults_cleaned_v1";
     private static final String[] LEGACY_DEFAULT_TITLES = {
             "职业发展", "经济独立", "身体健康",
@@ -122,6 +123,15 @@ final class LifeStore {
     static void setLastLane(Context context, int lane) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
                 .putInt(KEY_LAST_LANE, lane == SIDE ? SIDE : MAIN).apply();
+    }
+
+    static String pageKey(Context context) {
+        return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_PAGE, "");
+    }
+
+    static void setPageKey(Context context, String key) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                .putString(KEY_PAGE, key == null ? "" : key).apply();
     }
 
     static List<String> loadPath(Context context) {

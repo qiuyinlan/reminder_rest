@@ -66,8 +66,10 @@ public final class FocusActivity extends Activity {
     private String customDraft = "";
     /** 每个槽位自己的子任务草稿，互不串（以前共用一份，写支线会跑到主线去）。 */
     private final java.util.Map<String, String> subDrafts = new java.util.HashMap<>();
-    /** 人生看板当前下钻到的目标路径：为空是主线/支线根页。 */
-    private final List<String> lifePath = new ArrayList<>();
+    /** 人生看板当前停留的页面：lane:0 / lane:1 / goal:<id>。 */
+    private String lifePageKey = "";
+    /** 总览：把所有页面卡片竖着铺开。 */
+    private boolean lifeOverview = false;
     /** 右上角一键收起/展开。 */
     private boolean lifeCollapsed = false;
     /** 每个目标自己的关联任务折叠状态。 */
@@ -86,7 +88,12 @@ public final class FocusActivity extends Activity {
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         UiPalette.applyWindow(getWindow());
-        lifePath.addAll(LifeStore.loadPath(this));
+        lifePageKey = LifeStore.pageKey(this);
+        if (lifePageKey.isEmpty()) {
+            List<String> oldPath = LifeStore.loadPath(this);
+            if (!oldPath.isEmpty()) lifePageKey = goalPageKey(oldPath.get(oldPath.size() - 1));
+        }
+        if (lifePageKey.isEmpty()) lifePageKey = lanePageKey(LifeStore.lastLane(this));
 
         FrameLayout shell = new FrameLayout(this);
         shell.setBackgroundColor(UiPalette.PAGE);
@@ -135,9 +142,17 @@ public final class FocusActivity extends Activity {
 
     @Override
     public void onBackPressed() {
-        if (!lifePath.isEmpty()) {
-            popLifePage();
+        if (lifeOverview) {
+            lifeOverview = false;
+            render();
             return;
+        }
+        if (lifePageKey.startsWith(PAGE_PREFIX_GOAL)) {
+            LifeStore.Goal goal = LifeStore.byId(this, lifePageKey.substring(PAGE_PREFIX_GOAL.length()));
+            if (goal != null) {
+                openLifeParentPage(goal);
+                return;
+            }
         }
         super.onBackPressed();
     }
@@ -178,14 +193,19 @@ public final class FocusActivity extends Activity {
 
         TextView back = text("‹ 返回", 14, UiPalette.MUTED, true);
         back.setPadding(dp(2), dp(6), dp(10), dp(6));
-        back.setOnClickListener(v -> {
-            if (!lifePath.isEmpty()) popLifePage();
-            else finish();
-        });
+        back.setOnClickListener(v -> handleLifeBack());
         row.addView(back);
 
         row.addView(text("现在", 24, UiPalette.INK, true),
                 new LinearLayout.LayoutParams(0, -2, 1f));
+        TextView overview = text(lifeOverview ? "返回" : "总览", 13, UiPalette.ACCENT, true);
+        overview.setPadding(dp(10), dp(6), dp(2), dp(6));
+        overview.setContentDescription(lifeOverview ? "返回卡片" : "查看全部卡片");
+        overview.setOnClickListener(v -> {
+            lifeOverview = !lifeOverview;
+            render();
+        });
+        row.addView(overview);
         TextView lifeToggle = text(lifeCollapsed ? "展开" : "收起", 13, UiPalette.ACCENT, true);
         lifeToggle.setPadding(dp(10), dp(6), dp(2), dp(6));
         lifeToggle.setContentDescription(lifeCollapsed ? "展开全部" : "收起全部");
@@ -1222,73 +1242,153 @@ public final class FocusActivity extends Activity {
         FormKit.showStyled(this, dialog);
     }
 
-    private View buildLifeBoard() {
-        pruneLifePath();
-        if (!lifePath.isEmpty()) return buildLifeGoalPage();
-        return buildLifeRootPager();
+    private static final String PAGE_PREFIX_LANE = "lane:";
+    private static final String PAGE_PREFIX_GOAL = "goal:";
+
+    private static final class LifePage {
+        final String key;
+        final int lane;
+        final LifeStore.Goal goal;
+
+        LifePage(String key, int lane, LifeStore.Goal goal) {
+            this.key = key;
+            this.lane = lane;
+            this.goal = goal;
+        }
     }
 
-    private void pruneLifePath() {
-        if (lifePath.isEmpty()) return;
-        List<LifeStore.Goal> goals = LifeStore.load(this);
-        List<String> valid = new ArrayList<>();
-        String expectedParent = "";
-        for (String id : lifePath) {
-            LifeStore.Goal match = null;
-            for (LifeStore.Goal goal : goals) {
-                if (goal.id.equals(id) && goal.parentId.equals(expectedParent)) {
-                    match = goal;
-                    break;
-                }
+    private static String lanePageKey(int lane) {
+        return PAGE_PREFIX_LANE + (lane == LifeStore.SIDE ? LifeStore.SIDE : LifeStore.MAIN);
+    }
+
+    private static String goalPageKey(String id) {
+        return PAGE_PREFIX_GOAL + id;
+    }
+
+    private void handleLifeBack() {
+        if (lifeOverview) {
+            lifeOverview = false;
+            render();
+            return;
+        }
+        if (lifePageKey.startsWith(PAGE_PREFIX_GOAL)) {
+            LifeStore.Goal goal = LifeStore.byId(this, lifePageKey.substring(PAGE_PREFIX_GOAL.length()));
+            if (goal != null) {
+                openLifeParentPage(goal);
+                return;
             }
-            if (match == null) break;
-            valid.add(id);
-            expectedParent = id;
         }
-        if (!valid.equals(lifePath)) {
-            lifePath.clear();
-            lifePath.addAll(valid);
-            LifeStore.savePath(this, lifePath);
-        }
+        finish();
     }
 
-    private void openLifeGoalPage(LifeStore.Goal goal) {
-        LifeStore.setLastLane(this, goal.lane);
-        lifePath.add(goal.id);
-        LifeStore.savePath(this, lifePath);
-        lifeCollapsed = false;
+    private View buildLifeBoard() {
+        List<LifePage> pages = buildLifePages();
+        LifePage current = resolveLifePage(pages);
+        if (lifeOverview) return buildLifeOverview(pages);
+        return buildLifePager(pages, current);
+    }
+
+    private List<LifePage> buildLifePages() {
+        List<LifeStore.Goal> goals = LifeStore.load(this);
+        List<LifePage> pages = new ArrayList<>();
+        for (int lane : new int[]{LifeStore.MAIN, LifeStore.SIDE}) {
+            pages.add(new LifePage(lanePageKey(lane), lane, null));
+            for (LifeStore.Goal goal : childrenOf(goals, "", lane)) appendGoalPages(pages, goals, goal);
+        }
+        return pages;
+    }
+
+    private void appendGoalPages(List<LifePage> pages, List<LifeStore.Goal> goals, LifeStore.Goal goal) {
+        List<LifeStore.Goal> children = childrenOf(goals, goal.id, goal.lane);
+        if (children.isEmpty()) return;
+        pages.add(new LifePage(goalPageKey(goal.id), goal.lane, goal));
+        for (LifeStore.Goal child : children) appendGoalPages(pages, goals, child);
+    }
+
+    private List<LifeStore.Goal> childrenOf(List<LifeStore.Goal> goals, String parentId, int lane) {
+        List<LifeStore.Goal> result = new ArrayList<>();
+        for (LifeStore.Goal goal : goals) {
+            if (goal.lane == lane && goal.parentId.equals(parentId)) result.add(goal);
+        }
+        result.sort((a, b) -> Integer.compare(a.order, b.order));
+        return result;
+    }
+
+    private LifePage resolveLifePage(List<LifePage> pages) {
+        for (LifePage page : pages) if (page.key.equals(lifePageKey)) return page;
+        LifePage fallback = null;
+        for (LifePage page : pages) {
+            if (page.key.equals(lanePageKey(LifeStore.lastLane(this)))) {
+                fallback = page;
+                break;
+            }
+        }
+        if (fallback == null && !pages.isEmpty()) fallback = pages.get(0);
+        return rememberLifePage(fallback);
+    }
+
+    private LifePage rememberLifePage(LifePage page) {
+        if (page == null) return null;
+        lifePageKey = page.key;
+        LifeStore.setPageKey(this, page.key);
+        LifeStore.setLastLane(this, page.lane);
+        return page;
+    }
+
+    private void openLifeGoalPage(final LifeStore.Goal goal) {
+        openLifePageKey(goalPageKey(goal.id));
+    }
+
+    private void openLifeParentPage(final LifeStore.Goal goal) {
+        if (goal.parentId == null || goal.parentId.isEmpty()) openLifePageKey(lanePageKey(goal.lane));
+        else openLifePageKey(goalPageKey(goal.parentId));
+    }
+
+    private void openLifePageKey(final String key) {
+        lifePageKey = key;
+        lifeOverview = false;
+        LifeStore.setPageKey(this, key);
+        if (key.startsWith(PAGE_PREFIX_GOAL)) {
+            LifeStore.Goal goal = LifeStore.byId(this, key.substring(PAGE_PREFIX_GOAL.length()));
+            if (goal != null) LifeStore.setLastLane(this, goal.lane);
+        } else if (key.startsWith(PAGE_PREFIX_LANE)) {
+            try {
+                LifeStore.setLastLane(this, Integer.parseInt(key.substring(PAGE_PREFIX_LANE.length())));
+            } catch (NumberFormatException ignored) { }
+        }
         render();
     }
 
-    private void popLifePage() {
-        if (lifePath.isEmpty()) return;
-        lifePath.remove(lifePath.size() - 1);
-        LifeStore.savePath(this, lifePath);
-        render();
-    }
-
-    private View buildLifeRootPager() {
+    private View buildLifePager(final List<LifePage> pages, final LifePage current) {
         final int pageWidth = getResources().getDisplayMetrics().widthPixels - dp(32);
         final HorizontalScrollView pager = new HorizontalScrollView(this);
         pager.setHorizontalScrollBarEnabled(false);
         pager.setFillViewport(true);
         pager.setOverScrollMode(View.OVER_SCROLL_NEVER);
 
-        LinearLayout pages = new LinearLayout(this);
-        pages.setOrientation(LinearLayout.HORIZONTAL);
-        pages.setGravity(Gravity.TOP);
-        pages.addView(buildLifeRootPage("主线", LifeStore.MAIN, pageWidth, "滑动查看支线 →"));
-        pages.addView(buildLifeRootPage("支线", LifeStore.SIDE, pageWidth, "← 滑动回到主线"));
-        pager.addView(pages, new HorizontalScrollView.LayoutParams(-2, -2));
+        final LinearLayout pagesView = new LinearLayout(this);
+        pagesView.setOrientation(LinearLayout.HORIZONTAL);
+        pagesView.setGravity(Gravity.TOP);
+        int initialIndex = 0;
+        for (int i = 0; i < pages.size(); i++) {
+            LifePage page = pages.get(i);
+            if (page.key.equals(current.key)) initialIndex = i;
+            View view = page.goal == null
+                    ? buildLifeRootPage(page.lane, pageWidth, lifePagerHint(pages, i), false, i + 1, pages.size())
+                    : buildLifeGoalPage(page.goal, pageWidth, false, i + 1, pages.size());
+            pagesView.addView(view);
+        }
+        pager.addView(pagesView, new HorizontalScrollView.LayoutParams(-2, -2));
 
-        final int initialLane = LifeStore.lastLane(this);
+        final int pageCount = pages.size();
+        final int startIndex = initialIndex;
         final boolean[] touching = {false};
         final Runnable settle = () -> {
             int index = Math.round(pager.getScrollX() / (float) pageWidth);
-            index = Math.max(0, Math.min(1, index));
+            index = Math.max(0, Math.min(pageCount - 1, index));
             int targetX = index * pageWidth;
             if (pager.getScrollX() != targetX) pager.smoothScrollTo(targetX, 0);
-            if (LifeStore.lastLane(this) != index) LifeStore.setLastLane(this, index);
+            rememberLifePage(pages.get(index));
         };
         pager.setOnScrollChangeListener((v, scrollX, scrollY, oldScrollX, oldScrollY) -> {
             pager.removeCallbacks(settle);
@@ -1306,19 +1406,59 @@ public final class FocusActivity extends Activity {
             }
             return false;
         });
-        pager.post(() -> pager.scrollTo(initialLane * pageWidth, 0));
+        pager.post(() -> pager.scrollTo(startIndex * pageWidth, 0));
         return pager;
     }
 
-    private View buildLifeRootPage(String label, int lane, int pageWidth, String hint) {
+    private String lifePagerHint(List<LifePage> pages, int index) {
+        if (index + 1 < pages.size()) return "向右滑：「" + lifePageTitle(pages.get(index + 1)) + "」 →";
+        if (index > 0) return "← 向左滑：「" + lifePageTitle(pages.get(index - 1)) + "」";
+        return "";
+    }
+
+    private String lifePageTitle(LifePage page) {
+        if (page.goal != null) return page.goal.title;
+        return page.lane == LifeStore.MAIN ? "主线" : "支线";
+    }
+
+    private View buildLifeOverview(List<LifePage> pages) {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        TextView total = text("全部卡片 · " + pages.size() + " 张", 14, UiPalette.MUTED, true);
+        total.setPadding(dp(4), dp(4), 0, dp(10));
+        box.addView(total);
+        for (int i = 0; i < pages.size(); i++) {
+            LifePage page = pages.get(i);
+            View view = page.goal == null
+                    ? buildLifeRootPage(page.lane, -1, "", true, i + 1, pages.size())
+                    : buildLifeGoalPage(page.goal, -1, true, i + 1, pages.size());
+            box.addView(view);
+        }
+        return box;
+    }
+
+    private void addLifeOpenRow(LinearLayout card, final String key) {
+        TextView open = text("打开这张卡片 ›", 14, UiPalette.ACCENT, true);
+        open.setGravity(Gravity.CENTER);
+        open.setPadding(0, dp(13), 0, dp(13));
+        open.setBackground(FormKit.round(this, UiPalette.PALE, 12));
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+        params.topMargin = dp(12);
+        card.addView(open, params);
+        open.setOnClickListener(v -> openLifePageKey(key));
+    }
+
+    private View buildLifeRootPage(int lane, int pageWidth, String hint, boolean overview,
+                                   int pageNumber, int pageCount) {
+        String label = lane == LifeStore.MAIN ? "主线" : "支线";
         LinearLayout page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
-        page.setPadding(dp(6), 0, dp(6), 0);
-        page.setLayoutParams(new LinearLayout.LayoutParams(pageWidth, -2));
+        page.setPadding(dp(6), 0, dp(6), overview ? dp(12) : 0);
+        page.setLayoutParams(new LinearLayout.LayoutParams(pageWidth > 0 ? pageWidth : -1, -2));
 
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setMinimumHeight(dp(440));
+        card.setMinimumHeight(overview ? 0 : dp(440));
         card.setPadding(dp(20), dp(18), dp(20), dp(18));
         card.setBackground(FormKit.round(this, Color.WHITE, 20));
         card.setElevation(dp(2));
@@ -1328,7 +1468,7 @@ public final class FocusActivity extends Activity {
         head.setGravity(Gravity.CENTER_VERTICAL);
         head.addView(text(label, 24, lane == LifeStore.MAIN ? UiPalette.ACCENT : UiPalette.INK, true),
                 new LinearLayout.LayoutParams(0, -2, 1f));
-        head.addView(text(lane == LifeStore.MAIN ? "1 / 2" : "2 / 2", 13, UiPalette.MUTED, true));
+        head.addView(text(pageNumber + " / " + pageCount, 13, UiPalette.MUTED, true));
         TextView more = text("···", 19, UiPalette.MUTED, true);
         more.setPadding(dp(10), dp(2), 0, dp(2));
         more.setContentDescription(lane == LifeStore.MAIN ? "创建主线" : "创建支线");
@@ -1338,9 +1478,11 @@ public final class FocusActivity extends Activity {
         head.addView(more);
         card.addView(head);
 
-        TextView hintView = text(hint, 12, UiPalette.MUTED, false);
-        hintView.setPadding(0, dp(6), 0, dp(16));
-        card.addView(hintView);
+        if (hint != null && !hint.isEmpty()) {
+            TextView hintView = text(hint, 12, UiPalette.MUTED, false);
+            hintView.setPadding(0, dp(6), 0, dp(16));
+            card.addView(hintView);
+        }
 
         List<LifeStore.Goal> laneGoals = new ArrayList<>();
         for (LifeStore.Goal goal : LifeStore.children(this, "")) {
@@ -1355,6 +1497,7 @@ public final class FocusActivity extends Activity {
         } else {
             for (LifeStore.Goal goal : laneGoals) card.addView(buildLifeGoalCard(goal));
         }
+        if (overview) addLifeOpenRow(card, lanePageKey(lane));
 
         card.setOnDragListener((view, event) -> {
             if (event.getAction() == DragEvent.ACTION_DROP && event.getLocalState() instanceof String) {
@@ -1433,18 +1576,15 @@ public final class FocusActivity extends Activity {
         return card;
     }
 
-    private View buildLifeGoalPage() {
-        LifeStore.Goal current = LifeStore.byId(this, lifePath.get(lifePath.size() - 1));
-        if (current == null) {
-            lifePath.clear();
-            LifeStore.savePath(this, lifePath);
-            return buildLifeRootPager();
-        }
+    private View buildLifeGoalPage(final LifeStore.Goal current, int pageWidth, boolean overview,
+                                   int pageNumber, int pageCount) {
         LinearLayout page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
+        page.setPadding(dp(6), 0, dp(6), overview ? dp(12) : 0);
+        page.setLayoutParams(new LinearLayout.LayoutParams(pageWidth > 0 ? pageWidth : -1, -2));
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setMinimumHeight(dp(440));
+        card.setMinimumHeight(overview ? 0 : dp(440));
         card.setPadding(dp(20), dp(16), dp(20), dp(18));
         card.setBackground(FormKit.round(this, Color.WHITE, 20));
         card.setElevation(dp(2));
@@ -1452,10 +1592,14 @@ public final class FocusActivity extends Activity {
 
         LinearLayout top = new LinearLayout(this);
         top.setGravity(Gravity.CENTER_VERTICAL);
-        TextView back = text("‹ 返回上级", 14, UiPalette.MUTED, true);
+        TextView back = text(overview ? "打开这张卡片 ›" : "‹ 返回上级", 14, UiPalette.MUTED, true);
         back.setPadding(dp(2), dp(6), dp(10), dp(6));
-        back.setOnClickListener(v -> popLifePage());
+        back.setOnClickListener(v -> {
+            if (overview) openLifePageKey(goalPageKey(current.id));
+            else openLifeParentPage(current);
+        });
         top.addView(back, new LinearLayout.LayoutParams(0, -2, 1f));
+        top.addView(text(pageNumber + " / " + pageCount, 13, UiPalette.MUTED, true));
         TextView more = text("···", 19, UiPalette.MUTED, true);
         more.setPadding(dp(10), dp(2), 0, dp(2));
         more.setOnClickListener(v -> showLifeMenu(current));
@@ -1523,16 +1667,24 @@ public final class FocusActivity extends Activity {
     }
 
     private String lifeBreadcrumb(LifeStore.Goal current) {
-        StringBuilder builder = new StringBuilder(current.lane == LifeStore.MAIN ? "主线" : "支线");
         List<LifeStore.Goal> goals = LifeStore.load(this);
-        for (String id : lifePath) {
+        List<String> names = new ArrayList<>();
+        LifeStore.Goal cursor = current;
+        int guard = 0;
+        while (cursor != null && guard++ < 128) {
+            names.add(0, cursor.title);
+            if (cursor.parentId == null || cursor.parentId.isEmpty()) break;
+            LifeStore.Goal parent = null;
             for (LifeStore.Goal goal : goals) {
-                if (goal.id.equals(id)) {
-                    builder.append(" / ").append(goal.title);
+                if (goal.id.equals(cursor.parentId)) {
+                    parent = goal;
                     break;
                 }
             }
+            cursor = parent;
         }
+        StringBuilder builder = new StringBuilder(current.lane == LifeStore.MAIN ? "主线" : "支线");
+        for (String name : names) builder.append(" / ").append(name);
         return builder.toString();
     }
 
@@ -1783,6 +1935,13 @@ public final class FocusActivity extends Activity {
                     List<LifeStore.Goal> goals = LifeStore.load(this);
                     List<String> removedIds = new ArrayList<>();
                     collectLifeSubtree(goals, goal.id, removedIds);
+                    if (lifePageKey.startsWith(PAGE_PREFIX_GOAL)
+                            && removedIds.contains(lifePageKey.substring(PAGE_PREFIX_GOAL.length()))) {
+                        lifePageKey = goal.parentId.isEmpty()
+                                ? lanePageKey(goal.lane) : goalPageKey(goal.parentId);
+                        LifeStore.setPageKey(this, lifePageKey);
+                        lifeOverview = false;
+                    }
                     for (String id : removedIds) LifeStore.removeTasksForGoal(this, id);
                     for (int i = goals.size() - 1; i >= 0; i--) {
                         if (removedIds.contains(goals.get(i).id)) goals.remove(i);
