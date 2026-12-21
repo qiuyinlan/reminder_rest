@@ -2027,23 +2027,110 @@ public final class FocusActivity extends Activity {
     }
 
     private void showLifeMenu(final LifeStore.Goal goal) {
-        boolean topLevel = goal.parentId.isEmpty();
         String childAction = goal.lane == LifeStore.MAIN ? "创建子主线" : "创建子支线";
-        String[] labels = topLevel
-                ? new String[]{childAction, "关联任务", "备注", "编辑", "删除",
-                "移到" + (goal.lane == LifeStore.MAIN ? "支线" : "主线")}
-                : new String[]{childAction, "关联任务", "备注", "编辑", "删除"};
+        String[] labels = new String[]{childAction, "关联任务", "备注", "编辑", "删除", "移动位置"};
         FormKit.options(this, goal.title, labels, 4, which -> {
             if (which == 0) addLifeGoal(goal.lane, goal.id);
             else if (which == 1) addLifeTask(goal);
             else if (which == 2) editLifeNote(goal);
             else if (which == 3) editLifeGoal(goal);
             else if (which == 4) deleteLifeGoal(goal);
-            else {
-                moveGoalToLane(goal.id, goal.lane == LifeStore.MAIN ? LifeStore.SIDE : LifeStore.MAIN);
-                render();
-            }
+            else if (which == 5) moveLifeGoal(goal);
         });
+    }
+
+    /** 把某条子线移到另一条子线下面，或调整同级位置。 */
+    private void moveLifeGoal(final LifeStore.Goal goal) {
+        List<LifeStore.Goal> goals = LifeStore.load(this);
+        final List<String> excluded = new ArrayList<>();
+        collectLifeSubtree(goals, goal.id, excluded);
+        final List<String> labels = new ArrayList<>();
+        final List<String> parentIds = new ArrayList<>();
+        final List<Integer> lanes = new ArrayList<>();
+        labels.add("主线 · 顶层");
+        parentIds.add("");
+        lanes.add(LifeStore.MAIN);
+        labels.add("支线 · 顶层");
+        parentIds.add("");
+        lanes.add(LifeStore.SIDE);
+        for (int lane : new int[]{LifeStore.MAIN, LifeStore.SIDE}) {
+            for (LifeStore.Goal item : childrenOf(goals, "", lane)) {
+                appendMoveTargets(goals, item, 0, excluded, labels, parentIds, lanes);
+            }
+        }
+        FormKit.options(this, "移动「" + goal.title + "」", labels.toArray(new String[0]), -1, which -> {
+            if (which < 0 || which >= labels.size()) return;
+            chooseLifeMovePosition(goal, parentIds.get(which), lanes.get(which), excluded);
+        });
+    }
+
+    private void appendMoveTargets(List<LifeStore.Goal> goals, LifeStore.Goal goal, int depth,
+                                   List<String> excluded, List<String> labels,
+                                   List<String> parentIds, List<Integer> lanes) {
+        if (excluded.contains(goal.id)) return;
+        StringBuilder indent = new StringBuilder();
+        for (int i = 0; i < Math.min(depth, 6); i++) indent.append("　");
+        String label = depth == 0
+                ? (goal.lane == LifeStore.MAIN ? "主线 · " : "支线 · ") + goal.title
+                : indent + "↳ " + goal.title;
+        labels.add(label);
+        parentIds.add(goal.id);
+        lanes.add(goal.lane);
+        for (LifeStore.Goal child : childrenOf(goals, goal.id, goal.lane)) {
+            appendMoveTargets(goals, child, depth + 1, excluded, labels, parentIds, lanes);
+        }
+    }
+
+    private void chooseLifeMovePosition(final LifeStore.Goal goal, final String targetParentId,
+                                        final int targetLane, final List<String> excluded) {
+        List<LifeStore.Goal> goals = LifeStore.load(this);
+        final List<LifeStore.Goal> siblings = new ArrayList<>();
+        for (LifeStore.Goal item : goals) {
+            if (item.lane == targetLane && item.parentId.equals(targetParentId)
+                    && !excluded.contains(item.id)) {
+                siblings.add(item);
+            }
+        }
+        siblings.sort((a, b) -> Integer.compare(a.order, b.order));
+        String[] labels = new String[siblings.size() + 1];
+        labels[0] = "放在最前面";
+        for (int i = 0; i < siblings.size(); i++) {
+            labels[i + 1] = "放在「" + siblings.get(i).title + "」后面";
+        }
+        FormKit.options(this, "选择位置", labels, -1,
+                which -> applyLifeMove(goal, targetParentId, targetLane, excluded, siblings, which));
+    }
+
+    private void applyLifeMove(LifeStore.Goal goal, String targetParentId, int targetLane,
+                               List<String> excluded, List<LifeStore.Goal> oldSiblings,
+                               int insertIndex) {
+        List<LifeStore.Goal> goals = LifeStore.load(this);
+        List<LifeStore.Goal> targetOrder = new ArrayList<>(oldSiblings);
+        LifeStore.Goal movedRoot = LifeStore.goal(goal.id, targetParentId, goal.title,
+                targetLane, 0, goal.note);
+        int index = Math.max(0, Math.min(targetOrder.size(), insertIndex));
+        targetOrder.add(index, movedRoot);
+        java.util.Map<String, Integer> newOrder = new java.util.HashMap<>();
+        for (int i = 0; i < targetOrder.size(); i++) {
+            newOrder.put(targetOrder.get(i).id, i);
+        }
+        List<LifeStore.Goal> updated = new ArrayList<>();
+        for (LifeStore.Goal item : goals) {
+            if (item.id.equals(goal.id)) {
+                updated.add(LifeStore.goal(item.id, targetParentId, item.title, targetLane,
+                        newOrder.getOrDefault(item.id, 0), item.note));
+            } else if (excluded.contains(item.id)) {
+                updated.add(LifeStore.goal(item.id, item.parentId, item.title, targetLane,
+                        item.order, item.note));
+            } else if (newOrder.containsKey(item.id)) {
+                updated.add(LifeStore.goal(item.id, item.parentId, item.title, item.lane,
+                        newOrder.get(item.id), item.note));
+            } else {
+                updated.add(item);
+            }
+        }
+        LifeStore.save(this, updated);
+        render();
     }
 
     private void editLifeNote(final LifeStore.Goal goal) {
