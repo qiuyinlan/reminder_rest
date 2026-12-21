@@ -1,7 +1,7 @@
 {
-    "versionCode": 310,
-    "versionName": "0.3.0-beta298",
-    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta298/rest-bean.apk",
-    "sha256": "aa0eda3b98f579c129454893b17e04771b5ed32194631923a7e0c53e9a9fd4b8",
-    "notes": "已完成的任务点击整行改为查看子任务，只有点勾才撤回完成；撤回后底部出现「撤回」提示，可一键恢复完成"
+    "versionCode": 311,
+    "versionName": "0.3.0-beta299",
+    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta299/rest-bean.apk",
+    "sha256": "9758868a9d14a12c0a1900f65756ab853f548ce6ea2abb9267bb1f8eaee95139",
+    "notes": "现在页上下改为两页停靠（上页主线、下页支线）；恢复横向卡片顺滑拖动并对齐到相邻卡片"
 }
