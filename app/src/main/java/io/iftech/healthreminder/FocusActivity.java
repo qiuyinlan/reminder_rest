@@ -1424,10 +1424,10 @@ public final class FocusActivity extends Activity {
     }
 
     private void appendGoalPages(List<LifePage> pages, List<LifeStore.Goal> goals, LifeStore.Goal goal) {
-        List<LifeStore.Goal> children = childrenOf(goals, goal.id, goal.lane);
-        if (children.isEmpty()) return;
         pages.add(new LifePage(goalPageKey(goal.id), goal.lane, goal));
-        for (LifeStore.Goal child : children) appendGoalPages(pages, goals, child);
+        for (LifeStore.Goal child : childrenOf(goals, goal.id, goal.lane)) {
+            appendGoalPages(pages, goals, child);
+        }
     }
 
     private List<LifeStore.Goal> childrenOf(List<LifeStore.Goal> goals, String parentId, int lane) {
@@ -1544,7 +1544,7 @@ public final class FocusActivity extends Activity {
         head.setGravity(Gravity.CENTER_VERTICAL);
         head.addView(text(label, 24, lane == LifeStore.MAIN ? UiPalette.ACCENT : UiPalette.INK, true),
                 new LinearLayout.LayoutParams(0, -2, 1f));
-        head.addView(text(pageNumber + " / " + pageCount, 13, UiPalette.MUTED, true));
+        head.addView(text("全部 · " + pageNumber + " / " + pageCount, 13, UiPalette.MUTED, true));
         TextView more = text("···", 19, UiPalette.MUTED, true);
         more.setPadding(dp(10), dp(2), 0, dp(2));
         more.setContentDescription(lane == LifeStore.MAIN ? "创建主线" : "创建支线");
@@ -1601,6 +1601,9 @@ public final class FocusActivity extends Activity {
         head.setGravity(Gravity.CENTER_VERTICAL);
         TextView title = text(goal.title, 17, UiPalette.INK, true);
         head.addView(title, new LinearLayout.LayoutParams(0, -2, 1f));
+        View.OnClickListener enter = v -> openLifeGoalPage(goal);
+        head.setOnClickListener(enter);
+        title.setOnClickListener(enter);
         if (!children.isEmpty()) {
             TextView badge = text(children.size() + (goal.lane == LifeStore.MAIN ? " 条子主线" : " 条子支线"),
                     11, UiPalette.MUTED, false);
@@ -1610,9 +1613,6 @@ public final class FocusActivity extends Activity {
             TextView arrow = text("›", 22, UiPalette.MUTED, true);
             arrow.setPadding(dp(8), 0, dp(2), 0);
             head.addView(arrow);
-            View.OnClickListener enter = v -> openLifeGoalPage(goal);
-            head.setOnClickListener(enter);
-            title.setOnClickListener(enter);
             badge.setOnClickListener(enter);
             arrow.setOnClickListener(enter);
         }
@@ -1709,8 +1709,7 @@ public final class FocusActivity extends Activity {
         List<LifeStore.Goal> children = LifeStore.children(this, current.id);
         List<LifeStore.TaskLink> links = LifeStore.tasksForGoal(this, current.id);
         if (children.isEmpty() && links.isEmpty()) {
-            String childName = current.lane == LifeStore.MAIN ? "子主线" : "子支线";
-            TextView empty = text("还没有" + childName + "或任务，点右上角 ··· 创建", 14, UiPalette.MUTED, false);
+            TextView empty = text("还没有关联任务，点右上角 ··· 添加", 14, UiPalette.MUTED, false);
             empty.setGravity(Gravity.CENTER);
             empty.setPadding(0, dp(80), 0, dp(80));
             card.addView(empty, new LinearLayout.LayoutParams(-1, -2));
