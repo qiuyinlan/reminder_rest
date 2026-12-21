@@ -1,7 +1,7 @@
 {
-    "versionCode": 307,
-    "versionName": "0.3.0-beta295",
-    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta295/rest-bean.apk",
-    "sha256": "0e614a7529918edce4ded3403b26c3f924972d2a63f229e3a460c66120ae3fa4",
-    "notes": "修复睡眠拦截在无障碍服务短暂断开时整晚不生效，服务恢复后会继续按 10 分钟宽限拦截"
+    "versionCode": 308,
+    "versionName": "0.3.0-beta296",
+    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta296/rest-bean.apk",
+    "sha256": "3338d362da03a7f53dbc35ba78b60fa059fec57fb055d8214ccd33a7ed2a282d",
+    "notes": "人生看板有子目标的主线/支线自动成为可一起横向滑动的独立卡片；右上角新增总览可竖排查看全部卡片"
 }
