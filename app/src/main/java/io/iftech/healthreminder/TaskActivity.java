@@ -59,7 +59,10 @@ public final class TaskActivity extends Activity {
     private TextView addFabView;
     /** 任务或微习惯打勾后底部临时出现的「记一笔 / 撤回」操作条。 */
     private LinearLayout completionBar;
+    private TextView completionNote;
     private TextView completionUndo;
+    /** 撤回完成之后，底部的「撤回」条表示恢复完成，而不是撤回任务。 */
+    private boolean completionRestore;
     /** 批量删除后底部临时出现的撤销条；快照由页面持有，销毁即释放。 */
     private LinearLayout deleteUndoBar;
     private TextView deleteUndoText;
@@ -232,6 +235,7 @@ public final class TaskActivity extends Activity {
         bar.setVisibility(View.GONE);
 
         TextView note = text("记一笔", 13, UiPalette.ACCENT, true);
+        completionNote = note;
         note.setGravity(Gravity.CENTER);
         note.setPadding(dp(14), dp(8), dp(14), dp(8));
         note.setBackground(FormKit.round(this, UiPalette.PALE, 12));
@@ -280,6 +284,8 @@ public final class TaskActivity extends Activity {
                 || !ReminderSettings.MODULE_TASK.equals(module)) return;
         completionTask = task;
         completionHabit = null;
+        completionRestore = false;
+        if (completionNote != null) completionNote.setText("记一笔");
         if (completionUndo != null) completionUndo.setText("撤回任务");
         showCompletionBarFor(dayStart);
     }
@@ -289,7 +295,38 @@ public final class TaskActivity extends Activity {
                 || !ReminderSettings.MODULE_TASK.equals(module)) return;
         completionTask = null;
         completionHabit = habit;
+        completionRestore = false;
+        if (completionNote != null) completionNote.setText("记一笔");
         if (completionUndo != null) completionUndo.setText("撤回微习惯");
+        showCompletionBarFor(dayStart);
+    }
+
+    /** 刚取消完成时：底部提示已取消，点「撤回」恢复完成。 */
+    private void showCompletionRestoreBar(ReminderSettings.Rule task, long dayStart) {
+        if (completionBar == null || task == null
+                || !ReminderSettings.MODULE_TASK.equals(module)) {
+            hideCompletionBar();
+            return;
+        }
+        completionTask = task;
+        completionHabit = null;
+        completionRestore = true;
+        if (completionNote != null) completionNote.setText("已取消完成");
+        if (completionUndo != null) completionUndo.setText("撤回");
+        showCompletionBarFor(dayStart);
+    }
+
+    private void showHabitRestoreBar(Habits.Habit habit, long dayStart) {
+        if (completionBar == null || habit == null
+                || !ReminderSettings.MODULE_TASK.equals(module)) {
+            hideCompletionBar();
+            return;
+        }
+        completionTask = null;
+        completionHabit = habit;
+        completionRestore = true;
+        if (completionNote != null) completionNote.setText("已取消完成");
+        if (completionUndo != null) completionUndo.setText("撤回");
         showCompletionBarFor(dayStart);
     }
 
@@ -306,6 +343,7 @@ public final class TaskActivity extends Activity {
         if (completionBar != null) completionBar.setVisibility(View.GONE);
         completionTask = null;
         completionHabit = null;
+        completionRestore = false;
         completionDayStart = 0L;
         if (addFabView != null) {
             addFabView.post(() -> {
@@ -398,6 +436,7 @@ public final class TaskActivity extends Activity {
     }
 
     private void openCompletionNote() {
+        if (completionRestore) return;
         final ReminderSettings.Rule task = completionTask;
         final Habits.Habit habit = completionHabit;
         final long dayStart = completionDayStart;
@@ -444,13 +483,21 @@ public final class TaskActivity extends Activity {
         final ReminderSettings.Rule task = completionTask;
         final Habits.Habit habit = completionHabit;
         final long dayStart = completionDayStart;
+        final boolean restore = completionRestore;
         hideCompletionBar();
         if (task != null) {
-            toggleDone(task, true, dayStart,
+            toggleDone(task, !restore, dayStart,
                     Subtasks.allCompleted(this, task.id, dayStart), false);
         } else if (habit != null) {
-            if (Habits.isCompletedToday(this, habit.id, dayStart)) {
+            boolean currentlyDone = Habits.isCompletedToday(this, habit.id, dayStart);
+            if (restore) {
+                if (!currentlyDone) {
+                    Habits.toggleCompletion(this, habit.id, dayStart, true);
+                    showHabitCompletionBar(habit, dayStart);
+                }
+            } else if (currentlyDone) {
                 Habits.toggleCompletion(this, habit.id, dayStart, false);
+                showHabitRestoreBar(habit, dayStart);
             }
             reload();
         }
@@ -1873,7 +1920,7 @@ public final class TaskActivity extends Activity {
                 showHabitCompletionBar(habit, dayStart);
                 cb.postDelayed(this::reload, 240);
             } else {
-                hideCompletionBar();
+                showHabitRestoreBar(habit, dayStart);
                 reload();
             }
         });
@@ -2424,14 +2471,8 @@ public final class TaskActivity extends Activity {
                 return true;
             });
         } else {
-            final View.OnClickListener tapRow = v -> {
-                if (done) {
-                    // 已完成的行：点一下就取消完成，回到未完成列表
-                    toggleDone(task, true, dayStart, allSubDone, false);
-                } else {
-                    openSubtasks(task);
-                }
-            };
+            // 已完成和未完成都一样：点任务本身只看子任务，撤回完成只能点左边的勾。
+            final View.OnClickListener tapRow = v -> openSubtasks(task);
             wrapper.setOnClickListener(tapRow);
             // 标题设过长按监听后会变成可点击 View，单击事件不再冒泡到 wrapper，
             // 导致点任务名没反应（只有点空白处才进子任务页）。这里补上同一个单击逻辑。
@@ -2642,7 +2683,7 @@ public final class TaskActivity extends Activity {
         if (done) {
             ReminderRecord.deleteCompletion(this, module, task.title, dayStart);
             if (selectedIsToday()) ReminderSettings.unmarkCompleted(this, task.id);
-            hideCompletionBar();
+            showCompletionRestoreBar(task, dayStart);
         } else {
             long now = selectedOnceDay && !selectedIsToday()
                     ? dayStart + 9 * 60 * 60 * 1000L : System.currentTimeMillis();
