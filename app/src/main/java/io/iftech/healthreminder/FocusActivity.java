@@ -1597,6 +1597,21 @@ public final class FocusActivity extends Activity {
         return buildLifeGoalCard(goal, 0, false);
     }
 
+    /** 备注用小字挂在标题右边；没备注时用占位把后面的按钮挤到右侧。 */
+    private void addLifeNoteBeside(LinearLayout row, TextView title, String note, int noteSize) {
+        row.addView(title, new LinearLayout.LayoutParams(-2, -2));
+        if (note != null && !note.isEmpty()) {
+            TextView noteView = text(note, noteSize, UiPalette.MUTED, false);
+            noteView.setMaxLines(1);
+            noteView.setEllipsize(TextUtils.TruncateAt.END);
+            LinearLayout.LayoutParams noteParams = new LinearLayout.LayoutParams(0, -2, 1f);
+            noteParams.leftMargin = dp(8);
+            row.addView(noteView, noteParams);
+        } else {
+            row.addView(new View(this), new LinearLayout.LayoutParams(0, -2, 1f));
+        }
+    }
+
     /**
      * @param depth 层级缩进；顶层子目标为 1
      * @param expandChildren 是否把下级子目标直接展开在当前卡片里（二级三级不再单独成卡片）
@@ -1618,7 +1633,11 @@ public final class FocusActivity extends Activity {
         LinearLayout head = new LinearLayout(this);
         head.setGravity(Gravity.CENTER_VERTICAL);
         TextView title = text(goal.title, depth > 0 ? 15 : 17, UiPalette.INK, true);
-        head.addView(title, new LinearLayout.LayoutParams(0, -2, 1f));
+        LinearLayout titleRow = new LinearLayout(this);
+        titleRow.setOrientation(LinearLayout.HORIZONTAL);
+        titleRow.setGravity(Gravity.CENTER_VERTICAL);
+        addLifeNoteBeside(titleRow, title, goal.note, 11);
+        head.addView(titleRow, new LinearLayout.LayoutParams(0, -2, 1f));
         if (!expandChildren) {
             View.OnClickListener enter = v -> openLifeGoalPage(goal);
             head.setOnClickListener(enter);
@@ -1718,9 +1737,13 @@ public final class FocusActivity extends Activity {
         eyebrow.setPadding(0, dp(10), 0, 0);
         card.addView(eyebrow);
         TextView heading = text(current.title, 24, UiPalette.INK, true);
+        LinearLayout headingRow = new LinearLayout(this);
+        headingRow.setOrientation(LinearLayout.HORIZONTAL);
+        headingRow.setGravity(Gravity.CENTER_VERTICAL);
+        addLifeNoteBeside(headingRow, heading, current.note, 12);
         LinearLayout.LayoutParams headingParams = new LinearLayout.LayoutParams(-1, -2);
         headingParams.topMargin = dp(4);
-        card.addView(heading, headingParams);
+        card.addView(headingRow, headingParams);
         TextView crumb = text(lifeBreadcrumb(current), 12, UiPalette.MUTED, false);
         LinearLayout.LayoutParams crumbParams = new LinearLayout.LayoutParams(-1, -2);
         crumbParams.topMargin = dp(6);
@@ -2007,14 +2030,15 @@ public final class FocusActivity extends Activity {
         boolean topLevel = goal.parentId.isEmpty();
         String childAction = goal.lane == LifeStore.MAIN ? "创建子主线" : "创建子支线";
         String[] labels = topLevel
-                ? new String[]{childAction, "关联任务", "编辑", "删除",
+                ? new String[]{childAction, "关联任务", "备注", "编辑", "删除",
                 "移到" + (goal.lane == LifeStore.MAIN ? "支线" : "主线")}
-                : new String[]{childAction, "关联任务", "编辑", "删除"};
-        FormKit.options(this, goal.title, labels, 3, which -> {
+                : new String[]{childAction, "关联任务", "备注", "编辑", "删除"};
+        FormKit.options(this, goal.title, labels, 4, which -> {
             if (which == 0) addLifeGoal(goal.lane, goal.id);
             else if (which == 1) addLifeTask(goal);
-            else if (which == 2) editLifeGoal(goal);
-            else if (which == 3) deleteLifeGoal(goal);
+            else if (which == 2) editLifeNote(goal);
+            else if (which == 3) editLifeGoal(goal);
+            else if (which == 4) deleteLifeGoal(goal);
             else {
                 moveGoalToLane(goal.id, goal.lane == LifeStore.MAIN ? LifeStore.SIDE : LifeStore.MAIN);
                 render();
@@ -2022,12 +2046,48 @@ public final class FocusActivity extends Activity {
         });
     }
 
+    private void editLifeNote(final LifeStore.Goal goal) {
+        LinearLayout root = lifeDialogShell("备注", "给这条线写备注", "会以小字显示在线名旁边");
+        TextView label = text("备注", 12, UiPalette.MUTED, true);
+        label.setPadding(0, dp(18), 0, dp(6));
+        root.addView(label);
+        final EditText input = FormKit.textInput(this, "比如：先跑通一个小项目",
+                goal.note == null ? "" : goal.note);
+        input.setTextSize(15);
+        input.setSingleLine(false);
+        input.setMaxLines(4);
+        input.setMinHeight(dp(72));
+        input.setGravity(Gravity.TOP | Gravity.START);
+        input.setPadding(dp(14), dp(12), dp(14), dp(12));
+        root.addView(input, new LinearLayout.LayoutParams(-1, -2));
+        final AlertDialog dialog = new AlertDialog.Builder(this).setView(root).create();
+        LinearLayout actions = lifeDialogActions(dialog, "保存", () -> {
+            String note = input.getText().toString().trim();
+            List<LifeStore.Goal> goals = LifeStore.load(this);
+            for (int i = 0; i < goals.size(); i++) {
+                LifeStore.Goal item = goals.get(i);
+                if (item.id.equals(goal.id)) {
+                    goals.set(i, LifeStore.goal(item.id, item.parentId, item.title,
+                            item.lane, item.order, note));
+                }
+            }
+            LifeStore.save(this, goals);
+            dialog.dismiss();
+            render();
+        });
+        LinearLayout.LayoutParams actionsParams = new LinearLayout.LayoutParams(-1, -2);
+        actionsParams.topMargin = dp(20);
+        root.addView(actions, actionsParams);
+        FormKit.showStyled(this, dialog);
+    }
+
     private void editLifeGoal(final LifeStore.Goal goal) {
         showLifeTitleDialog("编辑", "编辑目标", "改完立即生效", "目标名称", goal.title, "保存", title -> {
             List<LifeStore.Goal> goals = LifeStore.load(this);
             for (int i = 0; i < goals.size(); i++) {
                 if (goals.get(i).id.equals(goal.id)) {
-                    goals.set(i, LifeStore.goal(goal.id, goal.parentId, title, goal.lane, goal.order));
+                    goals.set(i, LifeStore.goal(goal.id, goal.parentId, title,
+                            goal.lane, goal.order, goal.note));
                 }
             }
             LifeStore.save(this, goals);
@@ -2070,7 +2130,7 @@ public final class FocusActivity extends Activity {
             LifeStore.Goal old = goals.get(i);
             if (!subtree.contains(old.id)) continue;
             goals.set(i, LifeStore.goal(old.id, old.parentId, old.title, lane,
-                    old.id.equals(id) ? order : old.order));
+                    old.id.equals(id) ? order : old.order, old.note));
         }
         LifeStore.save(this, goals);
     }
@@ -2099,7 +2159,8 @@ public final class FocusActivity extends Activity {
         for (int i = 0; i < goals.size(); i++) {
             LifeStore.Goal goal = goals.get(i);
             if (goal.lane == dragged.lane && goal.parentId.equals(dragged.parentId)) {
-                goals.set(i, LifeStore.goal(goal.id, goal.parentId, goal.title, goal.lane, order++));
+                goals.set(i, LifeStore.goal(goal.id, goal.parentId, goal.title,
+                        goal.lane, order++, goal.note));
             }
         }
         LifeStore.save(this, goals);

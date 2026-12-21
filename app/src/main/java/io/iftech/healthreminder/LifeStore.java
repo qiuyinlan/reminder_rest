@@ -35,13 +35,19 @@ final class LifeStore {
         final String id;
         final String parentId;
         final String title;
+        final String note;
         final int lane;
         final int order;
 
         Goal(String id, String parentId, String title, int lane, int order) {
+            this(id, parentId, title, lane, order, "");
+        }
+
+        Goal(String id, String parentId, String title, int lane, int order, String note) {
             this.id = id;
             this.parentId = parentId;
             this.title = title;
+            this.note = note == null ? "" : note;
             this.lane = lane;
             this.order = order;
         }
@@ -77,7 +83,8 @@ final class LifeStore {
                 JSONObject item = array.getJSONObject(i);
                 result.add(new Goal(item.optString("id", UUID.randomUUID().toString()),
                         item.optString("parentId", ""), item.optString("title", ""),
-                        item.optInt("lane", MAIN), item.optInt("order", i)));
+                        item.optInt("lane", MAIN), item.optInt("order", i),
+                        item.optString("note", "")));
             }
         } catch (JSONException ignored) { }
         if (!prefs.getBoolean(KEY_DEFAULTS_CLEANED, false)) {
@@ -176,6 +183,7 @@ final class LifeStore {
                 item.put("id", goal.id);
                 item.put("parentId", goal.parentId);
                 item.put("title", goal.title);
+                item.put("note", goal.note == null ? "" : goal.note);
                 item.put("lane", goal.lane);
                 item.put("order", goal.order);
                 array.put(item);
@@ -186,7 +194,11 @@ final class LifeStore {
     }
 
     static Goal goal(String id, String parentId, String title, int lane, int order) {
-        return new Goal(id, parentId == null ? "" : parentId, title.trim(), lane, order);
+        return goal(id, parentId, title, lane, order, "");
+    }
+
+    static Goal goal(String id, String parentId, String title, int lane, int order, String note) {
+        return new Goal(id, parentId == null ? "" : parentId, title.trim(), lane, order, note);
     }
 
     static String newId() { return UUID.randomUUID().toString(); }
