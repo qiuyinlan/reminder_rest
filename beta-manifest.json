@@ -1,7 +1,7 @@
 {
-    "versionCode": 312,
-    "versionName": "0.3.0-beta300",
-    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta300/rest-bean.apk",
-    "sha256": "66cf5ccedaad856cbcfd5822e07d4309b479510866961f718ccb30d4f9c40224",
-    "notes": "现在页最左保留「全部」卡片；所有主线/支线目标无论有没有子线都单独成一张横向卡片"
+    "versionCode": 313,
+    "versionName": "0.3.0-beta301",
+    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta301/rest-bean.apk",
+    "sha256": "e02a3037e3edba4ba315bf7110859fa4e4c04ed45f96e42e04dc94909ed8a007",
+    "notes": "二级三级子主线/子支线改为在上一级子线卡片内缩进展示，不再单独成卡片；顶层卡片与最左「全部」卡片不变"
 }
