@@ -1,7 +1,7 @@
 {
-    "versionCode": 309,
-    "versionName": "0.3.0-beta297",
-    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta297/rest-bean.apk",
-    "sha256": "31f037e54810169cf57876db5d198b8ffbba31e9da8ed086696895ee9d120e1d",
-    "notes": "人生看板改成上下两行：第一行主线卡片横向滑、下滑看支线卡片；每次滑动只切换一张卡片并自动对齐"
+    "versionCode": 310,
+    "versionName": "0.3.0-beta298",
+    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta298/rest-bean.apk",
+    "sha256": "aa0eda3b98f579c129454893b17e04771b5ed32194631923a7e0c53e9a9fd4b8",
+    "notes": "已完成的任务点击整行改为查看子任务，只有点勾才撤回完成；撤回后底部出现「撤回」提示，可一键恢复完成"
 }
