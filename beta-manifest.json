@@ -1,7 +1,7 @@
 {
-    "versionCode": 315,
-    "versionName": "0.3.0-beta304",
-    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta304/rest-bean.apk",
-    "sha256": "85dd09ee828214c24356528a07818ea76938016925bd54631e8bfabbe1277027",
-    "notes": "睡眠提醒没确认就每 5 分钟补响一次，确认准备睡觉或超出睡眠窗口后停止"
+    "versionCode": 316,
+    "versionName": "0.3.0-beta305",
+    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta305/rest-bean.apk",
+    "sha256": "8122b621994d2c24584dd17fce848e5da249a6694ad56d07a54db4ceb98995f2",
+    "notes": "睡眠到点自动进入拦截（无需确认、立即生效）；修复息屏时睡眠提醒被暂停后直接跳到次日、整晚不漏拦，窗口内亮屏会自动补进入拦截"
 }
