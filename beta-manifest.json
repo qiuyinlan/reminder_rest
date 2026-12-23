@@ -1,7 +1,7 @@
 {
-    "versionCode": 314,
-    "versionName": "0.3.0-beta303",
-    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta303/rest-bean.apk",
-    "sha256": "aa3668de2b0244a7ad75dbce57b5e8a4d73ce3318b988d996d43df92fc2c453c",
-    "notes": "每个子线「···」菜单新增「移动位置」：可移到别的子线/主线/支线下面，也可调整同级前后位置"
+    "versionCode": 315,
+    "versionName": "0.3.0-beta304",
+    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta304/rest-bean.apk",
+    "sha256": "85dd09ee828214c24356528a07818ea76938016925bd54631e8bfabbe1277027",
+    "notes": "睡眠提醒没确认就每 5 分钟补响一次，确认准备睡觉或超出睡眠窗口后停止"
 }
