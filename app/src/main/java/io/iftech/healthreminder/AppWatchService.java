@@ -86,6 +86,12 @@ public final class AppWatchService extends AccessibilityService {
     }
     private void updateSleep() {
         if (sleepWindow == null) return;
+        // 到点补进入拦截：就算闹钟被系统/息屏暂停漏掉，亮屏或切 App 时也会自动开始，
+        // 不再出现「错过一次整晚不锁」。
+        if (!SleepMode.active(this)
+                && SleepReminderWindow.endAt(this, System.currentTimeMillis()) > 0) {
+            SleepMode.autoStart(this);
+        }
         Set<String> whitelist = ReminderSettings.whitelist(this);
         if (SleepMode.blocking(this) && interactive() && foreground != null
                 && !foreground.equals(getPackageName()) && !essential.contains(foreground)

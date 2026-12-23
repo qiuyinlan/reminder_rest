@@ -52,7 +52,8 @@ final class SleepMode {
         if (windowEnd == 0 || now < start || now >= end || end - start > MAX_DURATION
                 || SystemClock.elapsedRealtime() >= p.getLong("elapsed_end", 0)
                 || p.getInt("boot", -2) != boot(c)) {
-            p.edit().remove("start").remove("end").putBoolean("blocking", false).apply();
+            p.edit().remove("start").remove("end").remove("immediate")
+                    .putBoolean("blocking", false).apply();
             return 0;
         }
         return end;
@@ -69,7 +70,8 @@ final class SleepMode {
         // 不能因为一次 connected=false 就把整晚的拦截永久关掉。
         return end > 0 && optedIn(c)
                 && (prefs(c).getBoolean("blocking", false) || AppWatchService.connected())
-                && System.currentTimeMillis() >= prefs(c).getLong("start", 0) + GRACE;
+                && (prefs(c).getBoolean("immediate", false)
+                || System.currentTimeMillis() >= prefs(c).getLong("start", 0) + GRACE);
     }
 
     /** 开始 1 分钟测试锁机；需要无障碍服务已经连接。 */
@@ -110,6 +112,32 @@ final class SleepMode {
         }
         return next > now ? Math.min(next, now + MAX_DURATION) : now + FALLBACK_DURATION;
     }
+    /**
+     * 到点自动进入睡眠拦截：不需要点「准备睡觉」，立即生效（不再等 10 分钟收尾）。
+     * 只在已同意睡眠拦截、且当前仍在睡眠窗口内时生效。
+     */
+    static boolean autoStart(Context c) {
+        if (!optedIn(c)) return false;
+        long now = System.currentTimeMillis();
+        long windowEnd = SleepReminderWindow.endAt(c, now);
+        if (windowEnd <= 0) return false;
+        if (sessionEndAt(c) > 0) return true;
+        long end = Math.min(windowEnd, now + MAX_DURATION);
+        prefs(c).edit().putLong("start", now).putLong("end", end)
+                .putLong("elapsed_end", SystemClock.elapsedRealtime() + end - now)
+                .putInt("boot", boot(c)).putBoolean("blocking", true)
+                .putBoolean("immediate", true).apply();
+        ReminderRecord.finish(c, "bedtime-" + now, "睡眠", ReminderRecord.KIND_BEDTIME,
+                now, now, "到点自动进入睡眠拦截（非实际入睡）");
+        ReminderScheduler.cancelSnooze(c, ReminderSettings.ROUTINE_SLEEP_ID);
+        SleepReminderWindow.watch(c);
+        ReminderReceiver.stopAlarmVibration(c, "auto sleep block started");
+        ReminderOverlayWindow.dismiss(c);
+        ((android.app.NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE)).cancel(703);
+        AppWatchService.refreshSleep();
+        return true;
+    }
+
     static void acknowledge(Activity activity, String action) {
         if (!optedIn(activity)) {
             FormKit.showStyled(activity, new AlertDialog.Builder(activity)
@@ -135,7 +163,8 @@ final class SleepMode {
             long end = Math.min(windowEnd, now + MAX_DURATION);
             prefs(a).edit().putLong("start", now).putLong("end", end)
                     .putLong("elapsed_end", android.os.SystemClock.elapsedRealtime() + end - now)
-                    .putInt("boot", boot(a)).putBoolean("blocking", consented).apply();
+                    .putInt("boot", boot(a)).putBoolean("blocking", consented)
+                    .putBoolean("immediate", false).apply();
             ReminderRecord.finish(a, "bedtime-" + now, action, ReminderRecord.KIND_BEDTIME,
                     now, now, "准备睡觉（非实际入睡）");
             String message = consented
@@ -178,7 +207,7 @@ final class SleepMode {
                     openSettings(a);
                 } else {
                     prefs(a).edit().putBoolean("consent", false)
-                            .putBoolean("blocking", false).apply();
+                            .putBoolean("blocking", false).putBoolean("immediate", false).apply();
                     AppWatchService.refreshSleep();
                     a.recreate();
                 }

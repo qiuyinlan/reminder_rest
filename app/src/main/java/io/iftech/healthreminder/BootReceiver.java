@@ -12,7 +12,8 @@ public final class BootReceiver extends BroadcastReceiver {
                 + (intent == null ? "unknown event" : intent.getAction()));
         if (intent != null && Intent.ACTION_BOOT_COMPLETED.equals(intent.getAction())) {
             // Do not silently resume a bedtime restriction after reboot.
-            SleepMode.prefs(context).edit().remove("start").remove("end").putBoolean("blocking", false).apply();
+            SleepMode.prefs(context).edit().remove("start").remove("end")
+                    .remove("immediate").putBoolean("blocking", false).apply();
             RestMode.clear(context);
         }
         AppWatchService.refreshSleep();

@@ -107,6 +107,14 @@ public final class ReminderReceiver extends BroadcastReceiver {
             ReminderSettings.deleteRule(context, ruleId);
             return;
         }
+        // 睡眠到点自动进入拦截：即使息屏没开「息屏闹钟」也要生效，
+        // 否则 22:00 息屏时闹钟被暂停，亮屏后固定时间规则会直接跳到明天。
+        if (rule.id == ReminderSettings.ROUTINE_SLEEP_ID && SleepMode.autoStart(context)) {
+            scheduleNextSafely(context, rule.id);
+            ReminderDebug.note(context, "睡眠开始时间到，自动进入拦截");
+            Log.i(TAG, "auto sleep block started rule=" + rule.id);
+            return;
+        }
         if (!rule.isRestModule() && shouldSkipWhileScreenOff(context)) {
             Log.i(TAG, "rule skipped while screen is off; pausing schedule rule=" + ruleId);
             ReminderScheduler.pauseForScreenOff(context);
