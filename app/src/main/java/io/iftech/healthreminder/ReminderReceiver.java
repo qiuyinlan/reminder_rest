@@ -28,6 +28,8 @@ public final class ReminderReceiver extends BroadcastReceiver {
     private static final String CHANNEL_ID = "health_breaks_v3";
     private static final String ACTION_STOP_ALARM_VIBRATION = "io.iftech.healthreminder.STOP_ALARM_VIBRATION";
     private static final String TAG = "HealthReminderAlarm";
+    private static final long SLEEP_NAG_INTERVAL_MS = 5 * 60_000L;
+    private static final int SLEEP_NAG_INTERVAL_MINUTES = 5;
     @Override
     public void onReceive(Context context, Intent intent) {
         if (intent != null && ACTION_STOP_ALARM_VIBRATION.equals(intent.getAction())) {
@@ -162,6 +164,16 @@ public final class ReminderReceiver extends BroadcastReceiver {
         }
     }
 
+    /** 睡前提醒没确认就每 5 分钟补响一次；确认进入睡眠会话或超出睡眠窗口后停止。 */
+    private static void scheduleSleepNag(Context context, ReminderSettings.Rule rule) {
+        long now = System.currentTimeMillis();
+        long end = SleepReminderWindow.endAt(context, now);
+        if (end <= 0 || SleepMode.active(context)) return;
+        if (now + SLEEP_NAG_INTERVAL_MS >= end) return;
+        ReminderScheduler.scheduleSnooze(context, SLEEP_NAG_INTERVAL_MINUTES, rule.title, rule.id);
+        ReminderDebug.note(context, "睡眠提醒未确认，5 分钟后再补响");
+    }
+
     private static boolean hasEnabledRule(Context context, int ruleId, String action) {
         for (ReminderSettings.Rule rule : ReminderSettings.scheduledRules(context)) {
             if (!ReminderSettings.active(context, rule)) continue;
@@ -213,7 +225,10 @@ public final class ReminderReceiver extends BroadcastReceiver {
                     + " 当前规则=" + currentRule.title + "，以当前规则为准");
             action = currentRule.title;
         }
-        if (ruleId == ReminderSettings.ROUTINE_SLEEP_ID) SleepReminderWindow.watch(context);
+        if (ruleId == ReminderSettings.ROUTINE_SLEEP_ID) {
+            SleepReminderWindow.watch(context);
+            scheduleSleepNag(context, currentRule);
+        }
         if (currentRule.isRestModule() && AppWatchService.connected()) {
             RestMode.start(context, currentRule.title, RestMode.durationMinutes(context, currentRule.id));
             ReminderOverlayWindow.dismiss(context);
