@@ -72,27 +72,36 @@ public final class CompanionLandingActivity extends Activity {
 
         LinearLayout illustration = new LinearLayout(this);
         illustration.setGravity(Gravity.CENTER);
-        illustration.setBackground(FormKit.round(this, UiPalette.SOFT, 18));
+        illustration.setBackground(FormKit.round(this,
+                UiPalette.blend(UiPalette.PAGE, UiPalette.SOFT, 0.32f), 20));
         mascot = new ImageView(this);
         mascot.setScaleType(ImageView.ScaleType.FIT_CENTER);
         mascot.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        illustration.addView(mascot, new LinearLayout.LayoutParams(dp(188), dp(196)));
-        LinearLayout.LayoutParams artwork = new LinearLayout.LayoutParams(-1, dp(208));
-        artwork.topMargin = dp(14);
+        illustration.addView(mascot, new LinearLayout.LayoutParams(dp(158), dp(166)));
+        LinearLayout.LayoutParams artwork = new LinearLayout.LayoutParams(-1, dp(176));
+        artwork.topMargin = dp(18);
         content.addView(illustration, artwork);
         breatheX = breathe(View.SCALE_X);
         breatheY = breathe(View.SCALE_Y);
 
         duration = FormKit.timeField(this, "专注时长", minutes + " 分钟");
-        duration.setBackground(FormKit.round(this, Color.WHITE, 14));
+        duration.setBackground(null);
         duration.setMinimumHeight(dp(48));
         duration.setOnClickListener(v -> FocusControls.pickMinutes(this, minutes, "确定", picked -> {
             minutes = picked;
             refresh();
         }));
+        LinearLayout options = column();
+        options.setBackground(FormKit.round(this, Color.WHITE, 16));
         LinearLayout.LayoutParams timeParams = new LinearLayout.LayoutParams(-1, -2);
-        timeParams.topMargin = dp(14);
-        content.addView(duration, timeParams);
+        timeParams.topMargin = dp(16);
+        content.addView(options, timeParams);
+        options.addView(duration, new LinearLayout.LayoutParams(-1, -2));
+        View divider = new View(this);
+        divider.setBackgroundColor(UiPalette.hairline());
+        LinearLayout.LayoutParams line = new LinearLayout.LayoutParams(-1, dp(1));
+        line.setMargins(dp(12), 0, dp(12), 0);
+        options.addView(divider, line);
         subjectButton = FormKit.text(this, subject.label(), 14, UiPalette.ACCENT, true);
         subjectButton.setMinHeight(dp(44));
         subjectButton.setGravity(Gravity.CENTER_VERTICAL);
@@ -102,7 +111,7 @@ public final class CompanionLandingActivity extends Activity {
             subject = picked;
             refresh();
         }));
-        content.addView(subjectButton);
+        options.addView(subjectButton, new LinearLayout.LayoutParams(-1, -2));
 
         detail = FormKit.text(this, "", 13, UiPalette.MUTED, false);
         detail.setGravity(Gravity.CENTER);
@@ -168,6 +177,7 @@ public final class CompanionLandingActivity extends Activity {
         duration.setVisibility(focus && !running ? View.VISIBLE : View.GONE);
         subjectButton.setVisibility(focus && !running ? View.VISIBLE : View.GONE);
         subjectButton.setText(subject.label());
+        ((View) duration.getParent()).setVisibility(focus && !running ? View.VISIBLE : View.GONE);
         FormKit.updateTimeField(duration, minutes + " 分钟");
         detail.setText(running ? "陪伴进行中"
                 : focus ? "切换应用时会显示专注霸屏，到时自动结束。" : "切到后台也会继续陪伴。");

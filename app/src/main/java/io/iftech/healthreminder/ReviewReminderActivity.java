@@ -69,7 +69,7 @@ public final class ReviewReminderActivity extends Activity {
         final TextView doneToggle = text("完成", 10,
                 ReviewStore.includeDoneInCopy(this) ? UiPalette.ACCENT : UiPalette.MUTED, true);
         doneToggle.setGravity(Gravity.CENTER);
-        doneToggle.setPadding(dp(11), dp(3), dp(11), dp(3));
+        doneToggle.setPadding(dp(10), dp(4), dp(10), dp(4));
         doneToggle.setContentDescription("在复盘时间线里显示今天完成的任务和微习惯");
         doneToggle.setBackground(donePill(ReviewStore.includeDoneInCopy(this)));
         doneToggle.setOnClickListener(v -> {

@@ -420,7 +420,7 @@ public final class StatsActivity extends Activity {
 
         LinearLayout header = new LinearLayout(this);
         header.setOrientation(LinearLayout.VERTICAL);
-        header.setPadding(dp(20), dp(10), dp(20), dp(16));
+        header.setPadding(dp(16), dp(12), dp(16), dp(12));
         header.setBackground(headerBackground());
         LinearLayout titleRow = new LinearLayout(this);
         titleRow.setGravity(Gravity.CENTER_VERTICAL);

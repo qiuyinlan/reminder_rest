@@ -38,30 +38,41 @@ public final class CompanionActivity extends Activity {
     private TextView subjectLabel;
     private boolean focusMode;
     private boolean awaitingStart;
+    private long launchTime;
+    private long startWaitUntil;
+    private FocusDeadline launchDeadline;
     private final java.util.ArrayList<TextView> soundOptions = new java.util.ArrayList<>();
     private ObjectAnimator breatheX;
     private ObjectAnimator breatheY;
     private final Runnable ticker = new Runnable() {
         @Override public void run() {
-            if (!CompanionAudioService.hasActiveSession(CompanionActivity.this)) {
-                if (awaitingStart) {
-                    awaitingStart = false;
-                    handler.postDelayed(this, 1000);
-                } else {
-                    finish();
-                }
-                return;
+            if (CompanionAudioService.hasActiveSession(CompanionActivity.this)) {
+                awaitingStart = false;
+                renderClock();
+                handler.postDelayed(this, 1000);
+            } else if (awaitingStart
+                    && android.os.SystemClock.elapsedRealtime() < startWaitUntil) {
+                renderClock();
+                handler.postDelayed(this, 80);
+            } else {
+                if (awaitingStart) android.widget.Toast.makeText(CompanionActivity.this,
+                        "陪伴未能开始，请重试", android.widget.Toast.LENGTH_SHORT).show();
+                finish();
             }
-            awaitingStart = false;
-            long now = System.currentTimeMillis();
-            long started = CompanionAudioService.startedAt(CompanionActivity.this);
-            currentTime.setText(new java.text.SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(now));
-            FocusDeadline deadline = CompanionAudioService.focusDeadline(CompanionActivity.this);
-            timer.setText(deadline == null ? formatDuration(Math.max(0, now - started) / 1000)
-                    : "还剩 " + clockText((deadline.remaining(CompanionActivity.this) + 999) / 1000));
-            handler.postDelayed(this, 1000);
         }
     };
+
+    private void renderClock() {
+        long now = System.currentTimeMillis();
+        long started = CompanionAudioService.startedAt(this);
+        currentTime.setText("现在 " + new java.text.SimpleDateFormat("HH:mm", Locale.getDefault()).format(now));
+        FocusDeadline deadline = started > 0 ? CompanionAudioService.focusDeadline(this) : launchDeadline;
+        if (deadline == null) {
+            timer.setText(formatDuration(Math.max(0, now - (started > 0 ? started : launchTime)) / 1000));
+        } else {
+            timer.setText("还剩 " + clockText((deadline.remaining(this) + 999) / 1000));
+        }
+    }
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -75,6 +86,11 @@ public final class CompanionActivity extends Activity {
         int focusMinutes = getIntent().getIntExtra(CompanionAudioService.EXTRA_FOCUS_MINUTES, 0);
         getIntent().removeExtra(CompanionAudioService.EXTRA_FOCUS_MINUTES);
         focusMode = existingSession ? CompanionAudioService.isFocusSession(this) : focusMinutes > 0;
+        launchTime = System.currentTimeMillis();
+        startWaitUntil = android.os.SystemClock.elapsedRealtime() + 3000;
+        if (awaitingStart && focusMinutes > 0) {
+            launchDeadline = FocusDeadline.start(this, launchTime, focusMinutes);
+        }
         if (focusMode) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         if (focusMode) hideSystemBars();
         Intent service = new Intent(this, CompanionAudioService.class)
@@ -121,12 +137,14 @@ public final class CompanionActivity extends Activity {
         LinearLayout content = new LinearLayout(this);
         content.setGravity(Gravity.CENTER_HORIZONTAL);
         content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(dp(24), dp(8), dp(24), dp(28));
+        content.setPadding(dp(20), dp(10), dp(20), dp(16));
         android.widget.ScrollView scroll = new android.widget.ScrollView(this);
         scroll.setFillViewport(true);
         scroll.setVerticalScrollBarEnabled(false);
         scroll.addView(content, new android.widget.ScrollView.LayoutParams(-1, -2));
-        root.addView(scroll, new FrameLayout.LayoutParams(-1, -1));
+        FrameLayout.LayoutParams scrollParams = new FrameLayout.LayoutParams(-1, -1);
+        scrollParams.bottomMargin = dp(76);
+        root.addView(scroll, scrollParams);
 
         TextView title = text(focusMode ? "专注陪伴" : "轻松陪伴", 22, INK, true);
         title.setGravity(Gravity.CENTER_VERTICAL);
@@ -140,10 +158,10 @@ public final class CompanionActivity extends Activity {
         face.setScaleType(ImageView.ScaleType.FIT_CENTER);
         face.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         FrameLayout faceStage = new FrameLayout(this);
-        faceStage.setBackground(round(MINT_LIGHT, 18));
-        FrameLayout.LayoutParams faceParams = new FrameLayout.LayoutParams(dp(176), dp(186), Gravity.CENTER);
+        faceStage.setBackground(round(UiPalette.blend(UiPalette.PAGE, UiPalette.SOFT, 0.32f), 20));
+        FrameLayout.LayoutParams faceParams = new FrameLayout.LayoutParams(dp(152), dp(160), Gravity.CENTER);
         faceStage.addView(face, faceParams);
-        LinearLayout.LayoutParams faceStageParams = new LinearLayout.LayoutParams(-1, dp(204));
+        LinearLayout.LayoutParams faceStageParams = new LinearLayout.LayoutParams(-1, dp(170));
         faceStageParams.topMargin = dp(12);
         content.addView(faceStage, faceStageParams);
         breatheX = ObjectAnimator.ofFloat(face, View.SCALE_X, 1f, 1.1f, 1f);
@@ -157,43 +175,29 @@ public final class CompanionActivity extends Activity {
         breatheY.setInterpolator(new android.view.animation.AccelerateDecelerateInterpolator());
         breatheY.start();
 
-        TextView breatheHint = text(focusMode ? "专注进行中" : "吸气 · 呼气", 15, INK, true);
-        breatheHint.setGravity(Gravity.CENTER);
-        breatheHint.setPadding(dp(16), dp(8), dp(16), dp(8));
-        breatheHint.setBackground(round(MINT_LIGHT, 14));
-        LinearLayout.LayoutParams breatheHintParams = new LinearLayout.LayoutParams(-2, -2);
-        breatheHintParams.topMargin = dp(16);
-        breatheHintParams.bottomMargin = dp(12);
-        content.addView(breatheHint, breatheHintParams);
-
         LinearLayout clockPanel = new LinearLayout(this);
         clockPanel.setOrientation(LinearLayout.VERTICAL);
         clockPanel.setGravity(Gravity.CENTER);
-        clockPanel.setPadding(dp(24), dp(14), dp(24), dp(14));
-        clockPanel.setBackground(round(Color.WHITE, 18));
-        clockPanel.setElevation(dp(1));
-        TextView clockLabel = text("现在", 12, MUTED, false);
-        clockPanel.addView(clockLabel);
-        clockLabel.setTextColor(MUTED);
-        currentTime = text("--:--:--", focusMode ? 21 : 40, INK, true);
-        currentTime.setTextColor(INK);
-        currentTime.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        currentTime.setGravity(Gravity.CENTER);
-        clockPanel.addView(currentTime);
-        timer = text(focusMode ? "还剩 --:--:--" : "已陪伴 00:00:00",
-                focusMode ? 26 : 14, focusMode ? INK : MUTED, true);
+        clockPanel.setPadding(dp(12), dp(22), dp(12), dp(18));
+        timer = text("", focusMode ? 28 : 25, INK, true);
         timer.setGravity(Gravity.CENTER);
-        timer.setPadding(0, dp(3), 0, 0);
         clockPanel.addView(timer);
-        LinearLayout.LayoutParams clockParams = new LinearLayout.LayoutParams(-1, -2);
-        clockParams.setMargins(dp(22), dp(4), dp(22), 0);
-        content.addView(clockPanel, clockParams);
+        currentTime = text("", 12, MUTED, false);
+        currentTime.setGravity(Gravity.CENTER);
+        currentTime.setPadding(0, dp(7), 0, 0);
+        clockPanel.addView(currentTime);
+        renderClock();
+        content.addView(clockPanel, new LinearLayout.LayoutParams(-1, -2));
         if (focusMode) {
             CompanionSubject initial = awaitingStart ? CompanionSubject.read(getIntent())
                     : CompanionAudioService.subject(this);
             subjectLabel = text(initial.label(), 14, ACCENT, true);
-            subjectLabel.setGravity(Gravity.CENTER);
-            subjectLabel.setMinHeight(dp(44));
+            subjectLabel.setGravity(Gravity.CENTER_VERTICAL);
+            subjectLabel.setMinHeight(dp(48));
+            subjectLabel.setPadding(dp(2), dp(8), dp(10), dp(8));
+            subjectLabel.setCompoundDrawablesRelativeWithIntrinsicBounds(0, 0, android.R.drawable.ic_menu_edit, 0);
+            subjectLabel.setCompoundDrawablePadding(dp(8));
+            subjectLabel.setCompoundDrawableTintList(android.content.res.ColorStateList.valueOf(MUTED));
             FormKit.pressFeedback(subjectLabel, 12);
             subjectLabel.setOnClickListener(v -> CompanionSubject.choose(this,
                     CompanionAudioService.subject(this), picked -> {
@@ -203,10 +207,13 @@ public final class CompanionActivity extends Activity {
                         }
                     }));
             content.addView(subjectLabel, new LinearLayout.LayoutParams(-1, -2));
+            View divider = new View(this);
+            divider.setBackgroundColor(UiPalette.hairline());
+            content.addView(divider, new LinearLayout.LayoutParams(-1, dp(1)));
         }
 
         TextView soundLabel = text("环境音", 13, MUTED, true);
-        soundLabel.setPadding(dp(4), dp(14), 0, 0);
+        soundLabel.setPadding(dp(2), dp(20), 0, 0);
         content.addView(soundLabel);
         soundLabel.setTextColor(MUTED);
         HorizontalScrollView soundScroll = new HorizontalScrollView(this);
@@ -225,18 +232,15 @@ public final class CompanionActivity extends Activity {
         addSoundOption(soundPicker, "风吹树叶", "trees");
         updateSoundOptions();
 
-        View spacer = new View(this);
-        content.addView(spacer, new LinearLayout.LayoutParams(1, 0, 1));
-
         TextView end = text("结束陪伴", 16, Color.WHITE, true);
         end.setGravity(Gravity.CENTER);
         end.setBackground(round(ACCENT, 16));
         FormKit.pressFeedback(end, 16);
         end.setElevation(dp(1));
         end.setOnClickListener(v -> endSession());
-        LinearLayout.LayoutParams endParams = new LinearLayout.LayoutParams(-1, dp(54));
-        endParams.bottomMargin = dp(8);
-        content.addView(end, endParams);
+        FrameLayout.LayoutParams endParams = new FrameLayout.LayoutParams(-1, dp(48), Gravity.BOTTOM);
+        endParams.setMargins(dp(20), 0, dp(20), dp(14));
+        root.addView(end, endParams);
 
         musicButton = text("♫", 22, MUTED, true);
         musicButton.setGravity(Gravity.CENTER);
@@ -253,7 +257,7 @@ public final class CompanionActivity extends Activity {
                     .putExtra(CompanionAudioService.EXTRA_MUSIC_PLAYING, play));
         });
         FrameLayout.LayoutParams musicParams = new FrameLayout.LayoutParams(dp(48), dp(48), Gravity.TOP | Gravity.RIGHT);
-        musicParams.setMargins(0, dp(8), dp(24), 0);
+        musicParams.setMargins(0, dp(10), dp(20), 0);
         root.addView(musicButton, musicParams);
         setContentView(root);
     }
@@ -263,7 +267,7 @@ public final class CompanionActivity extends Activity {
         option.setGravity(Gravity.CENTER);
         option.setMinWidth(dp(72));
         option.setPadding(dp(14), 0, dp(14), 0);
-        option.setBackground(round(Color.WHITE, 12));
+        FormKit.pressFeedback(option, 12);
         option.setOnClickListener(v -> {
             if (id.equals(CompanionAudioService.selectedSound(this))) return;
             CompanionAudioService.selectSound(this, id);
@@ -285,7 +289,7 @@ public final class CompanionActivity extends Activity {
         for (int i = 0; i < soundOptions.size(); i++) {
             boolean active = ids[i].equals(selected);
             soundOptions.get(i).setTextColor(active ? ACCENT : MUTED);
-            soundOptions.get(i).setBackground(round(active ? MINT_LIGHT : Color.WHITE, 12));
+            soundOptions.get(i).setBackground(round(active ? UiPalette.PALE : Color.TRANSPARENT, 12));
         }
     }
 

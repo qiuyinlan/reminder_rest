@@ -144,7 +144,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
         FormKit.pressFeedback(settingsButton, 18);
         settingsButton.setPadding(dp(12), dp(7), dp(12), dp(7));
         settingsButton.setBackground(outline(UiPalette.SOFT, UiPalette.BORDER, 18));
-        settingsButton.setElevation(dp(1));
+        settingsButton.setElevation(0);
         settingsButton.setContentDescription("设置");
         settingsButton.setOnClickListener(v -> startActivity(new Intent(this, SettingsActivity.class)));
         top.addView(settingsButton);
@@ -310,7 +310,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
                                     List<ReminderSettings.Rule> rules, String emptyText,
                                     boolean showManage) {
         LinearLayout sectionHead = row();
-        sectionHead.setPadding(0, dp(22), 0, dp(10));
+        sectionHead.setPadding(0, dp(24), 0, dp(8));
         TextView sectionTitle = label(title, 18, INK, true);
         sectionTitle.setLetterSpacing(0.02f);
         sectionHead.addView(sectionTitle, new LinearLayout.LayoutParams(0, -2, 1));

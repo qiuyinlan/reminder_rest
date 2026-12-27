@@ -35,7 +35,7 @@ final class BottomNavigationBar {
         bar.setGravity(Gravity.CENTER);
         bar.setOrientation(LinearLayout.HORIZONTAL);
         bar.setBackground(barBackground(activity));
-        bar.setElevation(dp(activity, 6));
+        bar.setElevation(dp(activity, 2));
         for (int i = 0; i < LABELS.length; i++) {
             final int index = i;
             boolean active = i == selected;

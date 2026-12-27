@@ -76,7 +76,7 @@ public final class RecordsActivity extends Activity {
 
         timer = row();
         timer.setPadding(dp(8), dp(2), dp(8), dp(2));
-        timer.setBackground(FormKit.round(this, UiPalette.PALE, 14));
+        timer.setBackground(FormKit.round(this, android.graphics.Color.WHITE, 14));
         LinearLayout.LayoutParams timerSize = new LinearLayout.LayoutParams(-1, -2);
         timerSize.setMargins(dp(16), 0, dp(16), dp(8));
         page.addView(timer, timerSize);
@@ -293,7 +293,7 @@ public final class RecordsActivity extends Activity {
         group.setPadding(dp(12), dp(12), dp(12), dp(10));
         group.setBackground(FormKit.round(this, android.graphics.Color.WHITE, 16));
         LinearLayout.LayoutParams groupParams = new LinearLayout.LayoutParams(-1, -2);
-        groupParams.topMargin = dp(10);
+        groupParams.topMargin = dp(16);
         content.addView(group, groupParams);
 
         TextView heading = FormKit.text(this, ReviewDialogs.friendlyDay(key), 14, UiPalette.MUTED, true);
@@ -414,7 +414,7 @@ public final class RecordsActivity extends Activity {
         boolean interval = item.until > item.at;
         LinearLayout line = row();
         line.setGravity(Gravity.TOP);
-        line.setPadding(0, dp(4), 0, dp(4));
+        line.setPadding(0, dp(interval ? 5 : 3), 0, dp(interval ? 5 : 3));
         content.addView(line, new LinearLayout.LayoutParams(-1, -2));
 
         TextView time = FormKit.text(this, interval ? item.time().replace('–', '\n') : item.time(),
@@ -423,18 +423,21 @@ public final class RecordsActivity extends Activity {
         line.addView(time, new LinearLayout.LayoutParams(dp(44), -2));
         TextView title = FormKit.text(this, item.text(), 13, UiPalette.INK, false);
         if (interval) {
-            int kind = UiPalette.colorKind(item.span.color, item.span.title);
-            title.setBackground(FormKit.round(this, UiPalette.categoryCard(kind), 8));
-            title.setPadding(dp(8), dp(6), dp(8), dp(6));
+            title.setPadding(dp(8), dp(8), dp(8), dp(8));
         } else {
             title.setPadding(0, dp(4), 0, dp(4));
         }
         if (interval) {
             LinearLayout card = row();
             int kind = UiPalette.colorKind(item.span.color, item.span.title);
-            title.setBackground(null);
             title.setTypeface(null, android.graphics.Typeface.BOLD);
-            card.setBackground(FormKit.round(this, UiPalette.categoryCard(kind), 8));
+            card.setBackground(FormKit.round(this,
+                    UiPalette.blend(UiPalette.SURFACE, UiPalette.categoryFill(kind), 0.26f), 9));
+            android.view.View colorMark = new android.view.View(this);
+            colorMark.setBackground(FormKit.round(this, UiPalette.categoryStroke(kind), 2));
+            LinearLayout.LayoutParams mark = new LinearLayout.LayoutParams(dp(3), dp(20));
+            mark.leftMargin = dp(5);
+            card.addView(colorMark, mark);
             card.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
             TextView duration = FormKit.text(this, shortDuration(item.until - item.at),
                     11, UiPalette.MUTED, false);

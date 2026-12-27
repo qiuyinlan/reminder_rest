@@ -160,7 +160,7 @@ final class FormKit {
         LinearLayout group = new LinearLayout(context);
         group.setOrientation(LinearLayout.HORIZONTAL);
         group.setPadding(dp(context, 5), dp(context, 4), dp(context, 5), dp(context, 4));
-        group.setBackground(round(context, UiPalette.PALE, 12));
+        group.setBackground(round(context, UiPalette.blend(UiPalette.SURFACE, UiPalette.PALE, 0.65f), 12));
         return group;
     }
 

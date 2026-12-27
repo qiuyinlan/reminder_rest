@@ -723,7 +723,7 @@ public final class TaskActivity extends Activity {
     private View buildHeader(int done, int total) {
         LinearLayout header = new LinearLayout(this);
         header.setOrientation(LinearLayout.VERTICAL);
-        header.setPadding(dp(20), dp(14), dp(20), dp(14));
+        header.setPadding(dp(16), dp(16), dp(16), dp(12));
 
         // 头部用一层极淡的渐变，把标题从页面背景里托起来
         GradientDrawable headBg = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
@@ -812,7 +812,7 @@ public final class TaskActivity extends Activity {
             activeTimer.setMaxLines(2);
             activeTimer.setEllipsize(TextUtils.TruncateAt.END);
             activeTimer.setPadding(dp(12), dp(6), dp(12), dp(6));
-            activeTimer.setBackground(FormKit.round(this, UiPalette.PALE, 12));
+            activeTimer.setBackground(FormKit.round(this, Color.WHITE, 12));
             FormKit.pressFeedback(activeTimer, 12);
             activeTimer.setOnClickListener(v -> startActivity(new Intent(this, RecordsActivity.class)));
             LinearLayout.LayoutParams timerParams = new LinearLayout.LayoutParams(-1, -2);

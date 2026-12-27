@@ -26,7 +26,8 @@ final class TimelineTimeWheel extends LinearLayout {
         super(context);
         setOrientation(VERTICAL);
         setPadding(dp(4), dp(6), dp(4), dp(4));
-        setBackground(FormKit.round(context, UiPalette.PALE, 12));
+        setBackground(FormKit.round(context,
+                UiPalette.blend(UiPalette.SURFACE, UiPalette.PALE, 0.42f), 12));
         label = FormKit.text(context, title, 12, UiPalette.MUTED, true);
         label.setGravity(Gravity.CENTER);
         addView(label, new LayoutParams(-1, -2));
