@@ -1,7 +1,7 @@
 {
-    "versionCode": 319,
-    "versionName": "0.3.0-beta308",
-    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta308/rest-bean.apk",
-    "sha256": "98cc5370aea3054166e466478ca9bfc9061ec83dd03d1cf23ef489724d3c63ff",
-    "notes": "时间轴按日期分组，空闲段可接续补录，底部编辑面板内可滚动调整起止时间。专注陪伴可选填事项并写入时间轴，同时修复通知误触发霸屏和返回专注。"
+    "versionCode": 320,
+    "versionName": "0.3.0-beta309",
+    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta309/rest-bean.apk",
+    "sha256": "9b7f493a4bf8ab61269a3e0821d2bbd778122eecae12ae6bc97afd21ab5f0d8c",
+    "notes": "专注打开即显示倒计时，事项选择直接列出未完成的待办。调整陪伴、记录和设置的布局，减少相邻色块。"
 }
