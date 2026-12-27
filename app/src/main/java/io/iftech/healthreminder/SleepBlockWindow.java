@@ -2,7 +2,6 @@ package io.iftech.healthreminder;
 
 import android.app.Activity;
 import android.content.Context;
-import android.content.Intent;
 import android.os.SystemClock;
 import android.util.Log;
 import android.widget.Toast;
@@ -42,7 +41,7 @@ final class SleepBlockWindow {
         show(title == null || title.trim().isEmpty() ? "该休息一下了" : title.trim(), end);
     }
 
-    void showFocus(String task, long millis, Class<? extends Activity> destination) {
+    void showFocus(String task, long millis, Class<? extends Activity> destination, Runnable reopen) {
         if (millis <= 0) {
             hide();
             return;
@@ -51,15 +50,15 @@ final class SleepBlockWindow {
         long seconds = (millis + 999) / 1000;
         String remaining = String.format(java.util.Locale.getDefault(), "还剩 %02d:%02d",
                 seconds / 60, seconds % 60);
-        show("专注进行中", task, remaining, destination);
+        show("专注进行中", task, remaining, destination, reopen);
     }
 
     private void show(String titleText, long end) {
-        show(titleText, "", android.text.format.DateFormat.format("HH:mm", end) + " 自动结束", null);
+        show(titleText, "", android.text.format.DateFormat.format("HH:mm", end) + " 自动结束", null, null);
     }
 
     private void show(String titleText, String detail, String remaining,
-                      Class<? extends Activity> destination) {
+                      Class<? extends Activity> destination, Runnable reopen) {
         if (focusDestination != destination) hide();
         if (view != null) {
             titleLabel.setText(titleText);
@@ -105,16 +104,7 @@ final class SleepBlockWindow {
             LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(-2, -2);
             size.topMargin = padding;
             root.addView(back, size);
-            back.setOnClickListener(v -> {
-                try {
-                    context.startActivity(new Intent(context, destination)
-                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP
-                                    | Intent.FLAG_ACTIVITY_SINGLE_TOP));
-                } catch (RuntimeException e) {
-                    Toast.makeText(context, "请从桌面返回应用", Toast.LENGTH_SHORT).show();
-                    Log.w("SleepBlock", "Unable to open focus activity", e);
-                }
-            });
+            back.setOnClickListener(v -> reopen.run());
         }
         WindowManager.LayoutParams params = new WindowManager.LayoutParams(-1, -1,
                 WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,

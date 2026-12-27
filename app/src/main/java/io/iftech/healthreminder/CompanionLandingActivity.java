@@ -24,6 +24,8 @@ public final class CompanionLandingActivity extends Activity {
     private TextView focusOption;
     private LinearLayout duration;
     private TextView detail;
+    private TextView subjectButton;
+    private CompanionSubject subject = CompanionSubject.EMPTY;
     private TextView start;
     private ImageView mascot;
 
@@ -33,6 +35,8 @@ public final class CompanionLandingActivity extends Activity {
         if (state != null) {
             focusMode = state.getBoolean("focus");
             minutes = state.getInt("minutes", FocusControls.DEFAULT_MINUTES);
+            subject = new CompanionSubject(state.getString("subject"), state.getInt("source", -1),
+                    state.getInt("color", -1));
         }
 
         LinearLayout screen = column();
@@ -89,6 +93,16 @@ public final class CompanionLandingActivity extends Activity {
         LinearLayout.LayoutParams timeParams = new LinearLayout.LayoutParams(-1, -2);
         timeParams.topMargin = dp(14);
         content.addView(duration, timeParams);
+        subjectButton = FormKit.text(this, subject.label(), 14, UiPalette.ACCENT, true);
+        subjectButton.setMinHeight(dp(44));
+        subjectButton.setGravity(Gravity.CENTER_VERTICAL);
+        subjectButton.setPadding(dp(12), 0, dp(12), 0);
+        FormKit.pressFeedback(subjectButton, 12);
+        subjectButton.setOnClickListener(v -> CompanionSubject.choose(this, subject, picked -> {
+            subject = picked;
+            refresh();
+        }));
+        content.addView(subjectButton);
 
         detail = FormKit.text(this, "", 13, UiPalette.MUTED, false);
         detail.setGravity(Gravity.CENTER);
@@ -137,6 +151,9 @@ public final class CompanionLandingActivity extends Activity {
     @Override protected void onSaveInstanceState(Bundle state) {
         state.putBoolean("focus", focusMode);
         state.putInt("minutes", minutes);
+        state.putString("subject", subject.title);
+        state.putInt("source", subject.source);
+        state.putInt("color", subject.color);
         super.onSaveInstanceState(state);
     }
 
@@ -149,6 +166,8 @@ public final class CompanionLandingActivity extends Activity {
         focusOption.setEnabled(!running);
         mascot.setImageResource(focus ? R.drawable.companion_reading : R.drawable.beans_relax);
         duration.setVisibility(focus && !running ? View.VISIBLE : View.GONE);
+        subjectButton.setVisibility(focus && !running ? View.VISIBLE : View.GONE);
+        subjectButton.setText(subject.label());
         FormKit.updateTimeField(duration, minutes + " 分钟");
         detail.setText(running ? "陪伴进行中"
                 : focus ? "切换应用时会显示专注霸屏，到时自动结束。" : "切到后台也会继续陪伴。");
@@ -175,6 +194,7 @@ public final class CompanionLandingActivity extends Activity {
                 if (!FocusControls.requireAccess(this)) return;
             }
             intent.putExtra(CompanionAudioService.EXTRA_FOCUS_MINUTES, focusMode ? minutes : 0);
+            if (focusMode) subject.put(intent);
         }
         startActivity(intent);
     }

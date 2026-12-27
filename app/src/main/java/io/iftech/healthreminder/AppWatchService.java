@@ -1,7 +1,11 @@
 package io.iftech.healthreminder;
 
 import android.accessibilityservice.AccessibilityService;
+import android.app.Activity;
 import android.app.KeyguardManager;
+import android.content.ComponentName;
+import android.content.pm.PackageManager;
+import android.widget.Toast;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
@@ -18,6 +22,7 @@ public final class AppWatchService extends AccessibilityService {
     private static AppWatchService instance;
     private String lastBlocked;
     private String foreground;
+    private long foregroundGeneration;
     private SleepBlockWindow sleepWindow;
     private final Set<String> essential = new HashSet<>();
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -41,6 +46,14 @@ public final class AppWatchService extends AccessibilityService {
         }
     };
     static boolean connected() { return instance != null; }
+
+    static void focusActivityVisible() {
+        AppWatchService service = instance;
+        if (service == null) return;
+        service.foreground = service.getPackageName();
+        service.foregroundGeneration++;
+        refreshSleep();
+    }
     static void refreshSleep() {
         if (instance != null) {
             instance.handler.removeCallbacks(instance.tick);
@@ -111,11 +124,15 @@ public final class AppWatchService extends AccessibilityService {
                 return;
             }
             if (timer != null && timer.focus != null) {
-                sleepWindow.showFocus(timer.title, timer.focus.remaining(this), RecordsActivity.class);
+                sleepWindow.showFocus(timer.title, timer.focus.remaining(this), RecordsActivity.class,
+                        () -> returnToFocus(RecordsActivity.class));
                 return;
             }
             if (companion != null && companion.remaining(this) > 0) {
-                sleepWindow.showFocus("专注陪伴", companion.remaining(this), CompanionActivity.class);
+                String title = CompanionAudioService.subject(this).title;
+                sleepWindow.showFocus(title.isEmpty() ? "专注陪伴" : title,
+                        companion.remaining(this), CompanionActivity.class,
+                        () -> returnToFocus(CompanionActivity.class));
                 return;
             }
         }
@@ -129,12 +146,14 @@ public final class AppWatchService extends AccessibilityService {
         // Our accessibility overlay must not replace the underlying app identity.
         if (packageName.equals(getPackageName()) && (event.getClassName() == null
                 || !event.getClassName().toString().startsWith(getPackageName() + "."))) return;
-        foreground = packageName;
-        refreshSleep();
         ActivityTimeStore.Span timer = ActivityTimeStore.running(this);
-        if (SleepMode.blocking(this) || RestMode.blocking(this)
-                || (timer != null && timer.focus != null)
-                || CompanionAudioService.blocking(this) || !interactive()) {
+        boolean focus = (timer != null && timer.focus != null) || CompanionAudioService.blocking(this);
+        // Heads-up notifications, popup windows and the accessibility overlay are not app switches.
+        if (focus && !isActivityWindow(packageName, event.getClassName())) return;
+        foreground = packageName;
+        foregroundGeneration++;
+        refreshSleep();
+        if (SleepMode.blocking(this) || RestMode.blocking(this) || focus || !interactive()) {
             lastBlocked = null;
             return;
         }
@@ -156,6 +175,37 @@ public final class AppWatchService extends AccessibilityService {
                 .putExtra("blocked_package", packageName);
         try { startActivity(overlay); } catch (RuntimeException ignored) { lastBlocked = null; }
     }
+    private boolean isActivityWindow(String packageName, CharSequence className) {
+        if (className == null) return false;
+        try {
+            getPackageManager().getActivityInfo(new ComponentName(packageName, className.toString()), 0);
+            return true;
+        } catch (PackageManager.NameNotFoundException | SecurityException ignored) {
+            return false;
+        }
+    }
+
+    private void returnToFocus(Class<? extends Activity> target) {
+        String previous = foreground;
+        long attempt = ++foregroundGeneration;
+        foreground = null;
+        sleepWindow.hide();
+        Intent open = new Intent(this, target).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
+                | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        handler.post(() -> {
+            try {
+                startActivity(open);
+            } catch (RuntimeException e) {
+                Toast.makeText(this, "请从桌面打开应用，返回专注", Toast.LENGTH_SHORT).show();
+            }
+        });
+        handler.postDelayed(() -> {
+            if (foregroundGeneration != attempt || !interactive()) return;
+            foreground = previous;
+            refreshSleep();
+        }, 1500);
+    }
+
     @Override public void onInterrupt() { if (sleepWindow != null) sleepWindow.hide(); }
     @Override public boolean onUnbind(Intent intent) {
         cleanup();

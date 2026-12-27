@@ -35,6 +35,7 @@ public final class CompanionActivity extends Activity {
     private TextView currentTime;
     private TextView timer;
     private TextView musicButton;
+    private TextView subjectLabel;
     private boolean focusMode;
     private boolean awaitingStart;
     private final java.util.ArrayList<TextView> soundOptions = new java.util.ArrayList<>();
@@ -78,7 +79,10 @@ public final class CompanionActivity extends Activity {
         if (focusMode) hideSystemBars();
         Intent service = new Intent(this, CompanionAudioService.class)
                 .setAction(CompanionAudioService.ACTION_START);
-        if (awaitingStart) service.putExtra(CompanionAudioService.EXTRA_FOCUS_MINUTES, focusMinutes);
+        if (awaitingStart) {
+            service.putExtra(CompanionAudioService.EXTRA_FOCUS_MINUTES, focusMinutes);
+            CompanionSubject.read(getIntent()).put(service);
+        }
         startService(service);
         render();
     }
@@ -98,7 +102,10 @@ public final class CompanionActivity extends Activity {
 
     @Override public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
-        if (hasFocus && focusMode) hideSystemBars();
+        if (hasFocus) {
+            AppWatchService.focusActivityVisible();
+            if (focusMode) hideSystemBars();
+        }
     }
 
     @Override protected void onDestroy() {
@@ -181,6 +188,22 @@ public final class CompanionActivity extends Activity {
         LinearLayout.LayoutParams clockParams = new LinearLayout.LayoutParams(-1, -2);
         clockParams.setMargins(dp(22), dp(4), dp(22), 0);
         content.addView(clockPanel, clockParams);
+        if (focusMode) {
+            CompanionSubject initial = awaitingStart ? CompanionSubject.read(getIntent())
+                    : CompanionAudioService.subject(this);
+            subjectLabel = text(initial.label(), 14, ACCENT, true);
+            subjectLabel.setGravity(Gravity.CENTER);
+            subjectLabel.setMinHeight(dp(44));
+            FormKit.pressFeedback(subjectLabel, 12);
+            subjectLabel.setOnClickListener(v -> CompanionSubject.choose(this,
+                    CompanionAudioService.subject(this), picked -> {
+                        if (CompanionAudioService.updateSubject(this, picked)) {
+                            renderSubjectLabel();
+                            AppWatchService.refreshSleep();
+                        }
+                    }));
+            content.addView(subjectLabel, new LinearLayout.LayoutParams(-1, -2));
+        }
 
         TextView soundLabel = text("环境音", 13, MUTED, true);
         soundLabel.setPadding(dp(4), dp(14), 0, 0);
@@ -276,6 +299,10 @@ public final class CompanionActivity extends Activity {
         musicButton.setContentDescription((playing ? "暂停" : "播放") + sound);
     }
 
+    private void renderSubjectLabel() {
+        if (subjectLabel != null) subjectLabel.setText(CompanionAudioService.subject(this).label());
+    }
+
     private void endSession() {
         EditText note = FormKit.input(this, InputType.TYPE_CLASS_TEXT
                 | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
@@ -286,6 +313,20 @@ public final class CompanionActivity extends Activity {
         LinearLayout noteContainer = new LinearLayout(this);
         noteContainer.setOrientation(LinearLayout.VERTICAL);
         noteContainer.setPadding(dp(24), 0, dp(24), dp(8));
+        if (focusMode) {
+            TextView subject = text(CompanionAudioService.subject(this).label(), 14, ACCENT, true);
+            subject.setMinHeight(dp(44));
+            subject.setGravity(Gravity.CENTER_VERTICAL);
+            FormKit.pressFeedback(subject, 12);
+            subject.setOnClickListener(v -> CompanionSubject.choose(this,
+                    CompanionAudioService.subject(this), picked -> {
+                        if (CompanionAudioService.updateSubject(this, picked)) {
+                            subject.setText(picked.label());
+                            renderSubjectLabel();
+                        }
+                    }));
+            noteContainer.addView(subject, new LinearLayout.LayoutParams(-1, -2));
+        }
         noteContainer.addView(note, new LinearLayout.LayoutParams(-1, -2));
 
         AlertDialog confirmDialog = new AlertDialog.Builder(this)

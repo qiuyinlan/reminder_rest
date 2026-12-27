@@ -56,7 +56,10 @@ final class ActivityTimeStore {
         for (String key : prefs(context).getAll().keySet()) {
             if (!key.startsWith(SPAN)) continue;
             Span span = read(prefs(context).getString(key, null));
-            if (span != null && span.start < until && span.end > from) result.add(span);
+            if (span != null && span.start < until
+                    && (span.end > from || (span.start == span.end && span.start == from))) {
+                result.add(span);
+            }
         }
         return result;
     }

@@ -51,6 +51,24 @@ public final class CompanionAudioService extends Service {
         return deadline != null && deadline.remaining(context) > 0;
     }
 
+    static CompanionSubject subject(Context context) {
+        android.content.SharedPreferences prefs = context.getSharedPreferences(PREFS, MODE_PRIVATE);
+        return new CompanionSubject(prefs.getString(CompanionSubject.TITLE, ""),
+                prefs.getInt(CompanionSubject.SOURCE, -1), prefs.getInt(CompanionSubject.COLOR, -1));
+    }
+
+    static boolean updateSubject(Context context, CompanionSubject value) {
+        if (!hasActiveSession(context) || !isFocusSession(context)) return false;
+        putSubject(context.getSharedPreferences(PREFS, MODE_PRIVATE).edit(), value).apply();
+        return true;
+    }
+
+    private static android.content.SharedPreferences.Editor putSubject(
+            android.content.SharedPreferences.Editor edit, CompanionSubject value) {
+        return edit.putString(CompanionSubject.TITLE, value.title)
+                .putInt(CompanionSubject.SOURCE, value.source).putInt(CompanionSubject.COLOR, value.color);
+    }
+
     static boolean hasActiveSession(Context context) {
         FocusDeadline deadline = focusDeadline(context);
         return startedAt(context) > 0 && (deadline == null || deadline.remaining(context) > 0);
@@ -144,10 +162,11 @@ public final class CompanionAudioService extends Service {
             }
             long startedAt = System.currentTimeMillis();
             FocusDeadline deadline = minutes > 0 ? FocusDeadline.start(this, startedAt, minutes) : null;
-            getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+            android.content.SharedPreferences.Editor edit = getSharedPreferences(PREFS, MODE_PRIVATE).edit()
                     .putLong(KEY_STARTED_AT, startedAt).putBoolean(KEY_MUSIC, false)
                     .putBoolean(KEY_FOCUS_MODE, deadline != null)
-                    .putString(KEY_DEADLINE, deadline == null ? null : deadline.encode()).apply();
+                    .putString(KEY_DEADLINE, deadline == null ? null : deadline.encode());
+            putSubject(edit, deadline == null ? CompanionSubject.EMPTY : CompanionSubject.read(intent)).apply();
         }
         startForeground(NOTIFICATION_ID, notification());
         scheduleDeadline();
@@ -229,16 +248,22 @@ public final class CompanionAudioService extends Service {
         long start = startedAt(this);
         boolean focus = isFocusSession(this);
         FocusDeadline deadline = focusDeadline(this);
-        getSharedPreferences(PREFS, MODE_PRIVATE).edit()
-                .remove(KEY_STARTED_AT).remove(KEY_DEADLINE)
-                .putBoolean(KEY_MUSIC, false).putBoolean(KEY_FOCUS_MODE, false).apply();
+        CompanionSubject subject = subject(this);
         if (start > 0L) {
             long now = System.currentTimeMillis();
             long end = deadline == null ? Math.max(start, now) : deadline.recordedEnd(start, now);
             ReminderRecord.finish(this, (focus ? "focus-" : "companion-") + start,
                     focus ? "专注陪伴" : "轻松陪伴", focus ? ReminderRecord.KIND_FOCUS : ReminderRecord.KIND_COMPANION,
                     start, end, note == null ? "" : note.trim());
+            if (focus) {
+                String title = subject.title.isEmpty() ? "专注陪伴" : subject.title;
+                ActivityTimeStore.save(this, new ActivityTimeStore.Span("companion-focus-" + start,
+                        title, subject.source, subject.color, start, end));
+            }
         }
+        putSubject(getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                .remove(KEY_STARTED_AT).remove(KEY_DEADLINE)
+                .putBoolean(KEY_MUSIC, false).putBoolean(KEY_FOCUS_MODE, false), CompanionSubject.EMPTY).apply();
     }
 
     private Notification notification() {
