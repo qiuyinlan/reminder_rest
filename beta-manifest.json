@@ -1,7 +1,7 @@
 {
-    "versionCode": 316,
-    "versionName": "0.3.0-beta305",
-    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta305/rest-bean.apk",
-    "sha256": "8122b621994d2c24584dd17fce848e5da249a6694ad56d07a54db4ceb98995f2",
-    "notes": "睡眠到点自动进入拦截（无需确认、立即生效）；修复息屏时睡眠提醒被暂停后直接跳到次日、整晚不漏拦，窗口内亮屏会自动补进入拦截"
+    "versionCode": 317,
+    "versionName": "0.3.0-beta306",
+    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta306/rest-bean.apk",
+    "sha256": "e4a8b49cb27f1d6652eeaf83b16b01ebd4e60b533ee252f2ce3792090cdf11e0",
+    "notes": "Pro 功能全部开放，首页可添加提醒事项，新增记录页，可计时、补录彩色时间段，并查看任务完成、备注和复盘心情。"
 }
