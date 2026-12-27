@@ -48,6 +48,8 @@ public final class RecordsActivity extends Activity {
     private LinearLayout page;
     private LinearLayout content;
     private LinearLayout timer;
+    private LinearLayout dateControls;
+    private TextView timerAction;
     private ScrollView scroll;
     private TextView timerText;
 
@@ -70,8 +72,12 @@ public final class RecordsActivity extends Activity {
         TextView title = FormKit.text(this, "记录", 26, UiPalette.INK, true);
         FormKit.heading(title);
         header.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
-        header.addView(button("补录", "补录时间段", () -> editSpan(null, suggestedTimes())));
-        header.addView(button("⋯", "复盘菜单", this::showReviewMenu));
+        timerAction = button("计时", "开始计时", this::nameTimer);
+        header.addView(timerAction);
+        TextView add = button("＋ 补录", "补录时间段", () -> editSpan(null, suggestedTimes()));
+        add.setBackground(FormKit.round(this, UiPalette.PALE, 12));
+        header.addView(add);
+        header.addView(button("⋯", "记录操作", this::showReviewMenu));
         page.addView(header);
 
         timer = row();
@@ -81,6 +87,9 @@ public final class RecordsActivity extends Activity {
         timerSize.setMargins(dp(16), 0, dp(16), dp(8));
         page.addView(timer, timerSize);
 
+        dateControls = column();
+        dateControls.setPadding(dp(16), 0, dp(16), 0);
+        page.addView(dateControls, new LinearLayout.LayoutParams(-1, -2));
         scroll = new ScrollView(this);
         scroll.setFillViewport(true);
         content = column();
@@ -195,10 +204,9 @@ public final class RecordsActivity extends Activity {
         clock.removeCallbacks(tick);
         timer.removeAllViews();
         ActivityTimeStore.Span running = ActivityTimeStore.running(this);
-        if (running == null) {
-            timer.addView(button("▶ 计时", "开始计时", this::nameTimer));
-            return;
-        }
+        timer.setVisibility(running == null ? android.view.View.GONE : android.view.View.VISIBLE);
+        timerAction.setVisibility(running == null ? android.view.View.VISIBLE : android.view.View.GONE);
+        if (running == null) return;
         LinearLayout status = column();
         status.setPadding(dp(10), dp(8), 0, dp(8));
         status.addView(FormKit.text(this, running.focus == null ? "默默计时" : "专注计时",
@@ -238,6 +246,7 @@ public final class RecordsActivity extends Activity {
 
     private void renderDay() {
         content.removeAllViews();
+        dateControls.removeAllViews();
         String key = ReviewStore.dayKey(date);
         LinearLayout dates = row();
         dates.addView(button("‹", "前一天", () -> changeDay(-1)));
@@ -248,12 +257,15 @@ public final class RecordsActivity extends Activity {
                 }));
         dates.addView(day, new LinearLayout.LayoutParams(0, -2, 1));
         dates.addView(button("›", "后一天", () -> changeDay(1)));
-        content.addView(dates);
+        dateControls.addView(dates);
 
-        LinearLayout modes = FormKit.segmentGroup(this);
+        LinearLayout modes = row();
         addMode(modes, "时间轴", false);
         addMode(modes, "复盘", true);
-        content.addView(modes);
+        dateControls.addView(modes);
+        android.view.View divider = new android.view.View(this);
+        divider.setBackgroundColor(UiPalette.hairline());
+        dateControls.addView(divider, new LinearLayout.LayoutParams(-1, dp(1)));
 
         List<DayItem> items = dayItems(key);
         if (reviewOnly) {
@@ -264,10 +276,10 @@ public final class RecordsActivity extends Activity {
                 content.addView(empty);
             }
             for (DayItem item : items) addItem(content, key, item);
+            addReviewComposer(key);
         } else {
             renderTimeline(key, items);
         }
-        addReviewComposer(key);
     }
 
     private void renderTimeline(String key, List<DayItem> items) {
@@ -290,17 +302,18 @@ public final class RecordsActivity extends Activity {
 
     private void addDayGroup(String key, List<DayItem> items, boolean selected) {
         LinearLayout group = column();
-        group.setPadding(dp(12), dp(12), dp(12), dp(10));
-        group.setBackground(FormKit.round(this, android.graphics.Color.WHITE, 16));
+        group.setTag("timeline-day-" + key);
+        group.setPadding(dp(4), dp(6), dp(4), dp(8));
         LinearLayout.LayoutParams groupParams = new LinearLayout.LayoutParams(-1, -2);
-        groupParams.topMargin = dp(16);
+        groupParams.topMargin = dp(selected ? 6 : 18);
         content.addView(group, groupParams);
 
-        TextView heading = FormKit.text(this, ReviewDialogs.friendlyDay(key), 14, UiPalette.MUTED, true);
-        FormKit.heading(heading);
-        heading.setGravity(Gravity.CENTER);
-        heading.setPadding(0, dp(3), 0, dp(8));
-        group.addView(heading, new LinearLayout.LayoutParams(-1, -2));
+        if (!selected) {
+            TextView heading = FormKit.text(this, ReviewDialogs.friendlyDay(key), 13, UiPalette.MUTED, true);
+            FormKit.heading(heading);
+            heading.setPadding(0, 0, 0, dp(9));
+            group.addView(heading, new LinearLayout.LayoutParams(-1, -2));
+        }
 
         if (selected) {
             long[] next = suggestedTimes();
@@ -329,8 +342,9 @@ public final class RecordsActivity extends Activity {
         TextView title = FormKit.text(this, "空闲 · " + shortDuration(end - start), 13, UiPalette.MUTED, false);
         title.setPadding(dp(8), 0, 0, 0);
         line.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
-        line.addView(button("＋", "补录这段空闲", null));
+        line.addView(button("＋", "补录这段空闲", () -> editSpan(null, new long[]{start, end})));
         line.setOnClickListener(v -> editSpan(null, new long[]{start, end}));
+        FormKit.pressFeedback(line, 10);
         group.addView(line, new LinearLayout.LayoutParams(-1, -2));
     }
 
@@ -345,14 +359,22 @@ public final class RecordsActivity extends Activity {
     }
 
     private void addMode(LinearLayout modes, String label, boolean review) {
-        TextView option = FormKit.segmentOption(this, label, reviewOnly == review);
-        option.setMinimumHeight(dp(42));
-        option.setSelected(reviewOnly == review);
-        option.setOnClickListener(v -> {
+        boolean selected = reviewOnly == review;
+        LinearLayout tab = column();
+        TextView option = button(label, label, () -> {
+            if (reviewOnly == review) return;
             reviewOnly = review;
             refreshAtTop();
         });
-        modes.addView(option, new LinearLayout.LayoutParams(0, -2, 1));
+        option.setTextColor(selected ? UiPalette.ACCENT : UiPalette.MUTED);
+        option.setSelected(selected);
+        tab.addView(option, new LinearLayout.LayoutParams(-1, -2));
+        android.view.View indicator = new android.view.View(this);
+        if (selected) indicator.setBackgroundColor(UiPalette.ACCENT);
+        LinearLayout.LayoutParams mark = new LinearLayout.LayoutParams(dp(24), dp(2));
+        mark.gravity = Gravity.CENTER_HORIZONTAL;
+        tab.addView(indicator, mark);
+        modes.addView(tab, new LinearLayout.LayoutParams(0, -2, 1));
     }
 
     private static final class DayItem {
@@ -415,7 +437,7 @@ public final class RecordsActivity extends Activity {
         LinearLayout line = row();
         line.setGravity(Gravity.TOP);
         line.setPadding(0, dp(interval ? 5 : 3), 0, dp(interval ? 5 : 3));
-        content.addView(line, new LinearLayout.LayoutParams(-1, -2));
+        parent.addView(line, new LinearLayout.LayoutParams(-1, -2));
 
         TextView time = FormKit.text(this, interval ? item.time().replace('–', '\n') : item.time(),
                 11, UiPalette.MUTED, false);
@@ -431,12 +453,11 @@ public final class RecordsActivity extends Activity {
             LinearLayout card = row();
             int kind = UiPalette.colorKind(item.span.color, item.span.title);
             title.setTypeface(null, android.graphics.Typeface.BOLD);
-            card.setBackground(FormKit.round(this,
-                    UiPalette.blend(UiPalette.SURFACE, UiPalette.categoryFill(kind), 0.26f), 9));
+            card.setMinimumHeight(dp(46));
             android.view.View colorMark = new android.view.View(this);
             colorMark.setBackground(FormKit.round(this, UiPalette.categoryStroke(kind), 2));
             LinearLayout.LayoutParams mark = new LinearLayout.LayoutParams(dp(3), dp(20));
-            mark.leftMargin = dp(5);
+            mark.leftMargin = dp(2);
             card.addView(colorMark, mark);
             card.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
             TextView duration = FormKit.text(this, shortDuration(item.until - item.at),
@@ -449,6 +470,7 @@ public final class RecordsActivity extends Activity {
         }
         if (item.span != null) {
             line.setOnClickListener(v -> editSpan(item.span, null));
+            FormKit.pressFeedback(line, 10);
         } else if (!item.review.completion) {
             line.setOnLongClickListener(v -> {
                 ReviewDialogs.editEntry(this, key, item.review.entryIndex, item.review.text,

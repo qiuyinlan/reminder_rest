@@ -16,7 +16,6 @@ import android.view.View;
 import android.view.WindowManager;
 import android.text.InputType;
 import android.widget.FrameLayout;
-import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
 import android.widget.EditText;
 import android.widget.LinearLayout;
@@ -153,16 +152,30 @@ public final class CompanionActivity extends Activity {
         FormKit.heading(title);
         content.addView(title, new LinearLayout.LayoutParams(-1, -2));
 
+        LinearLayout clockPanel = new LinearLayout(this);
+        clockPanel.setOrientation(LinearLayout.VERTICAL);
+        clockPanel.setGravity(Gravity.CENTER);
+        clockPanel.setPadding(0, dp(24), 0, dp(12));
+        timer = text("", focusMode ? 36 : 29, INK, true);
+        timer.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        timer.setFontFeatureSettings("'tnum'");
+        timer.setGravity(Gravity.CENTER);
+        clockPanel.addView(timer);
+        currentTime = text("", 12, MUTED, false);
+        currentTime.setGravity(Gravity.CENTER);
+        currentTime.setPadding(0, dp(7), 0, 0);
+        clockPanel.addView(currentTime);
+        renderClock();
+        content.addView(clockPanel, new LinearLayout.LayoutParams(-1, -2));
         ImageView face = new ImageView(this);
         face.setImageResource(focusMode ? R.drawable.companion_reading : R.drawable.beans_relax);
         face.setScaleType(ImageView.ScaleType.FIT_CENTER);
         face.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         FrameLayout faceStage = new FrameLayout(this);
-        faceStage.setBackground(round(UiPalette.blend(UiPalette.PAGE, UiPalette.SOFT, 0.32f), 20));
-        FrameLayout.LayoutParams faceParams = new FrameLayout.LayoutParams(dp(152), dp(160), Gravity.CENTER);
+        FrameLayout.LayoutParams faceParams = new FrameLayout.LayoutParams(dp(126), dp(134), Gravity.CENTER);
         faceStage.addView(face, faceParams);
-        LinearLayout.LayoutParams faceStageParams = new LinearLayout.LayoutParams(-1, dp(170));
-        faceStageParams.topMargin = dp(12);
+        LinearLayout.LayoutParams faceStageParams = new LinearLayout.LayoutParams(-1, dp(140));
+        faceStageParams.bottomMargin = dp(8);
         content.addView(faceStage, faceStageParams);
         breatheX = ObjectAnimator.ofFloat(face, View.SCALE_X, 1f, 1.1f, 1f);
         breatheX.setDuration(4200);
@@ -175,19 +188,6 @@ public final class CompanionActivity extends Activity {
         breatheY.setInterpolator(new android.view.animation.AccelerateDecelerateInterpolator());
         breatheY.start();
 
-        LinearLayout clockPanel = new LinearLayout(this);
-        clockPanel.setOrientation(LinearLayout.VERTICAL);
-        clockPanel.setGravity(Gravity.CENTER);
-        clockPanel.setPadding(dp(12), dp(22), dp(12), dp(18));
-        timer = text("", focusMode ? 28 : 25, INK, true);
-        timer.setGravity(Gravity.CENTER);
-        clockPanel.addView(timer);
-        currentTime = text("", 12, MUTED, false);
-        currentTime.setGravity(Gravity.CENTER);
-        currentTime.setPadding(0, dp(7), 0, 0);
-        clockPanel.addView(currentTime);
-        renderClock();
-        content.addView(clockPanel, new LinearLayout.LayoutParams(-1, -2));
         if (focusMode) {
             CompanionSubject initial = awaitingStart ? CompanionSubject.read(getIntent())
                     : CompanionAudioService.subject(this);
@@ -216,20 +216,18 @@ public final class CompanionActivity extends Activity {
         soundLabel.setPadding(dp(2), dp(20), 0, 0);
         content.addView(soundLabel);
         soundLabel.setTextColor(MUTED);
-        HorizontalScrollView soundScroll = new HorizontalScrollView(this);
-        soundScroll.setHorizontalScrollBarEnabled(false);
-        LinearLayout soundPicker = new LinearLayout(this);
-        soundPicker.setGravity(Gravity.CENTER_VERTICAL);
-        soundPicker.setOrientation(LinearLayout.HORIZONTAL);
-        soundPicker.setPadding(0, dp(8), 0, dp(8));
-        soundScroll.addView(soundPicker, new HorizontalScrollView.LayoutParams(-2, dp(56)));
-        content.addView(soundScroll, new LinearLayout.LayoutParams(-1, dp(56)));
-        addSoundOption(soundPicker, "溪水", "river");
-        addSoundOption(soundPicker, "细雨", "rain");
-        addSoundOption(soundPicker, "鸟鸣", "birds");
-        addSoundOption(soundPicker, "风声", "wind");
-        addSoundOption(soundPicker, "海浪", "waves");
-        addSoundOption(soundPicker, "风吹树叶", "trees");
+        LinearLayout firstSounds = new LinearLayout(this);
+        LinearLayout moreSounds = new LinearLayout(this);
+        LinearLayout.LayoutParams firstRow = new LinearLayout.LayoutParams(-1, -2);
+        firstRow.topMargin = dp(8);
+        content.addView(firstSounds, firstRow);
+        content.addView(moreSounds, new LinearLayout.LayoutParams(-1, -2));
+        addSoundOption(firstSounds, "溪水", "river");
+        addSoundOption(firstSounds, "细雨", "rain");
+        addSoundOption(firstSounds, "鸟鸣", "birds");
+        addSoundOption(moreSounds, "风声", "wind");
+        addSoundOption(moreSounds, "海浪", "waves");
+        addSoundOption(moreSounds, "风吹树叶", "trees");
         updateSoundOptions();
 
         TextView end = text("结束陪伴", 16, Color.WHITE, true);
@@ -265,8 +263,8 @@ public final class CompanionActivity extends Activity {
     private void addSoundOption(LinearLayout row, String label, String id) {
         TextView option = text(label, 14, MUTED, true);
         option.setGravity(Gravity.CENTER);
-        option.setMinWidth(dp(72));
-        option.setPadding(dp(14), 0, dp(14), 0);
+        option.setMinimumHeight(dp(44));
+        option.setPadding(dp(4), dp(5), dp(4), dp(5));
         FormKit.pressFeedback(option, 12);
         option.setOnClickListener(v -> {
             if (id.equals(CompanionAudioService.selectedSound(this))) return;
@@ -277,8 +275,8 @@ public final class CompanionActivity extends Activity {
                     .setAction(CompanionAudioService.ACTION_SET_SOUND)
                     .putExtra(CompanionAudioService.EXTRA_SOUND_ID, id));
         });
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-2, dp(40));
-        params.setMargins(dp(4), 0, dp(4), 0);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, -2, 1);
+        params.setMargins(dp(3), dp(2), dp(3), dp(2));
         row.addView(option, params);
         soundOptions.add(option);
     }

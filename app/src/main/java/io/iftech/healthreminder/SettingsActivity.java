@@ -68,20 +68,24 @@ public final class SettingsActivity extends Activity {
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
         scroll.setClipToPadding(false);
-        scroll.setBackground(UiPalette.page());
+        scroll.setVerticalScrollBarEnabled(false);
+
+        LinearLayout screen = new LinearLayout(this);
+        screen.setOrientation(LinearLayout.VERTICAL);
+        screen.setBackgroundColor(UiPalette.SURFACE);
 
         page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
-        page.setPadding(dp(20), dp(14), dp(20), dp(24));
+        page.setPadding(dp(20), dp(4), dp(20), dp(24));
         scroll.addView(page, new ScrollView.LayoutParams(-1, -2));
-        setContentView(scroll);
+        setContentView(screen);
         scroll.post(() -> FormKit.hideEmptyText(scroll));
 
         LinearLayout header = new LinearLayout(this);
         header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setPadding(dp(12), dp(6), dp(16), dp(6));
         TextView back = text("‹", 29, INK, false);
         back.setGravity(Gravity.CENTER);
-        back.setBackground(round(Color.WHITE, 14));
         back.setContentDescription("返回");
         back.setOnClickListener(v -> finish());
         FormKit.pressFeedback(back, 14);
@@ -89,9 +93,13 @@ public final class SettingsActivity extends Activity {
         TextView title = text("设置", 26, INK, true);
         FormKit.heading(title);
         title.setLetterSpacing(0.01f);
-        title.setPadding(dp(12), 0, 0, 0);
+        title.setPadding(dp(4), 0, 0, 0);
         header.addView(title);
-        page.addView(header);
+        screen.addView(header, new LinearLayout.LayoutParams(-1, -2));
+        View headerLine = new View(this);
+        headerLine.setBackgroundColor(UiPalette.hairline());
+        screen.addView(headerLine, new LinearLayout.LayoutParams(-1, dp(1)));
+        screen.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
 
         LinearLayout membership = new LinearLayout(this);
         membership.setGravity(Gravity.CENTER_VERTICAL);
@@ -107,12 +115,6 @@ public final class SettingsActivity extends Activity {
         preview.setElevation(dp(1));
         preview.setOnClickListener(v ->
                 startActivity(new Intent(this, ComposeHomeActivity.class)));
-        TextView pvMark = text("新", 15, GREEN, true);
-        pvMark.setGravity(Gravity.CENTER);
-        pvMark.setBackground(round(MINT_PALE, 12));
-        LinearLayout.LayoutParams pvMarkParams = new LinearLayout.LayoutParams(dp(42), dp(42));
-        pvMarkParams.rightMargin = dp(12);
-        preview.addView(pvMark, pvMarkParams);
         LinearLayout pvCopy = new LinearLayout(this);
         pvCopy.setOrientation(LinearLayout.VERTICAL);
         pvCopy.addView(text("游戏化首页（预览）", 15, INK, true));
@@ -121,12 +123,6 @@ public final class SettingsActivity extends Activity {
         pvCopy.addView(pvDetail);
         preview.addView(pvCopy, new LinearLayout.LayoutParams(0, -2, 1));
         preview.addView(text("›", 23, GREEN, false));
-        TextView memberMark = text("会", 17, GREEN, true);
-        memberMark.setGravity(Gravity.CENTER);
-        memberMark.setBackground(round(MINT_PALE, 12));
-        LinearLayout.LayoutParams memberMarkParams = new LinearLayout.LayoutParams(dp(42), dp(42));
-        memberMarkParams.rightMargin = dp(12);
-        membership.addView(memberMark, memberMarkParams);
         LinearLayout memberCopy = new LinearLayout(this);
         memberCopy.setOrientation(LinearLayout.VERTICAL);
         memberCopy.addView(text("会员与账号", 15, INK, true));
@@ -140,12 +136,6 @@ public final class SettingsActivity extends Activity {
         update.setPadding(dp(16), dp(12), dp(16), dp(12));
         update.setBackground(round(Color.WHITE, 14));
         update.setOnClickListener(v -> AppUpdateManager.check(this, true));
-        TextView updateMark = text("↻", 21, GREEN, true);
-        updateMark.setGravity(Gravity.CENTER);
-        updateMark.setBackground(round(MINT_PALE, 12));
-        LinearLayout.LayoutParams updateMarkParams = new LinearLayout.LayoutParams(dp(42), dp(42));
-        updateMarkParams.rightMargin = dp(12);
-        update.addView(updateMark, updateMarkParams);
         LinearLayout updateCopy = new LinearLayout(this);
         updateCopy.setOrientation(LinearLayout.VERTICAL);
         updateCopy.addView(text("检查应用更新", 15, INK, true));
@@ -166,12 +156,6 @@ public final class SettingsActivity extends Activity {
             Toast.makeText(this, "预览 8 秒（解锁状态也能看到）", Toast.LENGTH_SHORT).show();
             return true;
         });
-        TextView lockMark = text("锁", 17, GREEN, true);
-        lockMark.setGravity(Gravity.CENTER);
-        lockMark.setBackground(round(MINT_PALE, 12));
-        LinearLayout.LayoutParams lockMarkParams = new LinearLayout.LayoutParams(dp(42), dp(42));
-        lockMarkParams.rightMargin = dp(12);
-        lockCard.addView(lockMark, lockMarkParams);
         LinearLayout lockCopy = new LinearLayout(this);
         lockCopy.setOrientation(LinearLayout.VERTICAL);
         lockCopy.addView(text("锁屏任务卡", 15, INK, true));
@@ -195,12 +179,6 @@ public final class SettingsActivity extends Activity {
         bubbleCard.setPadding(dp(16), dp(12), dp(16), dp(12));
         bubbleCard.setBackground(round(Color.WHITE, 14));
         bubbleCard.setOnClickListener(v -> toggleFocusBubble());
-        TextView bubbleMark = text("浮", 16, GREEN, true);
-        bubbleMark.setGravity(Gravity.CENTER);
-        bubbleMark.setBackground(round(MINT_PALE, 12));
-        LinearLayout.LayoutParams bubbleMarkParams = new LinearLayout.LayoutParams(dp(42), dp(42));
-        bubbleMarkParams.rightMargin = dp(12);
-        bubbleCard.addView(bubbleMark, bubbleMarkParams);
         LinearLayout bubbleCopy = new LinearLayout(this);
         bubbleCopy.setOrientation(LinearLayout.VERTICAL);
         bubbleCopy.addView(text("悬浮条", 15, INK, true));
@@ -242,12 +220,6 @@ public final class SettingsActivity extends Activity {
         intro.setBackground(round(MINT_LIGHT, 18));
         intro.setElevation(dp(1));
 
-        TextView introIcon = text("息", 17, GREEN, true);
-        introIcon.setGravity(Gravity.CENTER);
-        introIcon.setBackground(round(Color.WHITE, 14));
-        LinearLayout.LayoutParams introIconParams = new LinearLayout.LayoutParams(dp(44), dp(44));
-        introIconParams.rightMargin = dp(13);
-        intro.addView(introIcon, introIconParams);
 
         LinearLayout introCopy = new LinearLayout(this);
         introCopy.setOrientation(LinearLayout.VERTICAL);
@@ -304,12 +276,6 @@ public final class SettingsActivity extends Activity {
         goalCard.setContentDescription("今日三件事：设置任务和微习惯的目标数量");
         goalCard.setOnClickListener(v -> showDailyGoals());
 
-        TextView goalIcon = text("3", 16, GREEN, true);
-        goalIcon.setGravity(Gravity.CENTER);
-        goalIcon.setBackground(round(MINT_PALE, 13));
-        LinearLayout.LayoutParams goalIconParams = new LinearLayout.LayoutParams(dp(46), dp(46));
-        goalIconParams.rightMargin = dp(13);
-        goalCard.addView(goalIcon, goalIconParams);
 
         LinearLayout goalCopy = new LinearLayout(this);
         goalCopy.setOrientation(LinearLayout.VERTICAL);
@@ -332,12 +298,6 @@ public final class SettingsActivity extends Activity {
         settingCard.setOnClickListener(v -> startActivity(new Intent(this, ScreenOffSettingsActivity.class)));
 
 
-        TextView settingIcon = text("铃", 16, GREEN, true);
-        settingIcon.setGravity(Gravity.CENTER);
-        settingIcon.setBackground(round(MINT_PALE, 13));
-        LinearLayout.LayoutParams settingIconParams = new LinearLayout.LayoutParams(dp(46), dp(46));
-        settingIconParams.rightMargin = dp(13);
-        settingCard.addView(settingIcon, settingIconParams);
 
         LinearLayout settingCopy = new LinearLayout(this);
         settingCopy.setOrientation(LinearLayout.VERTICAL);
@@ -397,12 +357,6 @@ public final class SettingsActivity extends Activity {
         diagnostics.setBackground(round(Color.WHITE, 17));
         diagnostics.setElevation(dp(1));
         diagnostics.setOnClickListener(v -> startActivity(new Intent(this, ReminderDiagnosticsActivity.class)));
-        TextView diagMark = text("诊", 16, GREEN, true);
-        diagMark.setGravity(Gravity.CENTER);
-        diagMark.setBackground(round(MINT_PALE, 13));
-        LinearLayout.LayoutParams diagMarkParams = new LinearLayout.LayoutParams(dp(46), dp(46));
-        diagMarkParams.rightMargin = dp(13);
-        diagnostics.addView(diagMark, diagMarkParams);
         LinearLayout diagCopy = new LinearLayout(this);
         diagCopy.setOrientation(LinearLayout.VERTICAL);
         diagCopy.addView(text("提醒诊断", 16, INK, true));
@@ -419,12 +373,6 @@ public final class SettingsActivity extends Activity {
         exportCard.setContentDescription("全部数据备份，把提醒、任务、复盘、喝水等打包成一个文件");
         exportCard.setOnClickListener(v -> startActivity(new Intent(this, BodyExportActivity.class)));
 
-        TextView exportMark = text("出", 16, GREEN, true);
-        exportMark.setGravity(Gravity.CENTER);
-        exportMark.setBackground(round(MINT_PALE, 13));
-        LinearLayout.LayoutParams exportMarkParams = new LinearLayout.LayoutParams(dp(46), dp(46));
-        exportMarkParams.rightMargin = dp(13);
-        exportCard.addView(exportMark, exportMarkParams);
         LinearLayout exportCopy = new LinearLayout(this);
         exportCopy.setOrientation(LinearLayout.VERTICAL);
         exportCopy.addView(text("全部数据备份", 16, INK, true));
@@ -441,12 +389,6 @@ public final class SettingsActivity extends Activity {
         importCard.setElevation(dp(1));
         importCard.setContentDescription("恢复全部数据，用备份文件还原并覆盖本机");
         importCard.setOnClickListener(v -> startActivity(new Intent(this, BodyImportActivity.class)));
-        TextView importMark = text("入", 16, GREEN, true);
-        importMark.setGravity(Gravity.CENTER);
-        importMark.setBackground(round(MINT_PALE, 13));
-        LinearLayout.LayoutParams importMarkParams = new LinearLayout.LayoutParams(dp(46), dp(46));
-        importMarkParams.rightMargin = dp(13);
-        importCard.addView(importMark, importMarkParams);
         LinearLayout importCopy = new LinearLayout(this);
         importCopy.setOrientation(LinearLayout.VERTICAL);
         importCopy.addView(text("恢复全部数据", 16, INK, true));
@@ -464,12 +406,6 @@ public final class SettingsActivity extends Activity {
             crashCard.setBackground(round(Color.WHITE, 17));
             crashCard.setElevation(dp(1));
             crashCard.setOnClickListener(v -> showCrashLog(CrashLog.last(this)));
-            TextView crashMark = text("!", 16, UiPalette.WARN, true);
-            crashMark.setGravity(Gravity.CENTER);
-            crashMark.setBackground(round(MINT_PALE, 13));
-            LinearLayout.LayoutParams crashMarkParams = new LinearLayout.LayoutParams(dp(46), dp(46));
-            crashMarkParams.rightMargin = dp(13);
-            crashCard.addView(crashMark, crashMarkParams);
             LinearLayout crashCopy = new LinearLayout(this);
             crashCopy.setOrientation(LinearLayout.VERTICAL);
             crashCopy.addView(text("上次崩溃日志", 16, INK, true));
@@ -522,14 +458,14 @@ public final class SettingsActivity extends Activity {
         addGroupHeading(title);
         LinearLayout group = new LinearLayout(this);
         group.setOrientation(LinearLayout.VERTICAL);
-        group.setBackground(round(Color.WHITE, 16));
         page.addView(group, new LinearLayout.LayoutParams(-1, -2));
         for (View row : rows) {
             if (row == null) continue;
             if (group.getChildCount() > 0) group.addView(dividerLine());
             row.setBackground(null);
             row.setElevation(0);
-            row.setMinimumHeight(dp(52));
+            row.setMinimumHeight(dp(54));
+            row.setPadding(0, dp(11), 0, dp(11));
             if (row.isClickable()) FormKit.pressFeedback(row, 10);
             group.addView(row, new LinearLayout.LayoutParams(-1, -2));
         }
@@ -539,7 +475,7 @@ public final class SettingsActivity extends Activity {
         TextView label = sectionLabel(title);
         FormKit.heading(label);
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
-        params.setMargins(dp(4), dp(22), 0, dp(8));
+        params.setMargins(0, dp(24), 0, dp(5));
         page.addView(label, params);
     }
 
@@ -548,8 +484,6 @@ public final class SettingsActivity extends Activity {
         addGroupHeading("使用与拦截");
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(dp(15), dp(4), dp(15), dp(4));
-        card.setBackground(round(Color.WHITE, 17));
         page.addView(card, new LinearLayout.LayoutParams(-1, -2));
 
         long used = UsageAccess.todayMillis(this);
