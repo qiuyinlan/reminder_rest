@@ -256,15 +256,82 @@ public final class RecordsActivity extends Activity {
         content.addView(modes);
 
         List<DayItem> items = dayItems(key);
-        if (items.isEmpty()) {
-            TextView empty = FormKit.text(this, "这一天还没有记录", 12, UiPalette.MUTED, false);
-            empty.setGravity(Gravity.CENTER);
-            empty.setPadding(0, dp(20), 0, dp(16));
-            content.addView(empty);
+        if (reviewOnly) {
+            if (items.isEmpty()) {
+                TextView empty = FormKit.text(this, "这一天还没有复盘", 12, UiPalette.MUTED, false);
+                empty.setGravity(Gravity.CENTER);
+                empty.setPadding(0, dp(16), 0, dp(12));
+                content.addView(empty);
+            }
+            for (DayItem item : items) addItem(content, key, item);
+        } else {
+            renderTimeline(key, items);
         }
-        for (DayItem item : items) addItem(key, item);
-        if (!reviewOnly) addContinuation();
         addReviewComposer(key);
+    }
+
+    private void renderTimeline(String key, List<DayItem> items) {
+        addDayGroup(key, items, true);
+        // Keep the selected day as the anchor and show the closest earlier groups below it.
+        long cutoff = ReviewStore.dayStartForKey(key);
+        java.util.Set<String> earlier = new java.util.TreeSet<>(Comparator.reverseOrder());
+        for (ActivityTimeStore.Span span : ActivityTimeStore.overlapping(this,
+                cutoff - 60L * 24 * 60 * 60_000, cutoff)) {
+            Calendar saved = Calendar.getInstance();
+            saved.setTimeInMillis(Math.min(cutoff - 1, Math.max(span.start, span.end - 1)));
+            earlier.add(ReviewStore.dayKey(saved));
+        }
+        int shown = 0;
+        for (String day : earlier) {
+            if (shown++ >= 5) break;
+            addDayGroup(day, dayItems(day), false);
+        }
+    }
+
+    private void addDayGroup(String key, List<DayItem> items, boolean selected) {
+        LinearLayout group = column();
+        group.setPadding(dp(12), dp(12), dp(12), dp(10));
+        group.setBackground(FormKit.round(this, android.graphics.Color.WHITE, 16));
+        LinearLayout.LayoutParams groupParams = new LinearLayout.LayoutParams(-1, -2);
+        groupParams.topMargin = dp(10);
+        content.addView(group, groupParams);
+
+        TextView heading = FormKit.text(this, ReviewDialogs.friendlyDay(key), 14, UiPalette.MUTED, true);
+        FormKit.heading(heading);
+        heading.setGravity(Gravity.CENTER);
+        heading.setPadding(0, dp(3), 0, dp(8));
+        group.addView(heading, new LinearLayout.LayoutParams(-1, -2));
+
+        if (selected) {
+            long[] next = suggestedTimes();
+            if (next[1] > next[0]) addGap(group, next[0], next[1]);
+        }
+        long nextStart = 0;
+        for (int i = items.size() - 1; i >= 0; i--) {
+            DayItem item = items.get(i);
+            if (item.until > item.at) {
+                if (nextStart - item.until >= 60_000) addGap(group, item.until, nextStart);
+                nextStart = item.at;
+            }
+            addItem(group, key, item);
+        }
+    }
+
+    private void addGap(LinearLayout group, long start, long end) {
+        LinearLayout line = row();
+        String startStamp = ReviewStore.clock(start);
+        if (ReminderRecord.dayStart(start) != ReminderRecord.dayStart(end)) {
+            startStamp = android.text.format.DateFormat.format("M/d", start) + "\n" + startStamp;
+        }
+        TextView stamps = FormKit.text(this, startStamp + "\n" + ReviewStore.clock(end),
+                11, UiPalette.MUTED, false);
+        line.addView(stamps, new LinearLayout.LayoutParams(dp(44), -2));
+        TextView title = FormKit.text(this, "空闲 · " + shortDuration(end - start), 13, UiPalette.MUTED, false);
+        title.setPadding(dp(8), 0, 0, 0);
+        line.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
+        line.addView(button("＋", "补录这段空闲", null));
+        line.setOnClickListener(v -> editSpan(null, new long[]{start, end}));
+        group.addView(line, new LinearLayout.LayoutParams(-1, -2));
     }
 
     private void changeDay(int offset) {
@@ -343,20 +410,7 @@ public final class RecordsActivity extends Activity {
         return items;
     }
 
-    private void addContinuation() {
-        long[] times = suggestedTimes();
-        String range = ReviewStore.clock(times[0]);
-        if (times[1] > times[0]) range += "–" + ReviewStore.clock(times[1]);
-        TextView add = button(range + "   ＋ 记一段", "接续补录", () -> editSpan(null, suggestedTimes()));
-        add.setTextSize(13);
-        add.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
-        add.setBackground(FormKit.round(this, UiPalette.PALE, 12));
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
-        params.topMargin = dp(8);
-        content.addView(add, params);
-    }
-
-    private void addItem(String key, DayItem item) {
+    private void addItem(LinearLayout parent, String key, DayItem item) {
         boolean interval = item.until > item.at;
         LinearLayout line = row();
         line.setGravity(Gravity.TOP);
@@ -375,7 +429,21 @@ public final class RecordsActivity extends Activity {
         } else {
             title.setPadding(0, dp(4), 0, dp(4));
         }
-        line.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
+        if (interval) {
+            LinearLayout card = row();
+            int kind = UiPalette.colorKind(item.span.color, item.span.title);
+            title.setBackground(null);
+            title.setTypeface(null, android.graphics.Typeface.BOLD);
+            card.setBackground(FormKit.round(this, UiPalette.categoryCard(kind), 8));
+            card.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
+            TextView duration = FormKit.text(this, shortDuration(item.until - item.at),
+                    11, UiPalette.MUTED, false);
+            duration.setPadding(0, 0, dp(8), 0);
+            card.addView(duration);
+            line.addView(card, new LinearLayout.LayoutParams(0, -2, 1));
+        } else {
+            line.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
+        }
         if (item.span != null) {
             line.setOnClickListener(v -> editSpan(item.span, null));
         } else if (!item.review.completion) {
@@ -478,27 +546,33 @@ public final class RecordsActivity extends Activity {
     }
 
     private long[] suggestedTimes() {
-        long start = ReviewStore.dayStartForKey(ReviewStore.dayKey(date));
+        long selectedDay = ReviewStore.dayStartForKey(ReviewStore.dayKey(date));
+        long now = System.currentTimeMillis();
+        boolean today = selectedDay == ReminderRecord.dayStart(now);
         Calendar next = Calendar.getInstance();
-        next.setTimeInMillis(start);
+        next.setTimeInMillis(selectedDay);
         next.add(Calendar.DAY_OF_MONTH, 1);
-        long nextDay = next.getTimeInMillis();
-        Calendar now = Calendar.getInstance();
-        now.set(Calendar.SECOND, 0);
-        now.set(Calendar.MILLISECOND, 0);
-        long current = now.getTimeInMillis();
-        long lastEnd = start;
-        for (ActivityTimeStore.Span span : ActivityTimeStore.overlapping(this, start, nextDay)) {
-            if (span.end <= current && span.end < nextDay && span.end > span.start) {
-                lastEnd = Math.max(lastEnd, span.end);
-            }
+        long end = today ? now : next.getTimeInMillis();
+        long lastEnd = latestIntervalEnd(end);
+        if (today && lastEnd > 0) return new long[]{lastEnd, Math.max(lastEnd, end)};
+        if (!today && lastEnd >= selectedDay) return new long[]{lastEnd, end};
+        long start = today ? Math.max(selectedDay, end - 30 * 60_000) : selectedDay + 9 * 60 * 60_000L;
+        return new long[]{start, today ? end : start + 30 * 60_000};
+    }
+
+    private long latestIntervalEnd(long by) {
+        long latest = 0;
+        for (ActivityTimeStore.Span span : ActivityTimeStore.overlapping(this,
+                by - 60L * 24 * 60 * 60_000, by)) {
+            if (span.end <= by && span.end > span.start) latest = Math.max(latest, span.end);
         }
-        boolean today = current >= start && current < nextDay;
-        if (lastEnd == start) {
-            return today ? new long[]{Math.max(start, current - 30 * 60_000), current}
-                    : new long[]{start + 9 * 60 * 60_000L, start + 9 * 60 * 60_000L};
-        }
-        return new long[]{lastEnd, today ? Math.max(lastEnd, current) : lastEnd};
+        return latest;
+    }
+
+    private String shortDuration(long millis) {
+        long minutes = millis / 60_000;
+        if (minutes == 0) return Math.max(1, millis / 1000) + "秒";
+        return minutes >= 60 ? (minutes / 60) + "小时" + (minutes % 60) + "分" : minutes + "分";
     }
 
     private void editSpan(ActivityTimeStore.Span span, long[] suggested) {
@@ -507,37 +581,86 @@ public final class RecordsActivity extends Activity {
         int[] color = {span == null ? -1 : span.color};
 
         LinearLayout box = dialogBox();
-        EditText name = FormKit.textInput(this, "做了什么？", span == null ? "" : span.title);
-        box.addView(name);
+        box.setFocusableInTouchMode(true);
+        TextView length = FormKit.text(this, "", 13, UiPalette.ACCENT, true);
+        box.addView(length);
         LinearLayout modes = FormKit.segmentGroup(this);
         TextView interval = FormKit.segmentOption(this, "时间段", !point[0]);
         TextView instant = FormKit.segmentOption(this, "时间点", point[0]);
         modes.addView(interval, new LinearLayout.LayoutParams(0, -2, 1));
         modes.addView(instant, new LinearLayout.LayoutParams(0, -2, 1));
         box.addView(modes);
-        LinearLayout startTools = addTimeField(box, "开始", times, 0);
-        LinearLayout startField = (LinearLayout) startTools.getChildAt(0);
-        LinearLayout endField = addTimeField(box, "结束", times, 1);
+
+        TimelineTimeWheel start = new TimelineTimeWheel(this, "开始", times[0]);
+        TimelineTimeWheel endWheel = new TimelineTimeWheel(this, "结束", times[1]);
+        LinearLayout wheels = row();
+        wheels.addView(start, new LinearLayout.LayoutParams(0, -2, 1));
+        LinearLayout.LayoutParams endParams = new LinearLayout.LayoutParams(0, -2, 1);
+        endParams.leftMargin = dp(8);
+        wheels.addView(endWheel, endParams);
+        box.addView(wheels);
+
+        LinearLayout shortcuts = row();
+        TextView tail = button("接上段", "把开始时间接到上一段末尾", () -> {
+            long last = latestIntervalEnd(endWheel.value());
+            if (last > 0) start.setValue(last);
+        });
+        shortcuts.addView(tail, new LinearLayout.LayoutParams(0, -2, 1));
+        TextView now = button("结束设为现在", "结束时间设为现在",
+                () -> endWheel.setValue(System.currentTimeMillis()));
+        shortcuts.addView(now, new LinearLayout.LayoutParams(0, -2, 1));
+        box.addView(shortcuts);
+        android.widget.SeekBar lengthSlider = new android.widget.SeekBar(this);
+        lengthSlider.setMax(6 * 60);
+        lengthSlider.setContentDescription("调整时间段用时，单位分钟");
+        lengthSlider.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(android.widget.SeekBar bar, int progress, boolean user) {
+                if (user) endWheel.setValue(start.value() + Math.max(1, progress) * 60_000L);
+            }
+            @Override public void onStartTrackingTouch(android.widget.SeekBar bar) { }
+            @Override public void onStopTrackingTouch(android.widget.SeekBar bar) { }
+        });
+        box.addView(lengthSlider, new LinearLayout.LayoutParams(-1, dp(36)));
+
+        EditText name = FormKit.textInput(this, "做了什么？", span == null ? "" : span.title);
         TextView swatch = button("颜色 · " + ItemColorPicker.describe(color[0]), "选择颜色", null);
         swatch.setOnClickListener(v -> ItemColorPicker.build(this, color[0], picked -> {
             color[0] = picked;
             swatch.setText("颜色 · " + ItemColorPicker.describe(picked));
         }).show());
+        addRecentActivities(box, name, color,
+                () -> swatch.setText("颜色 · " + ItemColorPicker.describe(color[0])));
+        box.addView(name);
         box.addView(swatch);
+        Runnable updateLength = () -> {
+            long elapsed = endWheel.value() - start.value();
+            int minutes = (int) Math.min(7 * 24 * 60, Math.max(0, elapsed / 60_000));
+            if (minutes > lengthSlider.getMax()) lengthSlider.setMax(minutes);
+            if (lengthSlider.getProgress() != minutes) lengthSlider.setProgress(minutes);
+            length.setText(point[0] ? "记录在 " + ReviewStore.clock(start.value())
+                    : elapsed > 0 ? "用时 " + shortDuration(elapsed) : "请调整起止时间");
+            swatch.setText("颜色 · " + ItemColorPicker.describe(color[0]));
+        };
+        start.onChange(updateLength);
+        endWheel.onChange(updateLength);
         Runnable updateMode = () -> {
             FormKit.setSegmentSelected(interval, !point[0]);
             FormKit.setSegmentSelected(instant, point[0]);
-            ((TextView) startField.getChildAt(0)).setText(point[0] ? "时间" : "开始");
-            FormKit.updateTimeField(startField, dateAndTime(times[0]));
-            endField.setVisibility(point[0] ? android.view.View.GONE : android.view.View.VISIBLE);
+            start.setLabel(point[0] ? "时间" : "开始");
+            endWheel.setVisibility(point[0] ? android.view.View.GONE : android.view.View.VISIBLE);
+            shortcuts.setVisibility(point[0] ? android.view.View.GONE : android.view.View.VISIBLE);
+            lengthSlider.setVisibility(point[0] ? android.view.View.GONE : android.view.View.VISIBLE);
             swatch.setVisibility(point[0] ? android.view.View.GONE : android.view.View.VISIBLE);
+            updateLength.run();
         };
         interval.setOnClickListener(v -> { point[0] = false; updateMode.run(); });
         instant.setOnClickListener(v -> { point[0] = true; updateMode.run(); });
         updateMode.run();
+        ScrollView editorScroll = new ScrollView(this);
+        editorScroll.addView(box);
 
         AlertDialog.Builder builder = new AlertDialog.Builder(this)
-                .setTitle(span == null ? "补录时间" : "编辑时间").setView(box)
+                .setTitle(span == null ? "补录" : "编辑记录").setView(editorScroll)
                 .setNegativeButton("取消", null).setPositiveButton("保存", null);
         if (span != null) builder.setNeutralButton("删除", (d, w) -> confirmDelete(span));
         AlertDialog dialog = builder.create();
@@ -548,15 +671,15 @@ public final class RecordsActivity extends Activity {
                         name.setError("请输入名称");
                         return;
                     }
-                    if (!point[0] && times[1] <= times[0]) {
+                    if (!point[0] && endWheel.value() <= start.value()) {
                         Toast.makeText(this, "结束时间要晚于开始时间", Toast.LENGTH_SHORT).show();
                         return;
                     }
-                    long end = point[0] ? times[0] : times[1];
+                    long end = point[0] ? start.value() : endWheel.value();
                     ActivityTimeStore.Span saved = span == null
                             ? new ActivityTimeStore.Span(UUID.randomUUID().toString(), title, -1,
-                                    color[0], times[0], end)
-                            : span.edited(title, color[0], times[0], end);
+                                    color[0], start.value(), end)
+                            : span.edited(title, color[0], start.value(), end);
                     ActivityTimeStore.save(this, saved);
                     dialog.dismiss();
                     long currentDay = ReviewStore.dayStartForKey(ReviewStore.dayKey(date));
@@ -569,46 +692,48 @@ public final class RecordsActivity extends Activity {
                     reviewOnly = false;
                     renderDay();
                 }));
-        FormKit.showStyled(this, dialog);
+        dialog.show();
+        android.view.Window window = dialog.getWindow();
+        if (window != null) {
+            window.setGravity(Gravity.BOTTOM);
+            window.setBackgroundDrawable(FormKit.round(this, android.graphics.Color.WHITE, 22));
+            window.setLayout(-1, -2);
+            window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+                    | android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
+        }
+        box.requestFocus();
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(UiPalette.ACCENT);
+        dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setTextColor(UiPalette.MUTED);
     }
 
-    private LinearLayout addTimeField(LinearLayout box, String label, long[] times, int index) {
-        LinearLayout tools = row();
-        LinearLayout field = FormKit.timeField(this, label, dateAndTime(times[index]));
-        field.setOnClickListener(v -> {
-            Calendar value = Calendar.getInstance();
-            value.setTimeInMillis(times[index]);
-            int seconds = 3600 * value.get(Calendar.HOUR_OF_DAY) + 60 * value.get(Calendar.MINUTE);
-            String fieldLabel = ((TextView) field.getChildAt(0)).getText().toString();
-            WheelPicker.time(this, fieldLabel.equals("时间") ? fieldLabel : fieldLabel + "时间",
-                    "确定", seconds, false, picked -> {
-                value.set(Calendar.HOUR_OF_DAY, picked / 3600);
-                value.set(Calendar.MINUTE, picked / 60 % 60);
-                value.set(Calendar.SECOND, 0);
-                value.set(Calendar.MILLISECOND, 0);
-                times[index] = value.getTimeInMillis();
-                FormKit.updateTimeField(field, dateAndTime(times[index]));
-            }).show();
-        });
-        tools.addView(field, new LinearLayout.LayoutParams(0, -2, 1));
-        tools.addView(button("日期", "选择" + label + "日期", () -> {
-            Calendar value = Calendar.getInstance();
-            value.setTimeInMillis(times[index]);
-            CalendarPicker.show(this, value, picked -> {
-                value.set(picked.get(Calendar.YEAR), picked.get(Calendar.MONTH),
-                        picked.get(Calendar.DAY_OF_MONTH));
-                times[index] = value.getTimeInMillis();
-                FormKit.updateTimeField(field, dateAndTime(times[index]));
+    private void addRecentActivities(LinearLayout box, EditText title, int[] color, Runnable changed) {
+        long now = System.currentTimeMillis();
+        List<ActivityTimeStore.Span> recent = ActivityTimeStore.overlapping(this,
+                now - 30L * 24 * 60 * 60_000, now);
+        recent.sort(Comparator.comparingLong((ActivityTimeStore.Span item) -> item.end).reversed());
+        if (recent.isEmpty()) return;
+        box.addView(FormKit.editorLabel(this, "最近事项", true));
+        HorizontalScrollView strip = new HorizontalScrollView(this);
+        strip.setHorizontalScrollBarEnabled(false);
+        LinearLayout chips = row();
+        strip.addView(chips);
+        box.addView(strip);
+        java.util.Set<String> shown = new java.util.HashSet<>();
+        for (ActivityTimeStore.Span item : recent) {
+            if (!shown.add(item.title)) continue;
+            TextView chip = button(item.title, "使用 " + item.title, () -> {
+                title.setText(item.title);
+                title.setSelection(title.length());
+                color[0] = item.color;
+                changed.run();
             });
-        }));
-        box.addView(tools);
-        return tools;
-    }
-
-    private String dateAndTime(long at) {
-        Calendar value = Calendar.getInstance();
-        value.setTimeInMillis(at);
-        return ReviewStore.dayKey(value) + "  " + ReviewStore.clock(at);
+            chip.setTextSize(12);
+            chip.setBackground(FormKit.round(this, UiPalette.PALE, 10));
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-2, -2);
+            params.rightMargin = dp(6);
+            chips.addView(chip, params);
+            if (shown.size() == 8) break;
+        }
     }
 
     private void confirmDelete(ActivityTimeStore.Span span) {
