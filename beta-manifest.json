@@ -1,7 +1,7 @@
 {
-    "versionCode": 320,
-    "versionName": "0.3.0-beta309",
-    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta309/rest-bean.apk",
-    "sha256": "9b7f493a4bf8ab61269a3e0821d2bbd778122eecae12ae6bc97afd21ab5f0d8c",
-    "notes": "专注打开即显示倒计时，事项选择直接列出未完成的待办。调整陪伴、记录和设置的布局，减少相邻色块。"
+    "versionCode": 321,
+    "versionName": "0.3.0-beta310",
+    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta310/rest-bean.apk",
+    "sha256": "5b5a9b959241cec78cbe20682b29285d7a54884f0577093a06498d784318e0fc",
+    "notes": "重新梳理陪伴、记录、设置三页的阅读顺序，减少额外的卡片和色块，并修正时间轴记录的日期分组。"
 }
