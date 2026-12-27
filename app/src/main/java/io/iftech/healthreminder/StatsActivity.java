@@ -147,12 +147,6 @@ public final class StatsActivity extends Activity {
         setContentView(root);
     }
 
-    private String helpText() {
-        if (ReminderSettings.MODULE_TASK.equals(moduleFilter)) return "任务完成情况与每日打卡";
-        if (ReminderSettings.MODULE_REVIEW.equals(moduleFilter)) return "日历选一天，看那天的复盘";
-        return "看看自己每天照顾身体的时刻";
-    }
-
     /** 身体情况 + 喝水 + 吃甜的合成一张卡，不再分成三块。 */
     private void addBodyHealthCard(LinearLayout content, boolean withHealth) {
         LinearLayout card = new LinearLayout(this);
@@ -430,8 +424,9 @@ public final class StatsActivity extends Activity {
         header.setBackground(headerBackground());
         LinearLayout titleRow = new LinearLayout(this);
         titleRow.setGravity(Gravity.CENTER_VERTICAL);
-        TextView title = text("每日记录", 26, INK, true);
+        TextView title = text("统计", 26, INK, true);
         title.setLetterSpacing(0.01f);
+        FormKit.heading(title);
         titleRow.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
         ImageButton saveImage = new ImageButton(this);
         saveImage.setImageResource(android.R.drawable.ic_menu_share);
@@ -440,30 +435,26 @@ public final class StatsActivity extends Activity {
         saveImage.setBackground(outline(Color.WHITE, BORDER, 12));
         lift(saveImage);
         saveImage.setOnClickListener(v -> openSharePreview());
-        titleRow.addView(saveImage, new LinearLayout.LayoutParams(dp(42), dp(42)));
+        FormKit.pressFeedback(saveImage, 12);
+        titleRow.addView(saveImage, new LinearLayout.LayoutParams(dp(48), dp(48)));
         TextView export = text("导出", 14, GREEN, true);
-        export.setPadding(dp(12), dp(10), 0, dp(10));
+        export.setMinHeight(dp(48));
+        export.setGravity(Gravity.CENTER);
+        export.setPadding(dp(12), 0, dp(8), 0);
+        FormKit.pressFeedback(export, 12);
         export.setContentDescription("按分类和月份导出记录");
         export.setOnClickListener(v -> startActivity(new Intent(this, BodyExportActivity.class)));
         titleRow.addView(export);
         header.addView(titleRow);
 
-        LinearLayout moduleRow = new LinearLayout(this);
-        moduleRow.setPadding(0, dp(8), 0, 0);
+        LinearLayout moduleRow = FormKit.segmentGroup(this);
         String[][] modules = {
                 {ReminderSettings.MODULE_BODY, "身体"},
                 {ReminderSettings.MODULE_TASK, "任务"},
                 {ReminderSettings.MODULE_REVIEW, "复盘"}};
         for (int i = 0; i < modules.length; i++) {
             final String value = modules[i][0];
-            TextView chip = text(modules[i][1], 13, moduleFilter.equals(value) ? Color.WHITE : INK, true);
-            chip.setGravity(Gravity.CENTER);
-            chip.setPadding(0, dp(7), 0, dp(7));
-            GradientDrawable bg = new GradientDrawable();
-            bg.setColor(moduleFilter.equals(value) ? GREEN : Color.WHITE);
-            bg.setCornerRadius(dp(12));
-            bg.setStroke(dp(1), BORDER);
-            chip.setBackground(bg);
+            TextView chip = FormKit.segmentOption(this, modules[i][1], moduleFilter.equals(value));
             chip.setOnClickListener(v -> {
                 moduleFilter = value;
                 render();
@@ -472,15 +463,14 @@ public final class StatsActivity extends Activity {
             if (i > 0) params.leftMargin = dp(6);
             moduleRow.addView(chip, params);
         }
-        header.addView(moduleRow);
+        LinearLayout.LayoutParams filterParams = new LinearLayout.LayoutParams(-1, -2);
+        filterParams.topMargin = dp(8);
+        header.addView(moduleRow, filterParams);
         if (ReminderSettings.MODULE_BODY.equals(moduleFilter)) {
             BodyCategories.Category current = BodyCategories.find(this, bodyCategoryId);
             if (current == null) bodyCategoryId = "";
         }
 
-        TextView help = text(helpText(), 13, MUTED, false);
-        help.setPadding(0, dp(6), 0, 0);
-        header.addView(help);
         screen.addView(header, new LinearLayout.LayoutParams(-1, -2));
 
         ScrollView scroll = new ScrollView(this);
@@ -2064,11 +2054,7 @@ public final class StatsActivity extends Activity {
                 () -> { startActivity(new Intent(this, RecordsActivity.class)); overridePendingTransition(0, 0); finish(); },
                 () -> { startActivity(new Intent(this, CompanionLandingActivity.class)); overridePendingTransition(0, 0); finish(); },
                 null);
-        LinearLayout.LayoutParams navParams = new LinearLayout.LayoutParams(-1, dp(64));
-        navParams.leftMargin = dp(14);
-        navParams.rightMargin = dp(14);
-        navParams.bottomMargin = dp(10);
-        screen.addView(nav, navParams);
+        screen.addView(nav, BottomNavigationBar.layout(this));
     }
 
     private LinearLayout summaryMetric(String label, int value, int accent) {

@@ -113,7 +113,7 @@ public final class TaskActivity extends Activity {
         scroll.setClipToPadding(false);
         listContainer = new LinearLayout(this);
         listContainer.setOrientation(LinearLayout.VERTICAL);
-        listContainer.setPadding(dp(20), dp(14), dp(20), dp(96));
+        listContainer.setPadding(dp(16), dp(14), dp(16), dp(96));
         scroll.addView(listContainer, new ScrollView.LayoutParams(-1, -2));
         root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
         loadScrollMemory();
@@ -134,11 +134,7 @@ public final class TaskActivity extends Activity {
                 () -> { startActivity(new Intent(this, RecordsActivity.class)); overridePendingTransition(0, 0); finish(); },
                 () -> { startActivity(new Intent(this, CompanionLandingActivity.class)); overridePendingTransition(0, 0); finish(); },
                 () -> { startActivity(new Intent(this, StatsActivity.class)); overridePendingTransition(0, 0); finish(); });
-        LinearLayout.LayoutParams navParams = new LinearLayout.LayoutParams(-1, dp(64));
-        navParams.leftMargin = dp(14);
-        navParams.rightMargin = dp(14);
-        navParams.bottomMargin = dp(10);
-        root.addView(nav, navParams);
+        root.addView(nav, BottomNavigationBar.layout(this));
 
         addFabView = FormKit.fab(this, this::quickAdd);
         android.widget.FrameLayout.LayoutParams fabParams =
@@ -741,6 +737,7 @@ public final class TaskActivity extends Activity {
 
         TextView title = text(ReminderSettings.MODULE_BOARD.equals(module) ? "宝箱" : "任务", 26, UiPalette.INK, true);
         title.setLetterSpacing(0.01f);
+        FormKit.heading(title);
         row.addView(title, new LinearLayout.LayoutParams(0, -2, 1f));
 
         // 宝箱入口：画出来的宝箱图标，代替原来的「宝箱」文字按钮
@@ -755,7 +752,8 @@ public final class TaskActivity extends Activity {
         board.addView(chest, new FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER));
         board.setOnClickListener(v ->
                 startActivity(new Intent(this, BoardActivity.class)));
-        LinearLayout.LayoutParams boardParams = new LinearLayout.LayoutParams(dp(38), dp(34));
+        FormKit.pressFeedback(board, 12);
+        LinearLayout.LayoutParams boardParams = new LinearLayout.LayoutParams(dp(44), dp(44));
         boardParams.rightMargin = dp(8);
         row.addView(board, boardParams);
 
@@ -764,6 +762,8 @@ public final class TaskActivity extends Activity {
         now.setPadding(dp(13), dp(7), dp(13), dp(7));
         now.setBackground(FormKit.round(this, UiPalette.PALE, 12));
         now.setContentDescription("现在在做的事");
+        now.setMinHeight(dp(44));
+        FormKit.pressFeedback(now, 12);
         now.setOnClickListener(v -> startActivity(new Intent(this, FocusActivity.class)));
         LinearLayout.LayoutParams nowParams = new LinearLayout.LayoutParams(-2, -2);
         nowParams.rightMargin = dp(4);
@@ -787,18 +787,38 @@ public final class TaskActivity extends Activity {
                 selectedIds.clear();
                 reload();
             });
-            LinearLayout.LayoutParams selectParams = new LinearLayout.LayoutParams(dp(34), dp(34));
+            FormKit.pressFeedback(select, 10);
+            LinearLayout.LayoutParams selectParams = new LinearLayout.LayoutParams(dp(44), dp(44));
             selectParams.rightMargin = dp(6);
             row.addView(select, selectParams);
         }
 
         TextView more = text("⋯", 20, UiPalette.MUTED, true);
         more.setGravity(Gravity.CENTER);
-        more.setPadding(dp(12), dp(2), dp(4), dp(2));
+        more.setMinWidth(dp(44));
+        more.setMinHeight(dp(44));
+        FormKit.pressFeedback(more, 12);
         more.setContentDescription("更多");
         more.setOnClickListener(v -> showMoreMenu());
         row.addView(more);
         header.addView(row);
+
+        ActivityTimeStore.Span timer = ActivityTimeStore.running(this);
+        if (timer != null && timer.sourceId >= 0) {
+            String mode = timer.focus == null ? "计时中" : "专注中";
+            TextView activeTimer = text("▶  " + timer.title + "  ·  " + mode, 13, UiPalette.ACCENT, true);
+            activeTimer.setGravity(Gravity.CENTER_VERTICAL);
+            activeTimer.setMinHeight(dp(44));
+            activeTimer.setMaxLines(2);
+            activeTimer.setEllipsize(TextUtils.TruncateAt.END);
+            activeTimer.setPadding(dp(12), dp(6), dp(12), dp(6));
+            activeTimer.setBackground(FormKit.round(this, UiPalette.PALE, 12));
+            FormKit.pressFeedback(activeTimer, 12);
+            activeTimer.setOnClickListener(v -> startActivity(new Intent(this, RecordsActivity.class)));
+            LinearLayout.LayoutParams timerParams = new LinearLayout.LayoutParams(-1, -2);
+            timerParams.topMargin = dp(8);
+            header.addView(activeTimer, timerParams);
+        }
 
         if (!ReminderSettings.MODULE_BOARD.equals(module)) {
             LinearLayout dateRow = new LinearLayout(this);
@@ -2043,6 +2063,16 @@ public final class TaskActivity extends Activity {
     }
 
     /** 微习惯长按菜单：单独提醒 / 改颜色 / 编辑 / 删除。 */
+    private void chooseTaskTimer(int id, String title, int color) {
+        RecordsActivity.chooseTimerMode(this, title, id, color, minutes -> {
+            if (minutes > 0) {
+                startActivity(new Intent(this, RecordsActivity.class));
+            } else {
+                reload();
+            }
+        });
+    }
+
     private void addInProgressBadge(LinearLayout row) {
         TextView doing = text("进行中", 10, Color.WHITE, true);
         doing.setGravity(Gravity.CENTER);
@@ -2061,7 +2091,7 @@ public final class TaskActivity extends Activity {
                 done ? "取消已完成" : "标记已完成", "删除微习惯"}, 3, which -> {
             switch (which) {
                 case 0:
-                    RecordsActivity.openTimer(this, parentId, habit.title, habit.color);
+                    chooseTaskTimer(parentId, habit.title, habit.color);
                     break;
                 case 1:
                     if (done && !doing) Habits.toggleCompletion(this, habit.id, dayStart, false);
@@ -2839,7 +2869,7 @@ public final class TaskActivity extends Activity {
                         toggleDone(task, done, dayStart,
                                 Subtasks.allCompleted(this, task.id, dayStart));
                     } else if (code == 6) {
-                        RecordsActivity.openTimer(this, task.id, task.title, task.color);
+                        chooseTaskTimer(task.id, task.title, task.color);
                     } else {
                         confirmDelete(task);
                     }
@@ -2883,7 +2913,7 @@ public final class TaskActivity extends Activity {
                     else if (which == 4) {
                         SingleReminderDialog.showTask(this, task, this::reload);
                     } else if (which == 5) {
-                        RecordsActivity.openTimer(this, task.id, task.title, task.color);
+                        chooseTaskTimer(task.id, task.title, task.color);
                     } else confirmDelete(task);
                 });
     }

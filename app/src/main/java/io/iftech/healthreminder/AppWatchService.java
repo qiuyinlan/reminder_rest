@@ -25,8 +25,13 @@ public final class AppWatchService extends AccessibilityService {
         @Override public void run() {
             updateSleep();
             // No wakelock or wakeup alarm: callbacks simply pause when the device sleeps.
-            if ((SleepMode.active(AppWatchService.this) || RestMode.active(AppWatchService.this))
-                    && interactive()) handler.postDelayed(this, 1000);
+            ActivityTimeStore.Span timer = ActivityTimeStore.running(AppWatchService.this);
+            if (interactive() && (SleepMode.active(AppWatchService.this)
+                    || RestMode.active(AppWatchService.this)
+                    || (timer != null && timer.focus != null)
+                    || CompanionAudioService.blocking(AppWatchService.this))) {
+                handler.postDelayed(this, 1000);
+            }
         }
     };
     private final BroadcastReceiver screen = new BroadcastReceiver() {
@@ -92,16 +97,30 @@ public final class AppWatchService extends AccessibilityService {
                 && SleepReminderWindow.endAt(this, System.currentTimeMillis()) > 0) {
             SleepMode.autoStart(this);
         }
-        Set<String> whitelist = ReminderSettings.whitelist(this);
-        if (SleepMode.blocking(this) && interactive() && foreground != null
-                && !foreground.equals(getPackageName()) && !essential.contains(foreground)
-                && !whitelist.contains(foreground)) {
-            if (SleepMode.testActive(this)) sleepWindow.showTest(SleepMode.endAt(this));
-            else sleepWindow.show(SleepMode.endAt(this));
-        } else if (RestMode.blocking(this) && interactive() && foreground != null
-                && !essential.contains(foreground) && !whitelist.contains(foreground)) {
-            sleepWindow.showRest(RestMode.endAt(this), RestMode.title(this));
-        } else sleepWindow.hide();
+        ActivityTimeStore.Span timer = ActivityTimeStore.running(this);
+        FocusDeadline companion = CompanionAudioService.focusDeadline(this);
+        if (!interactive() || foreground == null || essential.contains(foreground)
+                || ReminderSettings.whitelist(this).contains(foreground)) {
+            sleepWindow.hide();
+            return;
+        }
+        if (!foreground.equals(getPackageName())) {
+            if (SleepMode.blocking(this)) {
+                if (SleepMode.testActive(this)) sleepWindow.showTest(SleepMode.endAt(this));
+                else sleepWindow.show(SleepMode.endAt(this));
+                return;
+            }
+            if (timer != null && timer.focus != null) {
+                sleepWindow.showFocus(timer.title, timer.focus.remaining(this), RecordsActivity.class);
+                return;
+            }
+            if (companion != null && companion.remaining(this) > 0) {
+                sleepWindow.showFocus("专注陪伴", companion.remaining(this), CompanionActivity.class);
+                return;
+            }
+        }
+        if (RestMode.blocking(this)) sleepWindow.showRest(RestMode.endAt(this), RestMode.title(this));
+        else sleepWindow.hide();
     }
     @Override public void onAccessibilityEvent(AccessibilityEvent event) {
         if (event == null || event.getEventType() != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
@@ -112,7 +131,13 @@ public final class AppWatchService extends AccessibilityService {
                 || !event.getClassName().toString().startsWith(getPackageName() + "."))) return;
         foreground = packageName;
         refreshSleep();
-        if (SleepMode.blocking(this) || RestMode.blocking(this) || !interactive()) return;
+        ActivityTimeStore.Span timer = ActivityTimeStore.running(this);
+        if (SleepMode.blocking(this) || RestMode.blocking(this)
+                || (timer != null && timer.focus != null)
+                || CompanionAudioService.blocking(this) || !interactive()) {
+            lastBlocked = null;
+            return;
+        }
         long now = System.currentTimeMillis();
         if (!ReminderSettings.blockEnabled(this)
                 || !ReminderSettings.isWithinWindow(this, now)

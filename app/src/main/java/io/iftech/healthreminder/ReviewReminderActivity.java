@@ -94,6 +94,7 @@ public final class ReviewReminderActivity extends Activity {
 
         headerTitle = text(hasEntries ? "今天记的这些" : "今天过得怎么样？", 24,
                 UiPalette.INK, true);
+        FormKit.heading(headerTitle);
         LinearLayout.LayoutParams titleParams = new LinearLayout.LayoutParams(-1, -2);
         titleParams.topMargin = dp(6);
         head.addView(headerTitle, titleParams);

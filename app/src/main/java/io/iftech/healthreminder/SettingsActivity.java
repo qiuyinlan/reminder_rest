@@ -84,15 +84,14 @@ public final class SettingsActivity extends Activity {
         back.setBackground(round(Color.WHITE, 14));
         back.setContentDescription("返回");
         back.setOnClickListener(v -> finish());
-        header.addView(back, new LinearLayout.LayoutParams(dp(42), dp(42)));
+        FormKit.pressFeedback(back, 14);
+        header.addView(back, new LinearLayout.LayoutParams(dp(48), dp(48)));
         TextView title = text("设置", 26, INK, true);
+        FormKit.heading(title);
         title.setLetterSpacing(0.01f);
         title.setPadding(dp(12), 0, 0, 0);
         header.addView(title);
         page.addView(header);
-
-        TextView subtitle = text("", 13, MUTED, false);
-        subtitle.setPadding(dp(54), dp(5), 0, 0);
 
         LinearLayout membership = new LinearLayout(this);
         membership.setGravity(Gravity.CENTER_VERTICAL);

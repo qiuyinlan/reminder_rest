@@ -23,14 +23,21 @@ final class ActivityTimeStore {
         final int color;
         final long start;
         final long end;
+        final FocusDeadline focus;
 
         Span(String id, String title, int sourceId, int color, long start, long end) {
+            this(id, title, sourceId, color, start, end, null);
+        }
+
+        private Span(String id, String title, int sourceId, int color, long start, long end,
+                     FocusDeadline focus) {
             this.id = id;
             this.title = title;
             this.sourceId = sourceId;
             this.color = color;
             this.start = start;
             this.end = end;
+            this.focus = focus;
         }
 
         Span edited(String title, int color, long start, long end) {
@@ -63,21 +70,38 @@ final class ActivityTimeStore {
     }
 
     static Span running(Context context) {
-        return read(prefs(context).getString(RUNNING, null));
+        Span active = read(prefs(context).getString(RUNNING, null));
+        if (active != null && active.focus != null && active.focus.remaining(context) == 0) {
+            finish(context, active);
+            return null;
+        }
+        return active;
     }
 
-    static void start(Context context, String title, int sourceId, int color) {
-        if (running(context) != null) return;
-        Span span = new Span(UUID.randomUUID().toString(), title, sourceId, color,
-                System.currentTimeMillis(), 0);
+    static boolean start(Context context, String title, int sourceId, int color, int focusMinutes) {
+        if (running(context) != null || (focusMinutes > 0
+                && (!AppWatchService.connected() || CompanionAudioService.blocking(context)))) return false;
+        long start = System.currentTimeMillis();
+        FocusDeadline focus = focusMinutes > 0 ? FocusDeadline.start(context, start, focusMinutes) : null;
+        Span span = new Span(UUID.randomUUID().toString(), title, sourceId, color, start, 0, focus);
         prefs(context).edit().putString(RUNNING, encode(span)).apply();
+        if (focus != null) AppWatchService.refreshSleep();
+        return true;
     }
 
     static Span stop(Context context) {
-        Span active = running(context);
+        Span active = read(prefs(context).getString(RUNNING, null));
         if (active == null) return null;
-        Span finished = active.edited(active.title, active.color, active.start,
-                Math.max(active.start + 1, System.currentTimeMillis()));
+        Span finished = finish(context, active);
+        if (active.focus != null) AppWatchService.refreshSleep();
+        return finished;
+    }
+
+    private static Span finish(Context context, Span active) {
+        long now = System.currentTimeMillis();
+        long end = active.focus == null ? Math.max(active.start + 1, now)
+                : active.focus.recordedEnd(active.start, now);
+        Span finished = active.edited(active.title, active.color, active.start, end);
         prefs(context).edit().remove(RUNNING)
                 .putString(SPAN + finished.id, encode(finished)).apply();
         return finished;
@@ -89,7 +113,8 @@ final class ActivityTimeStore {
             JSONObject row = new JSONObject(value);
             return new Span(row.getString("id"), row.getString("title"),
                     row.optInt("source", -1), row.optInt("color", -1),
-                    row.getLong("start"), row.optLong("end"));
+                    row.getLong("start"), row.optLong("end"),
+                    FocusDeadline.read(row.optString("focus")));
         } catch (JSONException ignored) {
             return null;
         }
@@ -99,7 +124,8 @@ final class ActivityTimeStore {
         try {
             return new JSONObject().put("id", span.id).put("title", span.title)
                     .put("source", span.sourceId).put("color", span.color)
-                    .put("start", span.start).put("end", span.end).toString();
+                    .put("start", span.start).put("end", span.end)
+                    .put("focus", span.focus == null ? null : span.focus.encode()).toString();
         } catch (JSONException e) {
             throw new IllegalStateException(e);
         }

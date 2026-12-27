@@ -104,6 +104,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
         screen.setBackground(UiPalette.page());
         scroll = new ScrollView(this);
         scroll.setFillViewport(true);
+        scroll.setVerticalScrollBarEnabled(false);
         scroll.setBackground(UiPalette.page());
         body = new LinearLayout(this);
         body.setOrientation(LinearLayout.VERTICAL);
@@ -135,10 +136,12 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
         boolean dayAllDone = DailyQuest.allQuestsDone(this) && DailyQuest.todayActions(this) > 0;
         TextView brand = label(dayAllDone ? "休息一下" : "今天", 26, INK, true);
         brand.setLetterSpacing(0.01f);
+        FormKit.heading(brand);
         top.addView(brand, new LinearLayout.LayoutParams(0, -2, 1));
         TextView settingsButton = label("设置", 12, INK, true);
         settingsButton.setGravity(Gravity.CENTER);
-        settingsButton.setLetterSpacing(0.06f);
+        settingsButton.setMinHeight(dp(44));
+        FormKit.pressFeedback(settingsButton, 18);
         settingsButton.setPadding(dp(12), dp(7), dp(12), dp(7));
         settingsButton.setBackground(outline(UiPalette.SOFT, UiPalette.BORDER, 18));
         settingsButton.setElevation(dp(1));
@@ -183,11 +186,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
                 () -> { startActivity(new Intent(this, RecordsActivity.class)); overridePendingTransition(0, 0); },
                 () -> { startActivity(new Intent(this, CompanionLandingActivity.class)); overridePendingTransition(0, 0); },
                 () -> { startActivity(new Intent(this, StatsActivity.class)); overridePendingTransition(0, 0); });
-        LinearLayout.LayoutParams navParams = new LinearLayout.LayoutParams(-1, dp(64));
-        navParams.leftMargin = dp(14);
-        navParams.rightMargin = dp(14);
-        navParams.bottomMargin = dp(10);
-        screen.addView(nav, navParams);
+        screen.addView(nav, BottomNavigationBar.layout(this));
     }
 
     @Override
@@ -318,7 +317,8 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
         if (showManage) {
             TextView manageItems = label("＋ 添加", 12, GREEN, true);
             manageItems.setGravity(Gravity.CENTER);
-            manageItems.setLetterSpacing(0.04f);
+            manageItems.setMinHeight(dp(44));
+            FormKit.pressFeedback(manageItems, 14);
             manageItems.setPadding(dp(13), dp(7), dp(13), dp(7));
             manageItems.setBackground(round(UiPalette.SOFT, 14));
             manageItems.setOnClickListener(v -> openItemEditor(-1));
@@ -1651,14 +1651,15 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
 
         TextView complete = new TextView(this);
         complete.setText("完成");
-        complete.setTextSize(10);
+        complete.setTextSize(12);
         complete.setTextColor(ruleInk(rule));
         complete.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         complete.setAllCaps(false);
         complete.setGravity(Gravity.CENTER);
         complete.setLetterSpacing(0.04f);
         complete.setPadding(dp(12), dp(6), dp(12), dp(6));
-        complete.setMinHeight(dp(30));
+        complete.setMinHeight(dp(44));
+        FormKit.pressFeedback(complete, 15);
         complete.setMinWidth(dp(52));
         complete.setIncludeFontPadding(false);
         GradientDrawable completeBackground = round(ruleTint(rule), 15);

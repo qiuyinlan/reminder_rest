@@ -26,16 +26,19 @@ import java.util.UUID;
 
 /** A day of time spans, task completions, and review notes. */
 public final class RecordsActivity extends Activity {
-    private static final String SOURCE = "timer_source";
-    private static final String TITLE = "timer_title";
-    private static final String COLOR = "timer_color";
-
     private final Handler clock = new Handler(Looper.getMainLooper());
     private final Runnable tick = new Runnable() {
         @Override public void run() {
             ActivityTimeStore.Span running = ActivityTimeStore.running(RecordsActivity.this);
-            if (running == null) return;
-            timerText.setText(running.title + "\n" + duration(System.currentTimeMillis() - running.start));
+            if (running == null) {
+                renderTimer();
+                renderDay();
+                return;
+            }
+            String time = running.focus == null ? duration(System.currentTimeMillis() - running.start)
+                    : "还剩 " + duration(running.focus.remaining(RecordsActivity.this) + 999);
+            String summary = running.title + "\n" + time;
+            if (!summary.contentEquals(timerText.getText())) timerText.setText(summary);
             clock.postDelayed(this, 1000);
         }
     };
@@ -47,11 +50,6 @@ public final class RecordsActivity extends Activity {
     private LinearLayout timer;
     private ScrollView scroll;
     private TextView timerText;
-
-    static void openTimer(Activity activity, int source, String title, int color) {
-        activity.startActivity(new Intent(activity, RecordsActivity.class)
-                .putExtra(SOURCE, source).putExtra(TITLE, title).putExtra(COLOR, color));
-    }
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -69,15 +67,19 @@ public final class RecordsActivity extends Activity {
 
         LinearLayout header = row();
         header.setPadding(dp(20), dp(12), dp(16), dp(6));
-        header.addView(FormKit.text(this, "记录", 24, UiPalette.INK, true),
-                new LinearLayout.LayoutParams(0, -2, 1));
+        TextView title = FormKit.text(this, "记录", 26, UiPalette.INK, true);
+        FormKit.heading(title);
+        header.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
         header.addView(button("补录", "补录时间段", () -> editSpan(null)));
         header.addView(button("⋯", "复盘菜单", this::showReviewMenu));
         page.addView(header);
 
         timer = row();
-        timer.setPadding(dp(20), dp(4), dp(16), dp(4));
-        page.addView(timer);
+        timer.setPadding(dp(8), dp(2), dp(8), dp(2));
+        timer.setBackground(FormKit.round(this, UiPalette.PALE, 14));
+        LinearLayout.LayoutParams timerSize = new LinearLayout.LayoutParams(-1, -2);
+        timerSize.setMargins(dp(16), 0, dp(16), dp(8));
+        page.addView(timer, timerSize);
 
         scroll = new ScrollView(this);
         scroll.setFillViewport(true);
@@ -89,16 +91,8 @@ public final class RecordsActivity extends Activity {
         LinearLayout nav = BottomNavigationBar.create(this, BottomNavigationBar.RECORDS,
                 () -> open(MainActivity.class), () -> open(TaskActivity.class), null,
                 () -> open(CompanionLandingActivity.class), () -> open(StatsActivity.class));
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, dp(64));
-        params.setMargins(dp(14), 0, dp(14), dp(10));
-        page.addView(nav, params);
+        page.addView(nav, BottomNavigationBar.layout(this));
 
-        if (state == null && getIntent().hasExtra(SOURCE)) {
-            int source = getIntent().getIntExtra(SOURCE, -1);
-            String title = getIntent().getStringExtra(TITLE);
-            int color = getIntent().getIntExtra(COLOR, -1);
-            beginTimer(title == null || title.trim().isEmpty() ? "未命名任务" : title, source, color);
-        }
     }
 
     @Override protected void onResume() {
@@ -128,35 +122,85 @@ public final class RecordsActivity extends Activity {
         finish();
     }
 
-    private void beginTimer(String title, int source, int color) {
-        ActivityTimeStore.Span active = ActivityTimeStore.running(this);
-        if (active != null) {
-            if (source >= 0 && active.sourceId == source) return;
-            FormKit.showStyled(this, new AlertDialog.Builder(this)
-                    .setTitle("切换计时？")
-                    .setMessage("保存「" + active.title + "」并开始「" + title + "」。")
-                    .setNegativeButton("取消", null)
-                    .setPositiveButton("切换", (d, w) -> {
-                        ActivityTimeStore.stop(this);
-                        ActivityTimeStore.start(this, title, source, color);
-                        renderTimer();
-                        renderDay();
-                    }).create());
+    static void chooseTimerMode(Activity host, String title, int source, int color,
+                                FocusControls.MinutesPicked started) {
+        ActivityTimeStore.Span active = ActivityTimeStore.running(host);
+        if (active != null && source >= 0 && active.sourceId == source) {
+            host.startActivity(new Intent(host, RecordsActivity.class));
             return;
         }
-        ActivityTimeStore.start(this, title, source, color);
+        String label = title == null || title.trim().isEmpty() ? "未命名任务" : title;
+        FormKit.options(host, label, new String[]{"默默计时", "专注计时"}, -1, which -> {
+            if (which == 0) beginTimer(host, label, source, color, 0, started);
+            else if (canStartFocus(host)) {
+                FocusControls.pickMinutes(host, FocusControls.DEFAULT_MINUTES, "开始",
+                        minutes -> beginTimer(host, label, source, color, minutes, started));
+            }
+        });
+    }
+
+    private static boolean canStartFocus(Activity host) {
+        if (CompanionAudioService.blocking(host)) {
+            FormKit.showStyled(host, new AlertDialog.Builder(host)
+                    .setTitle("专注陪伴进行中")
+                    .setNegativeButton("取消", null)
+                    .setPositiveButton("查看", (d, w) ->
+                            host.startActivity(new Intent(host, CompanionActivity.class))).create());
+            return false;
+        }
+        return FocusControls.requireAccess(host);
+    }
+
+    private static void beginTimer(Activity host, String title, int source, int color, int focusMinutes,
+                                   FocusControls.MinutesPicked started) {
+        if (focusMinutes > 0 && !canStartFocus(host)) return;
+        ActivityTimeStore.Span active = ActivityTimeStore.running(host);
+        Runnable begin = () -> {
+            if (focusMinutes > 0 && !canStartFocus(host)) return;
+            ActivityTimeStore.Span current = ActivityTimeStore.running(host);
+            if (current != null && (active == null || !current.id.equals(active.id))) {
+                beginTimer(host, title, source, color, focusMinutes, started);
+                return;
+            }
+            ActivityTimeStore.stop(host);
+            if (ActivityTimeStore.start(host, title, source, color, focusMinutes)) {
+                started.picked(focusMinutes);
+            }
+        };
+        if (active == null) {
+            begin.run();
+            return;
+        }
+        FormKit.showStyled(host, new AlertDialog.Builder(host)
+                .setTitle("切换计时？")
+                .setMessage("保存「" + active.title + "」并开始「" + title + "」。")
+                .setNegativeButton("取消", null)
+                .setPositiveButton("切换", (d, w) -> begin.run())
+                .create());
+    }
+
+    private void refreshAfterStart() {
+        date = Calendar.getInstance();
+        reviewOnly = false;
         renderTimer();
+        renderDay();
     }
 
     private void renderTimer() {
         clock.removeCallbacks(tick);
         timer.removeAllViews();
-        if (ActivityTimeStore.running(this) == null) {
+        ActivityTimeStore.Span running = ActivityTimeStore.running(this);
+        if (running == null) {
             timer.addView(button("▶ 计时", "开始计时", this::nameTimer));
             return;
         }
-        timerText = FormKit.text(this, "", 14, UiPalette.INK, true);
-        timer.addView(timerText, new LinearLayout.LayoutParams(0, -2, 1));
+        LinearLayout status = column();
+        status.setPadding(dp(10), dp(8), 0, dp(8));
+        status.addView(FormKit.text(this, running.focus == null ? "默默计时" : "专注计时",
+                12, UiPalette.MUTED, true));
+        timerText = FormKit.text(this, "", 16, UiPalette.INK, true);
+        status.addView(timerText);
+        timer.addView(status, new LinearLayout.LayoutParams(0, -2, 1));
         timer.addView(button("■ 结束", "结束并保存计时", () -> {
             ActivityTimeStore.Span finished = ActivityTimeStore.stop(this);
             if (finished == null) return;
@@ -182,7 +226,7 @@ public final class RecordsActivity extends Activity {
                         return;
                     }
                     dialog.dismiss();
-                    beginTimer(title, -1, -1);
+                    chooseTimerMode(this, title, -1, -1, minutes -> refreshAfterStart());
                 }));
         FormKit.showStyled(this, dialog);
     }
@@ -549,6 +593,7 @@ public final class RecordsActivity extends Activity {
         view.setMinWidth(dp(44));
         view.setPadding(dp(8), 0, dp(8), 0);
         view.setContentDescription(description);
+        FormKit.pressFeedback(view, 10);
         if (action != null) view.setOnClickListener(v -> action.run());
         return view;
     }

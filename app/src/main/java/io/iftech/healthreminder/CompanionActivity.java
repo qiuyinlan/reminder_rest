@@ -4,7 +4,6 @@ import android.animation.ObjectAnimator;
 import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.app.AlertDialog;
-import android.content.Context;
 import android.content.Intent;
 import android.graphics.Typeface;
 import android.graphics.Color;
@@ -12,10 +11,8 @@ import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
-import android.view.ContextThemeWrapper;
 import android.view.Gravity;
 import android.view.View;
-import android.view.Window;
 import android.view.WindowManager;
 import android.text.InputType;
 import android.widget.FrameLayout;
@@ -39,15 +36,28 @@ public final class CompanionActivity extends Activity {
     private TextView timer;
     private TextView musicButton;
     private boolean focusMode;
+    private boolean awaitingStart;
     private final java.util.ArrayList<TextView> soundOptions = new java.util.ArrayList<>();
     private ObjectAnimator breatheX;
     private ObjectAnimator breatheY;
     private final Runnable ticker = new Runnable() {
         @Override public void run() {
+            if (!CompanionAudioService.hasActiveSession(CompanionActivity.this)) {
+                if (awaitingStart) {
+                    awaitingStart = false;
+                    handler.postDelayed(this, 1000);
+                } else {
+                    finish();
+                }
+                return;
+            }
+            awaitingStart = false;
+            long now = System.currentTimeMillis();
             long started = CompanionAudioService.startedAt(CompanionActivity.this);
-            currentTime.setText(new java.text.SimpleDateFormat("HH:mm:ss", Locale.getDefault())
-                    .format(System.currentTimeMillis()));
-            timer.setText(formatDuration(started == 0 ? 0 : (System.currentTimeMillis() - started) / 1000));
+            currentTime.setText(new java.text.SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(now));
+            FocusDeadline deadline = CompanionAudioService.focusDeadline(CompanionActivity.this);
+            timer.setText(deadline == null ? formatDuration(Math.max(0, now - started) / 1000)
+                    : "还剩 " + clockText((deadline.remaining(CompanionActivity.this) + 999) / 1000));
             handler.postDelayed(this, 1000);
         }
     };
@@ -55,19 +65,27 @@ public final class CompanionActivity extends Activity {
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         UiPalette.applyWindow(getWindow());
-        boolean existingSession = CompanionAudioService.startedAt(this) > 0L;
-        focusMode = existingSession ? CompanionAudioService.isFocusSession(this)
-                : getIntent().getBooleanExtra(CompanionAudioService.EXTRA_FOCUS_MODE, false);
+        boolean existingSession = CompanionAudioService.hasActiveSession(this);
+        awaitingStart = !existingSession && getIntent().hasExtra(CompanionAudioService.EXTRA_FOCUS_MINUTES);
+        if (!existingSession && !awaitingStart) {
+            finish();
+            return;
+        }
+        int focusMinutes = getIntent().getIntExtra(CompanionAudioService.EXTRA_FOCUS_MINUTES, 0);
+        getIntent().removeExtra(CompanionAudioService.EXTRA_FOCUS_MINUTES);
+        focusMode = existingSession ? CompanionAudioService.isFocusSession(this) : focusMinutes > 0;
         if (focusMode) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         if (focusMode) hideSystemBars();
-        startService(new Intent(this, CompanionAudioService.class)
-                .setAction(CompanionAudioService.ACTION_START)
-                .putExtra(CompanionAudioService.EXTRA_FOCUS_MODE, focusMode));
+        Intent service = new Intent(this, CompanionAudioService.class)
+                .setAction(CompanionAudioService.ACTION_START);
+        if (awaitingStart) service.putExtra(CompanionAudioService.EXTRA_FOCUS_MINUTES, focusMinutes);
+        startService(service);
         render();
     }
 
     @Override protected void onResume() {
         super.onResume();
+        if (isFinishing()) return;
         handler.removeCallbacks(ticker);
         ticker.run();
         updateMusicButton();
@@ -97,28 +115,28 @@ public final class CompanionActivity extends Activity {
         content.setGravity(Gravity.CENTER_HORIZONTAL);
         content.setOrientation(LinearLayout.VERTICAL);
         content.setPadding(dp(24), dp(8), dp(24), dp(28));
-        FrameLayout.LayoutParams contentParams = new FrameLayout.LayoutParams(-1, -1);
-        root.addView(content, contentParams);
+        android.widget.ScrollView scroll = new android.widget.ScrollView(this);
+        scroll.setFillViewport(true);
+        scroll.setVerticalScrollBarEnabled(false);
+        scroll.addView(content, new android.widget.ScrollView.LayoutParams(-1, -2));
+        root.addView(scroll, new FrameLayout.LayoutParams(-1, -1));
 
         TextView title = text(focusMode ? "专注陪伴" : "轻松陪伴", 22, INK, true);
         title.setGravity(Gravity.CENTER_VERTICAL);
         title.setMinHeight(dp(48));
-        content.addView(title, new LinearLayout.LayoutParams(-1, dp(48)));
-        title.setTextColor(INK);
-        TextView subtitle = text(focusMode ? "留一点安静时间，把注意力放回手边。"
-                : "不用做什么，先陪自己呼吸一会儿。", 15, MUTED, false);
-        subtitle.setPadding(0, dp(8), 0, dp(24));
-        content.addView(subtitle);
-        subtitle.setTextColor(MUTED);
+        title.setPadding(0, 0, dp(56), 0);
+        FormKit.heading(title);
+        content.addView(title, new LinearLayout.LayoutParams(-1, -2));
 
         ImageView face = new ImageView(this);
         face.setImageResource(focusMode ? R.drawable.companion_reading : R.drawable.beans_relax);
         face.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        face.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         FrameLayout faceStage = new FrameLayout(this);
         faceStage.setBackground(round(MINT_LIGHT, 18));
-        FrameLayout.LayoutParams faceParams = new FrameLayout.LayoutParams(dp(216), dp(231), Gravity.CENTER);
+        FrameLayout.LayoutParams faceParams = new FrameLayout.LayoutParams(dp(176), dp(186), Gravity.CENTER);
         faceStage.addView(face, faceParams);
-        LinearLayout.LayoutParams faceStageParams = new LinearLayout.LayoutParams(dp(240), dp(240));
+        LinearLayout.LayoutParams faceStageParams = new LinearLayout.LayoutParams(-1, dp(204));
         faceStageParams.topMargin = dp(12);
         content.addView(faceStage, faceStageParams);
         breatheX = ObjectAnimator.ofFloat(face, View.SCALE_X, 1f, 1.1f, 1f);
@@ -150,14 +168,14 @@ public final class CompanionActivity extends Activity {
         TextView clockLabel = text("现在", 12, MUTED, false);
         clockPanel.addView(clockLabel);
         clockLabel.setTextColor(MUTED);
-        currentTime = text("--:--:--", 46, INK, true);
+        currentTime = text("--:--:--", focusMode ? 21 : 40, INK, true);
         currentTime.setTextColor(INK);
         currentTime.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         currentTime.setGravity(Gravity.CENTER);
         clockPanel.addView(currentTime);
-        timer = text((focusMode ? "已专注 " : "已陪伴 ") + "00:00:00", 13, MUTED, true);
+        timer = text(focusMode ? "还剩 --:--:--" : "已陪伴 00:00:00",
+                focusMode ? 26 : 14, focusMode ? INK : MUTED, true);
         timer.setGravity(Gravity.CENTER);
-        timer.setTextColor(MUTED);
         timer.setPadding(0, dp(3), 0, 0);
         clockPanel.addView(timer);
         LinearLayout.LayoutParams clockParams = new LinearLayout.LayoutParams(-1, -2);
@@ -190,6 +208,7 @@ public final class CompanionActivity extends Activity {
         TextView end = text("结束陪伴", 16, Color.WHITE, true);
         end.setGravity(Gravity.CENTER);
         end.setBackground(round(ACCENT, 16));
+        FormKit.pressFeedback(end, 16);
         end.setElevation(dp(1));
         end.setOnClickListener(v -> endSession());
         LinearLayout.LayoutParams endParams = new LinearLayout.LayoutParams(-1, dp(54));
@@ -201,6 +220,7 @@ public final class CompanionActivity extends Activity {
         musicButton.setContentDescription("播放" + CompanionAudioService.soundName(
                 CompanionAudioService.selectedSound(this)));
         musicButton.setBackground(round(Color.WHITE, 16));
+        FormKit.pressFeedback(musicButton, 16);
         musicButton.setOnClickListener(v -> {
             boolean play = !CompanionAudioService.isMusicPlaying(this);
             CompanionAudioService.setMusicPlaying(this, play);
@@ -257,31 +277,24 @@ public final class CompanionActivity extends Activity {
     }
 
     private void endSession() {
-        EditText note = new EditText(this);
-        note.setSingleLine(false);
+        EditText note = FormKit.input(this, InputType.TYPE_CLASS_TEXT
+                | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
         note.setMinLines(2);
         note.setMaxLines(4);
-        note.setTextSize(15);
-        note.setTextColor(INK);
-        note.setHintTextColor(MUTED);
-        note.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
-                | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        note.setHint("备注（选填）");
         note.setGravity(Gravity.TOP | Gravity.START);
-        note.setPadding(dp(14), dp(12), dp(14), dp(12));
-        note.setBackground(UiPalette.inputBackground(this, 0xfff7fffa, 12));
         LinearLayout noteContainer = new LinearLayout(this);
         noteContainer.setOrientation(LinearLayout.VERTICAL);
         noteContainer.setPadding(dp(24), 0, dp(24), dp(8));
         noteContainer.addView(note, new LinearLayout.LayoutParams(-1, -2));
 
-        AlertDialog confirmDialog = new AlertDialog.Builder(dialogContext())
-                .setTitle("结束陪伴")
-                .setMessage("记一下刚才做了什么吧？（选填，不记也可以）")
+        AlertDialog confirmDialog = new AlertDialog.Builder(this)
+                .setTitle("结束陪伴？")
                 .setView(noteContainer)
-                .setNegativeButton("继续陪伴", null)
-                .setPositiveButton("退出陪伴", (dialog, which) -> stopCompanionSession(note.getText().toString().trim()))
+                .setNegativeButton("继续", null)
+                .setPositiveButton("结束", (dialog, which) -> stopCompanionSession(note.getText().toString().trim()))
                 .create();
-        showStyledDialog(confirmDialog);
+        FormKit.showStyled(this, confirmDialog);
     }
 
     private void stopCompanionSession(String note) {
@@ -293,8 +306,12 @@ public final class CompanionActivity extends Activity {
     }
 
     private String formatDuration(long seconds) {
-        return (focusMode ? "已专注 " : "已陪伴 ") + String.format(Locale.getDefault(), "%02d:%02d:%02d", seconds / 3600,
-                (seconds % 3600) / 60, seconds % 60);
+        return (focusMode ? "已专注 " : "已陪伴 ") + clockText(seconds);
+    }
+
+    private String clockText(long seconds) {
+        return String.format(Locale.getDefault(), "%02d:%02d:%02d",
+                seconds / 3600, (seconds % 3600) / 60, seconds % 60);
     }
 
     private void hideSystemBars() {
@@ -304,10 +321,8 @@ public final class CompanionActivity extends Activity {
     }
 
     @Override public void onBackPressed() {
-        if (focusMode) {
-            return;
-        }
-        super.onBackPressed();
+        if (focusMode) endSession();
+        else super.onBackPressed();
     }
 
     private TextView text(String value, int size, int color, boolean bold) {
@@ -325,36 +340,6 @@ public final class CompanionActivity extends Activity {
         shape.setCornerRadius(dp(radius));
         if (color == Color.WHITE) shape.setStroke(dp(1), UiPalette.BORDER);
         return shape;
-    }
-
-    private Context dialogContext() {
-        return new ContextThemeWrapper(this, R.style.ItemsDialogTheme);
-    }
-
-    private void showStyledDialog(AlertDialog dialog) {
-        dialog.show();
-        Window window = dialog.getWindow();
-        if (window != null) {
-            window.setBackgroundDrawable(round(Color.WHITE, 16));
-            window.setDimAmount(0.34f);
-            window.setLayout(Math.min(getResources().getDisplayMetrics().widthPixels - dp(36), dp(480)),
-                    android.view.ViewGroup.LayoutParams.WRAP_CONTENT);
-        }
-        TextView message = dialog.findViewById(android.R.id.message);
-        if (message != null) {
-            message.setTextColor(MUTED);
-            message.setLineSpacing(dp(2), 1f);
-        }
-        for (int buttonId : new int[]{AlertDialog.BUTTON_POSITIVE, AlertDialog.BUTTON_NEGATIVE,
-                AlertDialog.BUTTON_NEUTRAL}) {
-            android.widget.Button button = dialog.getButton(buttonId);
-            if (button == null) continue;
-            button.setAllCaps(false);
-            button.setTextSize(14);
-            button.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-            button.setTextColor(buttonId == AlertDialog.BUTTON_POSITIVE ? ACCENT : MUTED);
-        }
-        FormKit.focusFirstInput(dialog);
     }
 
     private int dp(int value) { return Math.round(value * getResources().getDisplayMetrics().density); }

@@ -3,6 +3,8 @@ package io.iftech.healthreminder;
 import android.app.AlertDialog;
 import android.app.Dialog;
 import android.content.Context;
+import android.content.res.ColorStateList;
+import android.graphics.drawable.RippleDrawable;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
@@ -40,6 +42,19 @@ final class FormKit {
         return view;
     }
 
+    static void pressFeedback(View view, int radius) {
+        int color = UiPalette.ACCENT;
+        int highlight = Color.argb(36, Color.red(color), Color.green(color), Color.blue(color));
+        GradientDrawable mask = new GradientDrawable();
+        mask.setColor(Color.WHITE);
+        mask.setCornerRadius(dp(view.getContext(), radius));
+        view.setForeground(new RippleDrawable(ColorStateList.valueOf(highlight), null, mask));
+    }
+
+    static void heading(TextView title) {
+        if (android.os.Build.VERSION.SDK_INT >= 28) title.setAccessibilityHeading(true);
+    }
+
     /** 右下角圆形加号按钮。 */
     static TextView fab(Context context, Runnable onClick) {
         TextView fab = new TextView(context);
@@ -53,6 +68,7 @@ final class FormKit {
         fab.setBackground(shape);
         fab.setElevation(dp(context, 8));
         fab.setContentDescription("新建");
+        pressFeedback(fab, 28);
         fab.setOnClickListener(v -> onClick.run());
         return fab;
     }
@@ -72,15 +88,16 @@ final class FormKit {
             row.setGravity(Gravity.CENTER_VERTICAL);
             row.setPadding(dp(context, 14), dp(context, 13), dp(context, 14), dp(context, 13));
             row.setMinHeight(dp(context, 48));
-            android.util.TypedValue ripple = new android.util.TypedValue();
-            context.getTheme().resolveAttribute(android.R.attr.selectableItemBackground, ripple, true);
-            row.setBackgroundResource(ripple.resourceId);
+            if (i == destructiveIndex) row.setBackground(round(context, UiPalette.WARN_SOFT, 12));
+            pressFeedback(row, 12);
             final int index = i;
             row.setOnClickListener(v -> {
                 if (holder[0] != null) holder[0].dismiss();
                 onPicked.onPicked(index);
             });
-            list.addView(row, new LinearLayout.LayoutParams(-1, -2));
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+            if (i > 0) params.topMargin = dp(context, 2);
+            list.addView(row, params);
         }
 
         android.widget.ScrollView scroll = new android.widget.ScrollView(context);
@@ -151,11 +168,14 @@ final class FormKit {
         TextView option = text(context, value, 13, selected ? UiPalette.INK : UiPalette.MUTED, selected);
         option.setGravity(Gravity.CENTER);
         option.setPadding(dp(context, 8), dp(context, 6), dp(context, 8), dp(context, 6));
-        option.setBackground(round(context, selected ? Color.WHITE : Color.TRANSPARENT, 10));
+        option.setMinHeight(dp(context, 40));
+        setSegmentSelected(option, selected);
+        pressFeedback(option, 10);
         return option;
     }
 
     static void setSegmentSelected(TextView option, boolean selected) {
+        option.setSelected(selected);
         option.setTextColor(selected ? UiPalette.INK : UiPalette.MUTED);
         option.setTypeface(Typeface.DEFAULT, selected ? Typeface.BOLD : Typeface.NORMAL);
         option.setBackground(round(option.getContext(), selected ? Color.WHITE : Color.TRANSPARENT, 10));
@@ -186,13 +206,16 @@ final class FormKit {
         valueParams.topMargin = dp(context, 2);
         field.addView(valueView, valueParams);
         field.setContentDescription(title + " " + value);
+        field.setMinimumHeight(dp(context, 48));
         field.setClickable(true);
+        pressFeedback(field, 10);
         return field;
     }
 
     static void updateTimeField(LinearLayout field, String value) {
         if (field.getChildCount() < 2) return;
         ((TextView) field.getChildAt(1)).setText(value);
+        field.setContentDescription(((TextView) field.getChildAt(0)).getText() + " " + value);
     }
 
     static void showStyled(Context context, AlertDialog dialog) {
@@ -218,6 +241,7 @@ final class FormKit {
         if (title != null) {
             title.setTextColor(UiPalette.INK);
             title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+            heading(title);
         }
         TextView message = dialog.findViewById(android.R.id.message);
         if (message != null) {
@@ -230,6 +254,7 @@ final class FormKit {
             if (button == null) continue;
             button.setAllCaps(false);
             button.setTextSize(14);
+            button.setMinHeight(dp(context, 48));
             button.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
             button.setTextColor(buttonId == AlertDialog.BUTTON_POSITIVE ? UiPalette.ACCENT : UiPalette.MUTED);
         }

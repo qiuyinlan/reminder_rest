@@ -24,6 +24,12 @@ final class BottomNavigationBar {
 
     private BottomNavigationBar() { }
 
+    static LinearLayout.LayoutParams layout(Activity activity) {
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, dp(activity, 64));
+        params.setMargins(dp(activity, 14), 0, dp(activity, 14), dp(activity, 10));
+        return params;
+    }
+
     static LinearLayout create(Activity activity, int selected, Runnable... actions) {
         LinearLayout bar = new LinearLayout(activity);
         bar.setGravity(Gravity.CENTER);
@@ -38,10 +44,13 @@ final class BottomNavigationBar {
             cell.setOrientation(LinearLayout.VERTICAL);
             cell.setGravity(Gravity.CENTER);
             cell.setFocusable(true);
+            cell.setSelected(active);
+            cell.setContentDescription(LABELS[i]);
             cell.setClickable(actions != null && i < actions.length && actions[i] != null);
 
             Icon icon = new Icon(activity, i, color);
             FrameLayout iconStage = new FrameLayout(activity);
+            iconStage.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
             iconStage.setBackground(active
                     ? pill(activity, UiPalette.SOFT, 14)
                     : pill(activity, Color.TRANSPARENT, 14));
@@ -51,16 +60,20 @@ final class BottomNavigationBar {
             TextView label = new TextView(activity);
             label.setText(LABELS[i]);
             label.setTextSize(11);
-            label.setLetterSpacing(0.05f);
+            label.setLetterSpacing(0.02f);
+            label.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            label.setMaxLines(1);
+            label.setEllipsize(android.text.TextUtils.TruncateAt.END);
             label.setTextColor(color);
             label.setTypeface(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD);
             label.setGravity(Gravity.CENTER);
             label.setIncludeFontPadding(false);
-            LinearLayout.LayoutParams labelParams = new LinearLayout.LayoutParams(-1, dp(activity, 17));
+            LinearLayout.LayoutParams labelParams = new LinearLayout.LayoutParams(-1, -2);
             labelParams.topMargin = dp(activity, 2);
             cell.addView(label, labelParams);
 
             if (actions != null && i < actions.length && actions[i] != null) {
+                FormKit.pressFeedback(cell, 16);
                 cell.setOnClickListener(v -> actions[index].run());
             }
             bar.addView(cell, new LinearLayout.LayoutParams(0, -1, 1));

@@ -1766,11 +1766,7 @@ public final class ItemsActivity extends Activity {
                 () -> { startActivity(new Intent(this, RecordsActivity.class)); overridePendingTransition(0, 0); finish(); },
                 () -> { startActivity(new Intent(this, CompanionLandingActivity.class)); overridePendingTransition(0, 0); finish(); },
                 () -> { startActivity(new Intent(this, StatsActivity.class)); overridePendingTransition(0, 0); finish(); });
-        LinearLayout.LayoutParams navParams = new LinearLayout.LayoutParams(-1, dp(64));
-        navParams.leftMargin = dp(14);
-        navParams.rightMargin = dp(14);
-        navParams.bottomMargin = dp(10);
-        screen.addView(nav, navParams);
+        screen.addView(nav, BottomNavigationBar.layout(this));
     }
 
     private Context dialogContext() {
