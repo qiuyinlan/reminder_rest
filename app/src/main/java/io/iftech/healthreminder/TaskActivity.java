@@ -131,7 +131,7 @@ public final class TaskActivity extends Activity {
                             finish();
                         }
                         : null,
-                () -> { startActivity(new Intent(this, ItemsActivity.class)); overridePendingTransition(0, 0); finish(); },
+                () -> { startActivity(new Intent(this, RecordsActivity.class)); overridePendingTransition(0, 0); finish(); },
                 () -> { startActivity(new Intent(this, CompanionLandingActivity.class)); overridePendingTransition(0, 0); finish(); },
                 () -> { startActivity(new Intent(this, StatsActivity.class)); overridePendingTransition(0, 0); finish(); });
         LinearLayout.LayoutParams navParams = new LinearLayout.LayoutParams(-1, dp(64));
@@ -1925,7 +1925,7 @@ public final class TaskActivity extends Activity {
             }
         });
         cb.setOnLongClickListener(v -> {
-            showHabitMenu(habit);
+            showHabitActions(habit, dayStart, done);
             return true;
         });
 
@@ -1937,6 +1937,14 @@ public final class TaskActivity extends Activity {
         LinearLayout.LayoutParams titleParams = new LinearLayout.LayoutParams(0, -2, 1f);
         titleParams.leftMargin = dp(12);
         row.addView(title, titleParams);
+        title.setOnClickListener(v -> openHabitSubtasks(habit));
+        title.setOnLongClickListener(v -> {
+            showHabitActions(habit, dayStart, done);
+            return true;
+        });
+        if (!done && TaskProgress.isInProgress(this, Habits.parentId(habit.id), dayStart)) {
+            addInProgressBadge(row);
+        }
 
         // 周频率点阵：每天都做的习惯不显示，省得每行拖一串字母
         if ((habit.frequencyMask & 127) != 127) {
@@ -1990,7 +1998,7 @@ public final class TaskActivity extends Activity {
         row.setOnClickListener(v -> openHabitSubtasks(habit));
         // 长按编辑名字 / 频率
         row.setOnLongClickListener(v -> {
-            showHabitMenu(habit);
+            showHabitActions(habit, dayStart, done);
             return true;
         });
 
@@ -2035,6 +2043,54 @@ public final class TaskActivity extends Activity {
     }
 
     /** 微习惯长按菜单：单独提醒 / 改颜色 / 编辑 / 删除。 */
+    private void addInProgressBadge(LinearLayout row) {
+        TextView doing = text("进行中", 10, Color.WHITE, true);
+        doing.setGravity(Gravity.CENTER);
+        doing.setPadding(dp(7), dp(2), dp(7), dp(2));
+        doing.setBackground(FormKit.round(this, UiPalette.ACCENT, 8));
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-2, -2);
+        params.leftMargin = dp(6);
+        row.addView(doing, params);
+    }
+
+    private void showHabitActions(Habits.Habit habit, long dayStart, boolean done) {
+        int parentId = Habits.parentId(habit.id);
+        boolean doing = TaskProgress.isInProgress(this, parentId, dayStart);
+        FormKit.options(this, habit.title, new String[]{"▶ 计时",
+                doing ? "取消进行中" : "标记进行中",
+                done ? "取消已完成" : "标记已完成", "删除微习惯"}, 3, which -> {
+            switch (which) {
+                case 0:
+                    RecordsActivity.openTimer(this, parentId, habit.title, habit.color);
+                    break;
+                case 1:
+                    if (done && !doing) Habits.toggleCompletion(this, habit.id, dayStart, false);
+                    TaskProgress.set(this, parentId, dayStart, !doing);
+                    reload();
+                    break;
+                case 2:
+                    Habits.toggleCompletion(this, habit.id, dayStart, !done);
+                    if (done) showHabitRestoreBar(habit, dayStart);
+                    else showHabitCompletionBar(habit, dayStart);
+                    reload();
+                    break;
+                case 3: confirmDeleteHabit(habit); break;
+            }
+        });
+    }
+
+    private void confirmDeleteHabit(Habits.Habit habit) {
+        FormKit.showStyled(this, new AlertDialog.Builder(this)
+                .setTitle("删除微习惯？").setMessage(habit.title)
+                .setNegativeButton("留着", null)
+                .setPositiveButton("删除", (d, w) -> {
+                    TaskProgress.clear(this, Habits.parentId(habit.id),
+                            ReminderRecord.dayStart(System.currentTimeMillis()));
+                    Habits.delete(this, habit.id);
+                    reload();
+                }).create());
+    }
+
     private void showHabitMenu(final Habits.Habit habit) {
         String remindLabel = SingleReminder.habitEnabled(this, habit.id)
                 ? "单独提醒 · 已开" : "单独提醒";
@@ -2051,16 +2107,7 @@ public final class TaskActivity extends Activity {
             } else if (which == 2) {
                 openHabitEditor(habit);
             } else {
-                new AlertDialog.Builder(this)
-                        .setTitle("删除微习惯？")
-                        .setMessage(habit.title)
-                        .setNegativeButton("留着", null)
-                        .setPositiveButton("删除", (d, w) -> {
-                            Habits.delete(this, habit.id);
-                            reload();
-                        })
-                        .create()
-                        .show();
+                confirmDeleteHabit(habit);
             }
         });
     }
@@ -2407,15 +2454,7 @@ public final class TaskActivity extends Activity {
         row.addView(title, TaskRowKit.titleParams(this));
 
         // 进行中：任务名后面跟一个小标记
-        if (TaskProgress.isInProgress(this, task.id, dayStart)) {
-            TextView doing = text("进行中", 10, Color.WHITE, true);
-            doing.setGravity(Gravity.CENTER);
-            doing.setPadding(dp(7), dp(2), dp(7), dp(2));
-            doing.setBackground(FormKit.round(this, UiPalette.ACCENT, 8));
-            LinearLayout.LayoutParams doingParams = new LinearLayout.LayoutParams(-2, -2);
-            doingParams.leftMargin = dp(6);
-            row.addView(doing, doingParams);
-        }
+        if (TaskProgress.isInProgress(this, task.id, dayStart)) addInProgressBadge(row);
 
         // 过了原来那天还没做、顺延到今天的任务，给个小标记
         if (isCarriedOver(task, dayStart)) {
@@ -2775,6 +2814,8 @@ public final class TaskActivity extends Activity {
             labels.add("↓ 下移");
             codes.add(2);
         }
+        labels.add("▶ 计时");
+        codes.add(6);
         labels.add(doing ? "取消进行中" : "标记进行中");
         codes.add(3);
         labels.add(done ? "取消已完成" : "标记已完成");
@@ -2797,6 +2838,8 @@ public final class TaskActivity extends Activity {
                     } else if (code == 4) {
                         toggleDone(task, done, dayStart,
                                 Subtasks.allCompleted(this, task.id, dayStart));
+                    } else if (code == 6) {
+                        RecordsActivity.openTimer(this, task.id, task.title, task.color);
                     } else {
                         confirmDelete(task);
                     }
@@ -2831,14 +2874,16 @@ public final class TaskActivity extends Activity {
         FormKit.options(this, task.title.isEmpty() ? "未命名任务" : task.title,
                 new String[]{"改名字", "分类 · " + getCategoryName(task.categoryId),
                         "颜色 · " + ItemColorPicker.describe(task.color), "更改任务日期",
-                        singleLabel, "删除任务"},
-                5, which -> {
+                        singleLabel, "▶ 计时", "删除任务"},
+                6, which -> {
                     if (which == 0) renameTask(task);
                     else if (which == 1) changeCategory(task);
                     else if (which == 2) pickTaskColor(task);
                     else if (which == 3) pickTaskDate(task);
                     else if (which == 4) {
                         SingleReminderDialog.showTask(this, task, this::reload);
+                    } else if (which == 5) {
+                        RecordsActivity.openTimer(this, task.id, task.title, task.color);
                     } else confirmDelete(task);
                 });
     }

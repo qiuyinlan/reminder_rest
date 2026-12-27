@@ -19,10 +19,10 @@ public final class MembershipRepositoryTest {
         MembershipRepository repository = repository(credentials, new FakeTransport());
         assertFalse(repository.isLoggedIn());
         assertFalse(MembershipPolicy.requiresMembershipForNewItem(2));
-        assertTrue(MembershipPolicy.requiresMembershipForNewItem(3));
-        assertTrue(MembershipPolicy.requiresMembershipForArtwork(3));
+        assertFalse(MembershipPolicy.requiresMembershipForNewItem(3));
+        assertFalse(MembershipPolicy.requiresMembershipForArtwork(3));
         assertFalse(MembershipPolicy.requiresMembershipForArtwork(2));
-        assertTrue(MembershipPolicy.requiresMembershipForFocusMode(true));
+        assertFalse(MembershipPolicy.requiresMembershipForFocusMode(true));
         assertFalse(MembershipPolicy.requiresMembershipForFocusMode(false));
     }
 

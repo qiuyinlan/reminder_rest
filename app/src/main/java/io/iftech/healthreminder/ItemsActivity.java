@@ -433,17 +433,7 @@ public final class ItemsActivity extends Activity {
         });
         card.addView(toggle);
 
-        card.setOnClickListener(v -> {
-            if (rule.id != ReminderSettings.ROUTINE_SLEEP_ID) { pickRoutineTime(rule); return; }
-            FormKit.options(this, "睡眠霸屏时间",
-                    new String[]{"修改开始时间", "修改结束时间 · "
-                            + MainActivity.clock(SleepReminderWindow.endMinute(this)),
-                            "测试锁机（1 分钟）"}, -1, which -> {
-                        if (which == 0) pickRoutineTime(rule);
-                        else if (which == 1) pickSleepEndTime();
-                        else SleepMode.startTest(this);
-                    });
-        });
+        card.setOnClickListener(v -> showRoutineMenu(this, rule, this::renderItems));
 
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
         params.bottomMargin = dp(12);
@@ -451,19 +441,43 @@ public final class ItemsActivity extends Activity {
         return card;
     }
 
-    private void pickSleepEndTime() {
-        WheelPicker.time(this, "睡眠霸屏几点结束", "保存", SleepReminderWindow.endMinute(this) * 60,
+    static void showRoutineMenu(Activity activity, ReminderSettings.Rule rule, Runnable refresh) {
+        boolean sleep = rule.id == ReminderSettings.ROUTINE_SLEEP_ID;
+        String toggle = rule.enabled ? "暂停" : "启用";
+        String[] actions = sleep
+                ? new String[]{toggle, "修改开始时间", "修改结束时间", "测试锁机（1 分钟）"}
+                : new String[]{toggle, "修改时间"};
+        FormKit.options(activity, rule.title, actions, -1, which -> {
+            switch (which) {
+                case 0:
+                    ArrayList<ReminderSettings.Rule> rules =
+                            new ArrayList<>(ReminderSettings.routineRules(activity));
+                    for (int i = 0; i < rules.size(); i++) {
+                        if (rules.get(i).id == rule.id) rules.set(i, rule.withEnabled(!rule.enabled));
+                    }
+                    ReminderSettings.saveRoutineRules(activity, rules);
+                    refresh.run();
+                    break;
+                case 1: pickRoutineTime(activity, rule, refresh); break;
+                case 2: pickSleepEndTime(activity, refresh); break;
+                case 3: SleepMode.startTest(activity); break;
+            }
+        });
+    }
+
+    private static void pickSleepEndTime(Activity activity, Runnable refresh) {
+        WheelPicker.time(activity, "睡眠霸屏几点结束", "保存", SleepReminderWindow.endMinute(activity) * 60,
                 false, picked -> {
-                    SleepReminderWindow.saveEndMinute(this, picked / 60);
-                    Toast.makeText(this, "到 " + MainActivity.clock(picked / 60)
+                    SleepReminderWindow.saveEndMinute(activity, picked / 60);
+                    Toast.makeText(activity, "到 " + MainActivity.clock(picked / 60)
                             + " 自动关闭睡眠霸屏；结束后不再提醒", Toast.LENGTH_LONG).show();
-                    renderItems();
+                    refresh.run();
                 }).show();
     }
 
-    private void pickRoutineTime(ReminderSettings.Rule rule) {
+    private static void pickRoutineTime(Activity activity, ReminderSettings.Rule rule, Runnable refresh) {
         int seconds = rule.timePointsSeconds.isEmpty() ? rule.start * 60 : rule.timePointsSeconds.get(0);
-        WheelPicker.time(this, "改" + rule.title + "时间", "保存", seconds, false, picked -> {
+        WheelPicker.time(activity, "改" + rule.title + "时间", "保存", seconds, false, picked -> {
             int minute = picked / 60;
             ArrayList<Integer> single = new ArrayList<>();
             single.add(picked);
@@ -475,13 +489,13 @@ public final class ItemsActivity extends Activity {
                     .withColor(rule.color)
                     .withOverlayArtwork(rule.overlayArtwork);
             ArrayList<ReminderSettings.Rule> updated =
-                    new ArrayList<>(ReminderSettings.routineRules(this));
+                    new ArrayList<>(ReminderSettings.routineRules(activity));
             for (int i = 0; i < updated.size(); i++) {
                 if (updated.get(i).id == rule.id) updated.set(i, changed);
             }
-            ReminderSettings.saveRoutineRules(this, updated);
-            Toast.makeText(this, "已改到 " + MainActivity.clock(minute), Toast.LENGTH_SHORT).show();
-            renderItems();
+            ReminderSettings.saveRoutineRules(activity, updated);
+            Toast.makeText(activity, "已改到 " + MainActivity.clock(minute), Toast.LENGTH_SHORT).show();
+            refresh.run();
         }).show();
     }
 
@@ -605,6 +619,35 @@ public final class ItemsActivity extends Activity {
                 .putExtra("rule_id", ruleId));
     }
 
+    static void openEditor(Activity activity, int ruleId) {
+        Intent intent = new Intent(activity, ItemsActivity.class).putExtra("dialog_mode", true);
+        if (ruleId < 0) intent.putExtra("new_item", true);
+        else intent.putExtra("edit_id", ruleId);
+        activity.startActivity(intent);
+        activity.overridePendingTransition(0, 0);
+    }
+
+    static void showBodyMenu(Activity activity, ReminderSettings.Rule rule,
+                             Runnable edit, Runnable refresh) {
+        String reminder = SingleReminder.bodyEnabled(activity, rule.id)
+                ? "单独提醒 · 已开" : "单独提醒";
+        FormKit.options(activity, rule.title, new String[]{reminder, "编辑", "历史记录", "删除"}, 3, which -> {
+            if (which == 0) SingleReminderDialog.showBody(activity, rule, refresh);
+            else if (which == 1) edit.run();
+            else if (which == 2) {
+                activity.startActivity(new Intent(activity, ItemsActivity.class)
+                        .putExtra("dialog_mode", true).putExtra("history_id", rule.id));
+                activity.overridePendingTransition(0, 0);
+            } else FormKit.showStyled(activity, new AlertDialog.Builder(activity)
+                    .setTitle("删除事项？").setMessage(rule.title)
+                    .setNegativeButton("取消", null)
+                    .setPositiveButton("删除", (d, w) -> {
+                        ReminderSettings.deleteRule(activity, rule.id);
+                        refresh.run();
+                    }).create());
+        });
+    }
+
     /** 按 Intent 打开：事项、任务、微习惯都走这里。 */
     private void openRequestedEditor() {
         int habitId = getIntent().getIntExtra("habit_id", -1);
@@ -616,6 +659,13 @@ public final class ItemsActivity extends Activity {
             editRule(null);
             return;
         }
+        int historyId = getIntent().getIntExtra("history_id", -1);
+        if (historyId >= 0) {
+            ReminderSettings.Rule rule = ReminderSettings.ruleById(this, historyId);
+            if (rule != null) showItemHistory(rule);
+            else finish();
+            return;
+        }
         int editId = getIntent().getIntExtra("edit_id", -1);
         for (ReminderSettings.Rule rule : ReminderSettings.rules(this)) {
             if (rule.id == editId) {
@@ -623,6 +673,7 @@ public final class ItemsActivity extends Activity {
                 return;
             }
         }
+        if (dialogMode) finish();
     }
 
     /** 微习惯也走同一套编辑器：把 Habit 临时投影成 Rule，保存时再写回 Habits。 */
@@ -1079,9 +1130,7 @@ public final class ItemsActivity extends Activity {
             returnHomeAfterEditor();
         });
         else if (existing != null) builder.setNeutralButton("删除", (dialog, which) -> {
-            ArrayList<ReminderSettings.Rule> updated = new ArrayList<>(ReminderSettings.rules(this));
-            updated.removeIf(rule -> rule.id == id);
-            ReminderSettings.saveRules(this, updated);
+            ReminderSettings.deleteRule(this, id);
             renderItems();
             returnHomeAfterEditor();
         });
@@ -1216,7 +1265,8 @@ public final class ItemsActivity extends Activity {
         next.setOnClickListener(v -> { selectedDay.add(Calendar.DAY_OF_MONTH, 1); refresh.run(); });
         refresh.run();
 
-        AlertDialog dialog = new AlertDialog.Builder(this).setView(panel).create();
+        AlertDialog dialog = new AlertDialog.Builder(dialogContext()).setView(panel).create();
+        if (dialogMode) dialog.setOnDismissListener(d -> returnHomeAfterEditor());
         dialog.show();
         styleDialog(dialog, getResources().getDisplayMetrics().widthPixels - dp(32));
     }
@@ -1710,10 +1760,10 @@ public final class ItemsActivity extends Activity {
     }
 
     private void addNavigation(LinearLayout screen) {
-        LinearLayout nav = BottomNavigationBar.create(this, BottomNavigationBar.ITEMS,
+        LinearLayout nav = BottomNavigationBar.create(this, BottomNavigationBar.RECORDS,
                 () -> { finish(); overridePendingTransition(0, 0); },
                 () -> { startActivity(new Intent(this, TaskActivity.class)); overridePendingTransition(0, 0); finish(); },
-                null,
+                () -> { startActivity(new Intent(this, RecordsActivity.class)); overridePendingTransition(0, 0); finish(); },
                 () -> { startActivity(new Intent(this, CompanionLandingActivity.class)); overridePendingTransition(0, 0); finish(); },
                 () -> { startActivity(new Intent(this, StatsActivity.class)); overridePendingTransition(0, 0); finish(); });
         LinearLayout.LayoutParams navParams = new LinearLayout.LayoutParams(-1, dp(64));

@@ -174,6 +174,7 @@ final class Habits {
             String dayKey = String.valueOf(dayStart);
             if (done) {
                 obj.put(dayKey, System.currentTimeMillis());
+                TaskProgress.clear(context, parentId(habitId), dayStart);
                 // 游戏化：标记完成时更新连胜
                 if (GameSettings.isEnabled(context)) {
                     String habitKey = GameProgress.makeHabitKey("habit", habitId);

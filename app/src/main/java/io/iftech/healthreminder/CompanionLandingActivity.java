@@ -60,7 +60,7 @@ public final class CompanionLandingActivity extends Activity {
         modes.setPadding(dp(4), dp(4), dp(4), dp(4));
         modes.setBackground(round(MINT_PALE, 12));
         companionOption = modeOption("轻松陪伴");
-        focusOption = modeOption("专注陪伴  PRO");
+        focusOption = modeOption(MembershipPolicy.PRO_OPEN_TO_ALL ? "专注陪伴" : "专注陪伴  PRO");
         companionOption.setOnClickListener(v -> setFocusMode(false));
         focusOption.setOnClickListener(v -> MembershipAccess.requirePremium(this, "专注陪伴为会员功能", active -> {
             if (active) setFocusMode(true);
@@ -185,7 +185,7 @@ public final class CompanionLandingActivity extends Activity {
         return BottomNavigationBar.create(this, BottomNavigationBar.COMPANION,
                 () -> open(MainActivity.class),
                 () -> open(TaskActivity.class),
-                () -> open(ItemsActivity.class),
+                () -> open(RecordsActivity.class),
                 null,
                 () -> open(StatsActivity.class));
     }

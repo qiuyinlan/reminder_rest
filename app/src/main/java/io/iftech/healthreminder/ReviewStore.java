@@ -102,10 +102,14 @@ final class ReviewStore {
     }
 
     static void add(Context context, String key, String text) {
+        add(context, key, text, System.currentTimeMillis());
+    }
+
+    static void add(Context context, String key, String text, long at) {
         String value = text == null ? "" : text.trim();
         if (value.isEmpty()) return;
         List<Entry> list = new ArrayList<>(entries(context, key));
-        list.add(new Entry(System.currentTimeMillis(), value));
+        list.add(new Entry(at, value));
         write(context, key, list);
     }
 
@@ -269,6 +273,17 @@ final class ReviewStore {
         ReminderScheduler.update(context);
     }
 
+    static int mood(Context context, String day) {
+        return prefs(context).getInt("mood_" + day, -1);
+    }
+
+    static void setMood(Context context, String day, int mood) {
+        SharedPreferences.Editor editor = prefs(context).edit();
+        if (mood < 0) editor.remove("mood_" + day);
+        else editor.putInt("mood_" + day, mood);
+        editor.apply();
+    }
+
     static boolean includeDoneInCopy(Context context) {
         return prefs(context).getBoolean(KEY_INCLUDE_DONE, false);
     }
@@ -306,7 +321,10 @@ final class ReviewStore {
     /** 复盘未开启「完成」时，仍展示带「记一笔」的任务和微习惯完成记录。 */
     private static List<Map.Entry<Long, String>> doneOnDay(Context context, long dayStart,
                                                             boolean onlyNotedTasks) {
-        long dayEnd = dayStart + 24 * 60 * 60 * 1000L;
+        Calendar nextDay = Calendar.getInstance();
+        nextDay.setTimeInMillis(dayStart);
+        nextDay.add(Calendar.DAY_OF_MONTH, 1);
+        long dayEnd = nextDay.getTimeInMillis();
         List<Map.Entry<Long, String>> items = new ArrayList<>();
         for (ReminderSettings.Rule task : Tasks.all(context)) {
             long at = ReminderSettings.completedAt(context, task.id, dayStart);

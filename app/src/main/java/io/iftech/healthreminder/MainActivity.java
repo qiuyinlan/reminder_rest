@@ -73,16 +73,6 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
-        boolean newItem = getIntent().getBooleanExtra("new_item", false);
-        int editId = getIntent().getIntExtra("edit_id", -1);
-        if (newItem || editId >= 0) {
-            Intent editor = new Intent(this, ItemsActivity.class).putExtra("return_to_home", true);
-            if (newItem) editor.putExtra("new_item", true);
-            if (editId >= 0) editor.putExtra("edit_id", editId);
-            startActivity(editor);
-            finish();
-            return;
-        }
         UiPalette.applyWindow(getWindow());
         ReminderScheduler.update(this);
         if (getSharedPreferences(ONBOARDING_PREFS, MODE_PRIVATE).getBoolean(KEY_WELCOME_SEEN, false)) {
@@ -183,14 +173,14 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
         addReminderSection(body, "复盘", reviewRules, "还没有开启复盘提醒。", false);
         addRoutineReminderSection(body);
         addTaskReminderSection(body, taskOverviewRules);
-        addReminderSection(body, "其他提醒事项", bodyRules, "还没有提醒事项，请到事项页添加。", true);
+        addReminderSection(body, "其他提醒事项", bodyRules, "还没有提醒事项", true);
 
         // 提醒运行状态放最下面，不抢首页视觉
         addTodayStatusCard(homeRules);
 
         LinearLayout nav = BottomNavigationBar.create(this, BottomNavigationBar.HOME, null,
                 () -> { startActivity(new Intent(this, TaskActivity.class)); overridePendingTransition(0, 0); },
-                () -> { startActivity(new Intent(this, ItemsActivity.class)); overridePendingTransition(0, 0); },
+                () -> { startActivity(new Intent(this, RecordsActivity.class)); overridePendingTransition(0, 0); },
                 () -> { startActivity(new Intent(this, CompanionLandingActivity.class)); overridePendingTransition(0, 0); },
                 () -> { startActivity(new Intent(this, StatsActivity.class)); overridePendingTransition(0, 0); });
         LinearLayout.LayoutParams navParams = new LinearLayout.LayoutParams(-1, dp(64));
@@ -326,12 +316,12 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
         sectionTitle.setLetterSpacing(0.02f);
         sectionHead.addView(sectionTitle, new LinearLayout.LayoutParams(0, -2, 1));
         if (showManage) {
-            TextView manageItems = label("管理", 12, GREEN, true);
+            TextView manageItems = label("＋ 添加", 12, GREEN, true);
             manageItems.setGravity(Gravity.CENTER);
             manageItems.setLetterSpacing(0.04f);
             manageItems.setPadding(dp(13), dp(7), dp(13), dp(7));
             manageItems.setBackground(round(UiPalette.SOFT, 14));
-            manageItems.setOnClickListener(v -> startActivity(new Intent(this, ItemsActivity.class)));
+            manageItems.setOnClickListener(v -> openItemEditor(-1));
             sectionHead.addView(manageItems);
         }
         body.addView(sectionHead);
@@ -346,7 +336,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
         body.addView(schedule, full());
     }
 
-    /** 首页「作息」：起床 / 睡眠固定提醒，展示下一次执行的倒计时，点一下去事项页改时间。 */
+    /** 首页「作息」显示下次提醒，点一项可修改时间。 */
     private void addRoutineReminderSection(LinearLayout parent) {
         List<ReminderSettings.Rule> routines = new ArrayList<>();
         for (ReminderSettings.Rule rule : ReminderSettings.routineRules(this)) {
@@ -356,6 +346,10 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
         head.setPadding(0, dp(22), 0, dp(10));
         head.addView(label("作息", 18, INK, true), new LinearLayout.LayoutParams(0, -2, 1));
         parent.addView(head);
+        TextView rest = label("休息设置", 12, GREEN, true);
+        rest.setPadding(dp(8), dp(6), dp(8), dp(6));
+        rest.setOnClickListener(v -> RestDialog.show(this, ReminderSettings.restRule(this), this::render));
+        head.addView(rest);
 
         if (routines.isEmpty()) {
             LinearLayout empty = new LinearLayout(this);
@@ -420,7 +414,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
                     countdown.postDelayed(this, 1000);
                 }
             });
-            item.setOnClickListener(v -> startActivity(new Intent(MainActivity.this, ItemsActivity.class)));
+            item.setOnClickListener(v -> ItemsActivity.showRoutineMenu(this, rule, this::render));
             card.addView(item, full());
         }
     }
@@ -1185,7 +1179,12 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
         getSharedPreferences(ONBOARDING_PREFS, MODE_PRIVATE).edit()
                 .putBoolean(KEY_WELCOME_SEEN, true).apply();
         render();
-        AppUpdateManager.check(this, false);
+        boolean newItem = getIntent().getBooleanExtra("new_item", false);
+        int editId = getIntent().getIntExtra("edit_id", -1);
+        getIntent().removeExtra("new_item");
+        getIntent().removeExtra("edit_id");
+        if (newItem || editId >= 0) openItemEditor(newItem ? -1 : editId);
+        else AppUpdateManager.check(this, false);
     }
 
     /** 提醒运行状态：降级成一张轻量白卡，只留小图标 + 一行小字 + 开关。 */
@@ -1563,7 +1562,6 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
         TextView empty = label(message, 13, MUTED, false);
         empty.setGravity(Gravity.CENTER);
         empty.setPadding(dp(8), dp(18), dp(8), dp(18));
-        empty.setOnClickListener(v -> startActivity(new Intent(this, ItemsActivity.class)));
         parent.addView(empty);
     }
 
@@ -1712,6 +1710,16 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
             }
         });
         main.addView(complete);
+        if (rule.isBodyModule()) {
+            TextView more = label("⋯", 17, MUTED, true);
+            more.setGravity(Gravity.CENTER);
+            more.setMinWidth(dp(38));
+            more.setMinHeight(dp(42));
+            more.setContentDescription(rule.title + "菜单");
+            more.setOnClickListener(v ->
+                    ItemsActivity.showBodyMenu(this, rule, () -> openItemEditor(rule.id), this::render));
+            main.addView(more);
+        }
         item.addView(main);
 
         LinearLayout.LayoutParams itemProgressParams = new LinearLayout.LayoutParams(-1, dp(3));
@@ -1726,7 +1734,14 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
                 openItemEditor(rule.id);
             }
         });
-        item.setOnLongClickListener(v -> { openItemEditor(rule.id); return true; });
+        item.setOnLongClickListener(v -> {
+            if (rule.isBodyModule()) {
+                ItemsActivity.showBodyMenu(this, rule, () -> openItemEditor(rule.id), this::render);
+            } else {
+                openItemEditor(rule.id);
+            }
+            return true;
+        });
         LinearLayout.LayoutParams itemParams = new LinearLayout.LayoutParams(-1, -2);
         itemParams.bottomMargin = dp(12);
         parent.addView(item, itemParams);
@@ -1768,9 +1783,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
     }
 
     private void openItemEditor(int ruleId) {
-        startActivity(new Intent(this, ItemsActivity.class)
-                .putExtra("edit_id", ruleId)
-                .putExtra("return_to_home", true));
+        ItemsActivity.openEditor(this, ruleId);
     }
 
     /** 剩余时间文案：始终精确到秒，首页第一眼就能看到还有多久提醒。 */

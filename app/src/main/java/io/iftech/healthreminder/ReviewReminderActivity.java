@@ -126,6 +126,16 @@ public final class ReviewReminderActivity extends Activity {
         phraseScroll.addView(phraseRow);
         LinearLayout.LayoutParams phraseParams = new LinearLayout.LayoutParams(-1, -2);
         phraseParams.bottomMargin = dp(10);
+        LinearLayout phraseAndMood = new LinearLayout(this);
+        phraseAndMood.setGravity(Gravity.CENTER_VERTICAL);
+        TextView addPhraseButton = FormKit.text(this, "＋ 常用", 13, UiPalette.ACCENT, true);
+        addPhraseButton.setGravity(Gravity.CENTER);
+        addPhraseButton.setPadding(dp(12), dp(7), dp(12), dp(7));
+        addPhraseButton.setBackground(FormKit.round(this, UiPalette.PALE, 12));
+        addPhraseButton.setOnClickListener(v -> addPhrase());
+        phraseAndMood.addView(addPhraseButton);
+        phraseAndMood.addView(new ReviewMoodRow(this, ReviewStore.dayKey()));
+        body.addView(phraseAndMood);
         body.addView(phraseScroll, phraseParams);
         renderPhrases();
 
@@ -302,14 +312,6 @@ public final class ReviewReminderActivity extends Activity {
             params.rightMargin = dp(8);
             phraseRow.addView(chip, params);
         }
-        TextView add = FormKit.text(this, phrases.isEmpty() ? "＋ 常用" : "＋", 13,
-                UiPalette.ACCENT, true);
-        add.setGravity(Gravity.CENTER);
-        add.setPadding(dp(12), dp(7), dp(12), dp(7));
-        add.setBackground(FormKit.round(this, UiPalette.PALE, 12));
-        add.setContentDescription("新增一句常用");
-        add.setOnClickListener(v -> addPhrase());
-        phraseRow.addView(add, new LinearLayout.LayoutParams(-2, -2));
     }
 
     private void insertPhrase(String phrase) {

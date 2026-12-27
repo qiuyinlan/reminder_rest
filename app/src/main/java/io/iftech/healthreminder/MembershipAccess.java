@@ -11,6 +11,10 @@ final class MembershipAccess {
     private MembershipAccess() { }
 
     static void requirePremium(Activity activity, String reason, Decision decision) {
+        if (MembershipPolicy.PRO_OPEN_TO_ALL) {
+            decision.onResult(true);
+            return;
+        }
         MembershipRepository repository = repository(activity);
         new Thread(() -> {
             MembershipRepository.Result result = repository.refreshAccountAndEntitlement();

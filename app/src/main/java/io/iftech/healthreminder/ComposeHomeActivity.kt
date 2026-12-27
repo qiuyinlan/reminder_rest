@@ -19,8 +19,9 @@ class ComposeHomeActivity : ComponentActivity() {
                     onOpenTasks = {
                         startActivity(Intent(this, TaskActivity::class.java))
                     },
-                    onOpenItems = {
-                        startActivity(Intent(this, ItemsActivity::class.java))
+                    onAddItem = { ItemsActivity.openEditor(this, -1) },
+                    onOpenRecords = {
+                        startActivity(Intent(this, RecordsActivity::class.java))
                     },
                     onOpenStats = {
                         startActivity(Intent(this, StatsActivity::class.java))

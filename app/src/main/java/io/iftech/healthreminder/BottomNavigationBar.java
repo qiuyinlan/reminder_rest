@@ -16,11 +16,11 @@ import android.widget.TextView;
 final class BottomNavigationBar {
     static final int HOME = 0;
     static final int TASKS = 1;
-    static final int ITEMS = 2;
+    static final int RECORDS = 2;
     static final int COMPANION = 3;
     static final int STATS = 4;
 
-    private static final String[] LABELS = {"首页", "任务", "事项", "陪伴", "统计"};
+    private static final String[] LABELS = {"首页", "任务", "记录", "陪伴", "统计"};
 
     private BottomNavigationBar() { }
 
@@ -113,7 +113,7 @@ final class BottomNavigationBar {
             switch (type) {
                 case HOME: drawHome(canvas); break;
                 case TASKS: drawTask(canvas); break;
-                case ITEMS: drawItems(canvas); break;
+                case RECORDS: drawRecords(canvas); break;
                 case COMPANION: drawHeart(canvas); break;
                 default: drawStats(canvas); break;
             }
@@ -141,12 +141,11 @@ final class BottomNavigationBar {
             canvas.drawLine(14.8f, 15.2f, 17.5f, 15.2f, paint);
         }
 
-        private void drawItems(Canvas canvas) {            for (int row = 0; row < 3; row++) {
-                for (int col = 0; col < 3; col++) {
-                    float left = 3.5f + col * 6.2f;
-                    float top = 3.5f + row * 6.2f;
-                    canvas.drawRoundRect(new RectF(left, top, left + 4.2f, top + 4.2f), 0.7f, 0.7f, paint);
-                }
+        private void drawRecords(Canvas canvas) {
+            canvas.drawLine(6, 5, 6, 19, paint);
+            for (int y = 5; y <= 19; y += 7) {
+                canvas.drawCircle(6, y, 1.5f, paint);
+                canvas.drawLine(11, y, 21, y, paint);
             }
         }
 

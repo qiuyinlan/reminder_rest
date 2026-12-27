@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -46,7 +47,8 @@ import androidx.compose.ui.unit.dp
 fun GameHomeScreen(
     context: Context,
     onOpenTasks: () -> Unit,
-    onOpenItems: () -> Unit,
+    onAddItem: () -> Unit,
+    onOpenRecords: () -> Unit,
     onOpenStats: () -> Unit,
     onOpenSettings: () -> Unit
 ) {
@@ -144,7 +146,7 @@ fun GameHomeScreen(
                 WavyEntrance(2) {
                     SectionTitle("每日关卡", 0)
                     if (habits.isEmpty()) {
-                        EmptyHint("还没有微习惯，去事项页加一个")
+                        EmptyHint("还没有微习惯")
                     } else {
                         habits.forEachIndexed { i, habit ->
                             val done = Habits.isCompletedToday(context, habit.id, dayStart)
@@ -222,13 +224,14 @@ fun GameHomeScreen(
                     ReminderSwitchCard(context) { tick++ }
                 }
 
+                TextButton(onClick = onAddItem) { Text("＋ 添加事项") }
                 Spacer(Modifier.height(24.dp))
             }
 
             BottomBar(
                 onHome = { },
                 onTasks = onOpenTasks,
-                onItems = onOpenItems,
+                onRecords = onOpenRecords,
                 onStats = onOpenStats
             )
             Spacer(Modifier.height(16.dp))
@@ -617,10 +620,10 @@ private fun Modifier.graphicsLayerScale(scale: Float, alpha: Float): Modifier =
 private fun BottomBar(
     onHome: () -> Unit,
     onTasks: () -> Unit,
-    onItems: () -> Unit,
+    onRecords: () -> Unit,
     onStats: () -> Unit
 ) {
-    val tabs = listOf("首页" to onHome, "任务" to onTasks, "事项" to onItems, "统计" to onStats)
+    val tabs = listOf("首页" to onHome, "任务" to onTasks, "记录" to onRecords, "统计" to onStats)
     Row(
         Modifier
             .fillMaxWidth()

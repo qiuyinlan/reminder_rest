@@ -122,6 +122,7 @@
         <activity android:name=".BodyImportActivity" android:exported="false" android:screenOrientation="portrait" />
         <activity android:name=".ReminderDiagnosticsActivity" android:exported="false" android:screenOrientation="portrait" />
         <activity android:name=".MembershipActivity" android:exported="false" android:screenOrientation="portrait" />
+        <activity android:name=".RecordsActivity" android:exported="false" android:screenOrientation="portrait" />
         <activity android:name=".ItemsActivity" android:exported="false" android:screenOrientation="portrait" />
         <activity android:name=".CompanionLandingActivity" android:exported="false" android:screenOrientation="portrait" />
         <activity
