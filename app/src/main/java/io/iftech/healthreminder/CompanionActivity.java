@@ -64,7 +64,7 @@ public final class CompanionActivity extends Activity {
 
     private void renderClock() {
         long now = System.currentTimeMillis();
-        long started = CompanionAudioService.startedAt(this);
+        long started = awaitingStart ? 0 : CompanionAudioService.startedAt(this);
         currentTime.setText("现在 " + new java.text.SimpleDateFormat("HH:mm", Locale.getDefault()).format(now));
         FocusDeadline deadline = started > 0 ? CompanionAudioService.focusDeadline(this) : launchDeadline;
         if (deadline == null) {
@@ -99,8 +99,8 @@ public final class CompanionActivity extends Activity {
             service.putExtra(CompanionAudioService.EXTRA_FOCUS_MINUTES, focusMinutes);
             CompanionSubject.read(getIntent()).put(service);
         }
-        startService(service);
         render();
+        startService(service);
     }
 
     @Override protected void onResume() {
