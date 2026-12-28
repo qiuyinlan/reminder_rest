@@ -1,7 +1,7 @@
 {
-    "versionCode": 322,
-    "versionName": "0.3.0-beta311",
-    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta311/rest-bean.apk",
-    "sha256": "ca4cfa32b3df00e16d6b4011a0cb073ef6b9540a1ad451f92ff0728e4ac1ae14",
-    "notes": "时间轴的时间段及空闲间隔将结束时间放在上方用大字显示，开始时间放在下方用小字显示，单点记录保持一行。"
+    "versionCode": 323,
+    "versionName": "0.3.0-beta312",
+    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta312/rest-bean.apk",
+    "sha256": "57a7de8d75a67940220e501e6f237a459e9fc131315f9c8321a511c9aa1466e7",
+    "notes": "记录页优化补录和复盘。未记录时段按实际的时间段计算，复盘切换日期或页面会保留草稿。"
 }
