@@ -3,6 +3,7 @@ package io.iftech.healthreminder;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.TextView;
+import android.widget.EditText;
 
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -74,12 +75,67 @@ public class RecordsLayoutTest {
             ViewGroup row = (ViewGroup) card.getParent();
             assertTimes(row, start, end);
 
-            ViewGroup gap = (ViewGroup) find(group, "空闲 · 15分").getParent();
+            ViewGroup gap = (ViewGroup) find(group, "未记录 · 15分").getParent().getParent();
             assertTimes(gap, end, end + 15 * 60_000);
 
             ViewGroup point = (ViewGroup) find(group, "打卡").getParent();
             assertEquals(ReviewStore.clock(end), ((TextView) point.getChildAt(0)).getText().toString());
         }
+    }
+
+    @Test public void anOverlappingRecordDoesNotCreateAFalseGap() {
+        try (ActivityController<RecordsActivity> controller = Robolectric.buildActivity(RecordsActivity.class)) {
+            RecordsActivity activity = controller.create().get();
+            Calendar day = Calendar.getInstance();
+            day.add(Calendar.DAY_OF_MONTH, -1);
+            day.set(Calendar.HOUR_OF_DAY, 9);
+            long start = day.getTimeInMillis();
+            ActivityTimeStore.save(activity, new ActivityTimeStore.Span("long", "学习", -1, 0,
+                    start, start + 120 * 60_000L));
+            ActivityTimeStore.save(activity, new ActivityTimeStore.Span("short", "查词", -1, 0,
+                    start + 20 * 60_000L, start + 30 * 60_000L));
+            ActivityTimeStore.save(activity, new ActivityTimeStore.Span("late", "整理笔记", -1, 0,
+                    start + 90 * 60_000L, start + 100 * 60_000L));
+
+            controller.start().resume().visible();
+            View root = activity.findViewById(android.R.id.content);
+            View group = root.findViewWithTag("timeline-day-" + ReviewStore.dayKey(day));
+            assertNotNull(find(group, "学习"));
+            assertNotNull(find(group, "整理笔记"));
+            assertNull(find(group, "未记录 · 1小时0分"));
+        }
+    }
+
+    @Test public void reviewDraftSurvivesLeavingTheTabAndClearsOnSave() {
+        try (ActivityController<RecordsActivity> controller = Robolectric.buildActivity(RecordsActivity.class)) {
+            RecordsActivity activity = controller.setup().get();
+            View root = activity.findViewById(android.R.id.content);
+            assertNotNull(find(root, "这一天还没有记录"));
+
+            find(root, "复盘").performClick();
+            findInput(root).setText("半句复盘");
+            find(root, "时间轴").performClick();
+            find(root, "复盘").performClick();
+            assertEquals("半句复盘", findInput(root).getText().toString());
+
+            find(root, "保存").performClick();
+            assertNotNull(find(root, "半句复盘"));
+            assertEquals("", findInput(root).getText().toString());
+        }
+    }
+
+    private static EditText findInput(View view) {
+        if (view instanceof EditText && "写复盘".contentEquals(((EditText) view).getHint())) {
+            return (EditText) view;
+        }
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                EditText input = findInput(group.getChildAt(i));
+                if (input != null) return input;
+            }
+        }
+        return null;
     }
 
     private static void assertTimes(ViewGroup row, long start, long end) {

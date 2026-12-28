@@ -52,6 +52,8 @@ public final class RecordsActivity extends Activity {
     private TextView timerAction;
     private ScrollView scroll;
     private TextView timerText;
+    private EditText reviewInput;
+    private String reviewInputDay;
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -117,10 +119,12 @@ public final class RecordsActivity extends Activity {
 
     @Override protected void onPause() {
         clock.removeCallbacks(tick);
+        saveReviewDraft();
         super.onPause();
     }
 
     @Override protected void onSaveInstanceState(Bundle state) {
+        saveReviewDraft();
         state.putLong("day", date.getTimeInMillis());
         state.putBoolean("review", reviewOnly);
         super.onSaveInstanceState(state);
@@ -245,19 +249,28 @@ public final class RecordsActivity extends Activity {
     }
 
     private void renderDay() {
+        saveReviewDraft();
+        reviewInput = null;
         content.removeAllViews();
         dateControls.removeAllViews();
         String key = ReviewStore.dayKey(date);
         LinearLayout dates = row();
         dates.addView(button("‹", "前一天", () -> changeDay(-1)));
-        TextView day = button(key.equals(ReviewStore.dayKey()) ? "今天" : ReviewDialogs.friendlyDay(key),
-                "选择日期", () -> CalendarPicker.show(this, date, picked -> {
+        boolean today = key.equals(ReviewStore.dayKey());
+        String dayLabel = (today ? "今天 · " : "") + ReviewDialogs.friendlyDay(key);
+        TextView day = button(dayLabel, "选择日期，" + dayLabel, () -> CalendarPicker.show(this, date, picked -> {
                     date = (Calendar) picked.clone();
                     refreshAtTop();
                 }));
         dates.addView(day, new LinearLayout.LayoutParams(0, -2, 1));
         dates.addView(button("›", "后一天", () -> changeDay(1)));
         dateControls.addView(dates);
+        if (!today) {
+            dates.addView(button("今天", "回到今天", () -> {
+                date = Calendar.getInstance();
+                refreshAtTop();
+            }));
+        }
 
         LinearLayout modes = row();
         addMode(modes, "时间轴", false);
@@ -315,19 +328,52 @@ public final class RecordsActivity extends Activity {
             group.addView(heading, new LinearLayout.LayoutParams(-1, -2));
         }
 
-        if (selected) {
-            long[] next = suggestedTimes();
-            if (next[1] > next[0]) addGap(group, next[0], next[1]);
+        boolean showTodayGap = selected && key.equals(ReviewStore.dayKey()) && addTodayGap(group, items);
+        if (selected && items.isEmpty() && !showTodayGap) {
+            TextView empty = FormKit.text(this, "这一天还没有记录", 13, UiPalette.MUTED, false);
+            empty.setGravity(Gravity.CENTER);
+            empty.setPadding(0, dp(22), 0, dp(18));
+            group.addView(empty);
         }
-        long nextStart = 0;
+
+        List<long[]> gaps = gapsBetween(items);
+        int nextGap = gaps.size() - 1;
         for (int i = items.size() - 1; i >= 0; i--) {
             DayItem item = items.get(i);
-            if (item.until > item.at) {
-                if (nextStart - item.until >= 60_000) addGap(group, item.until, nextStart);
-                nextStart = item.at;
+            while (nextGap >= 0 && gaps.get(nextGap)[1] > item.at) {
+                long[] gap = gaps.get(nextGap--);
+                addGap(group, gap[0], gap[1]);
             }
             addItem(group, key, item);
         }
+    }
+
+    private boolean addTodayGap(LinearLayout group, List<DayItem> items) {
+        long now = System.currentTimeMillis();
+        ActivityTimeStore.Span running = ActivityTimeStore.running(this);
+        long end = running == null ? now : Math.min(now, running.start);
+        if (end < ReminderRecord.dayStart(now)) return false;
+        for (DayItem item : items) {
+            if (item.at < end && item.until >= end) return false;
+        }
+        long start = latestIntervalEnd(end);
+        if (start <= 0 || end - start < 60_000) return false;
+        addGap(group, start, end);
+        return true;
+    }
+
+    private static List<long[]> gapsBetween(List<DayItem> items) {
+        List<long[]> gaps = new ArrayList<>();
+        long coveredUntil = 0;
+        for (DayItem item : items) {
+            if (item.until <= item.at) continue;
+            // Merge overlapping intervals before showing time available to backfill.
+            if (coveredUntil > 0 && item.at - coveredUntil >= 60_000) {
+                gaps.add(new long[]{coveredUntil, item.at});
+            }
+            coveredUntil = Math.max(coveredUntil, item.until);
+        }
+        return gaps;
     }
 
     private void addGap(LinearLayout group, long start, long end) {
@@ -337,13 +383,24 @@ public final class RecordsActivity extends Activity {
             startStamp = android.text.format.DateFormat.format("M/d", start) + "\n" + startStamp;
         }
         addIntervalTimes(line, startStamp, ReviewStore.clock(end));
-        TextView title = FormKit.text(this, "空闲 · " + shortDuration(end - start), 13, UiPalette.MUTED, false);
-        title.setPadding(dp(8), 0, 0, 0);
-        line.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
-        line.addView(button("＋", "补录这段空闲", () -> editSpan(null, new long[]{start, end})));
-        line.setOnClickListener(v -> editSpan(null, new long[]{start, end}));
-        FormKit.pressFeedback(line, 10);
-        group.addView(line, new LinearLayout.LayoutParams(-1, -2));
+        LinearLayout action = row();
+        action.setMinimumHeight(dp(48));
+        action.setPadding(dp(10), dp(2), dp(4), dp(2));
+        action.setBackground(FormKit.round(this, UiPalette.PALE, 10));
+        TextView title = FormKit.text(this, "未记录 · " + shortDuration(end - start), 13, UiPalette.MUTED, false);
+        action.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
+        TextView add = FormKit.text(this, "＋ 补录", 13, UiPalette.ACCENT, true);
+        add.setGravity(Gravity.CENTER);
+        add.setPadding(dp(6), 0, dp(6), 0);
+        action.addView(add);
+        action.setContentDescription(title.getText() + "，补录");
+        action.setOnClickListener(v -> editSpan(null, new long[]{start, end}));
+        FormKit.pressFeedback(action, 10);
+        line.addView(action, new LinearLayout.LayoutParams(0, -2, 1));
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+        params.topMargin = dp(4);
+        params.bottomMargin = dp(4);
+        group.addView(line, params);
     }
 
     private void addIntervalTimes(LinearLayout row, String start, String end) {
@@ -503,7 +560,11 @@ public final class RecordsActivity extends Activity {
 
         EditText note = FormKit.input(this, InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
         note.setHint("写复盘");
+        note.setText(getPreferences(MODE_PRIVATE).getString("review-draft-" + key, ""));
+        note.setSelection(note.length());
         note.setMinLines(2);
+        reviewInput = note;
+        reviewInputDay = key;
         note.setMaxLines(5);
 
         HorizontalScrollView phrases = new HorizontalScrollView(this);
@@ -524,8 +585,20 @@ public final class RecordsActivity extends Activity {
             }
             ReviewStore.add(this, key, text, key.equals(ReviewStore.dayKey()) ? System.currentTimeMillis() : 0);
             if (key.equals(ReviewStore.dayKey())) ReviewStore.markDone(this, ReviewStore.RULE_ID);
+            reviewInput = null;
+            getPreferences(MODE_PRIVATE).edit().remove("review-draft-" + key).apply();
             renderDay();
         }));
+    }
+
+    private void saveReviewDraft() {
+        if (reviewInput == null) return;
+        String key = "review-draft-" + reviewInputDay;
+        String draft = reviewInput.getText().toString();
+        android.content.SharedPreferences prefs = getPreferences(MODE_PRIVATE);
+        if (draft.equals(prefs.getString(key, ""))) return;
+        if (draft.isEmpty()) prefs.edit().remove(key).apply();
+        else prefs.edit().putString(key, draft).apply();
     }
 
     private void renderPhrases(LinearLayout chips, EditText note) {
@@ -601,10 +674,16 @@ public final class RecordsActivity extends Activity {
     }
 
     private long latestIntervalEnd(long by) {
+        return latestIntervalEnd(by, null);
+    }
+
+    private long latestIntervalEnd(long by, String excludedId) {
         long latest = 0;
         for (ActivityTimeStore.Span span : ActivityTimeStore.overlapping(this,
                 by - 60L * 24 * 60 * 60_000, by)) {
-            if (span.end <= by && span.end > span.start) latest = Math.max(latest, span.end);
+            if (!span.id.equals(excludedId) && span.end <= by && span.end > span.start) {
+                latest = Math.max(latest, span.end);
+            }
         }
         return latest;
     }
@@ -622,8 +701,7 @@ public final class RecordsActivity extends Activity {
 
         LinearLayout box = dialogBox();
         box.setFocusableInTouchMode(true);
-        TextView length = FormKit.text(this, "", 13, UiPalette.ACCENT, true);
-        box.addView(length);
+        TextView length = FormKit.text(this, "", 13, UiPalette.MUTED, true);
         LinearLayout modes = FormKit.segmentGroup(this);
         TextView interval = FormKit.segmentOption(this, "时间段", !point[0]);
         TextView instant = FormKit.segmentOption(this, "时间点", point[0]);
@@ -638,18 +716,35 @@ public final class RecordsActivity extends Activity {
         LinearLayout.LayoutParams endParams = new LinearLayout.LayoutParams(0, -2, 1);
         endParams.leftMargin = dp(8);
         wheels.addView(endWheel, endParams);
-        box.addView(wheels);
+        LinearLayout.LayoutParams wheelParams = new LinearLayout.LayoutParams(-1, -2);
+        wheelParams.topMargin = dp(12);
+        box.addView(wheels, wheelParams);
+
+        LinearLayout adjustmentRow = row();
+        adjustmentRow.addView(length, new LinearLayout.LayoutParams(0, -2, 1));
+        LinearLayout fineControls = column();
+        boolean[] expanded = {false};
+        TextView adjust = button("微调", "展开时长微调", null);
+        adjust.setOnClickListener(v -> {
+            expanded[0] = !expanded[0];
+            fineControls.setVisibility(expanded[0] ? android.view.View.VISIBLE : android.view.View.GONE);
+            adjust.setText(expanded[0] ? "收起" : "微调");
+            adjust.setContentDescription(expanded[0] ? "收起时长微调" : "展开时长微调");
+        });
+        adjustmentRow.addView(adjust);
+        box.addView(adjustmentRow);
+        box.addView(fineControls);
 
         LinearLayout shortcuts = row();
         TextView tail = button("接上段", "把开始时间接到上一段末尾", () -> {
-            long last = latestIntervalEnd(endWheel.value());
+            long last = latestIntervalEnd(endWheel.value(), span == null ? null : span.id);
             if (last > 0) start.setValue(last);
         });
         shortcuts.addView(tail, new LinearLayout.LayoutParams(0, -2, 1));
-        TextView now = button("结束设为现在", "结束时间设为现在",
+        TextView now = button("到现在", "结束时间设为现在",
                 () -> endWheel.setValue(System.currentTimeMillis()));
         shortcuts.addView(now, new LinearLayout.LayoutParams(0, -2, 1));
-        box.addView(shortcuts);
+        fineControls.addView(shortcuts);
         android.widget.SeekBar lengthSlider = new android.widget.SeekBar(this);
         lengthSlider.setMax(6 * 60);
         lengthSlider.setContentDescription("调整时间段用时，单位分钟");
@@ -660,7 +755,7 @@ public final class RecordsActivity extends Activity {
             @Override public void onStartTrackingTouch(android.widget.SeekBar bar) { }
             @Override public void onStopTrackingTouch(android.widget.SeekBar bar) { }
         });
-        box.addView(lengthSlider, new LinearLayout.LayoutParams(-1, dp(36)));
+        fineControls.addView(lengthSlider, new LinearLayout.LayoutParams(-1, dp(44)));
 
         EditText name = FormKit.textInput(this, "做了什么？", span == null ? "" : span.title);
         TextView swatch = button("颜色 · " + ItemColorPicker.describe(color[0]), "选择颜色", null);
@@ -668,17 +763,20 @@ public final class RecordsActivity extends Activity {
             color[0] = picked;
             swatch.setText("颜色 · " + ItemColorPicker.describe(picked));
         }).show());
+        LinearLayout.LayoutParams nameParams = new LinearLayout.LayoutParams(-1, -2);
+        nameParams.topMargin = dp(8);
+        box.addView(name, nameParams);
         addRecentActivities(box, name, color,
                 () -> swatch.setText("颜色 · " + ItemColorPicker.describe(color[0])));
-        box.addView(name);
         box.addView(swatch);
         Runnable updateLength = () -> {
             long elapsed = endWheel.value() - start.value();
             int minutes = (int) Math.min(7 * 24 * 60, Math.max(0, elapsed / 60_000));
             if (minutes > lengthSlider.getMax()) lengthSlider.setMax(minutes);
             if (lengthSlider.getProgress() != minutes) lengthSlider.setProgress(minutes);
-            length.setText(point[0] ? "记录在 " + ReviewStore.clock(start.value())
-                    : elapsed > 0 ? "用时 " + shortDuration(elapsed) : "请调整起止时间");
+            length.setText(point[0] ? ReviewStore.clock(start.value())
+                    : elapsed > 0 ? "用时 " + shortDuration(elapsed) : "结束须晚于开始");
+            length.setTextColor(!point[0] && elapsed <= 0 ? UiPalette.WARN : UiPalette.MUTED);
             swatch.setText("颜色 · " + ItemColorPicker.describe(color[0]));
         };
         start.onChange(updateLength);
@@ -688,8 +786,9 @@ public final class RecordsActivity extends Activity {
             FormKit.setSegmentSelected(instant, point[0]);
             start.setLabel(point[0] ? "时间" : "开始");
             endWheel.setVisibility(point[0] ? android.view.View.GONE : android.view.View.VISIBLE);
-            shortcuts.setVisibility(point[0] ? android.view.View.GONE : android.view.View.VISIBLE);
-            lengthSlider.setVisibility(point[0] ? android.view.View.GONE : android.view.View.VISIBLE);
+            adjust.setVisibility(point[0] ? android.view.View.GONE : android.view.View.VISIBLE);
+            fineControls.setVisibility(!point[0] && expanded[0]
+                    ? android.view.View.VISIBLE : android.view.View.GONE);
             swatch.setVisibility(point[0] ? android.view.View.GONE : android.view.View.VISIBLE);
             updateLength.run();
         };
