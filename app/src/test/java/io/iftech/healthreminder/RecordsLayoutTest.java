@@ -137,9 +137,9 @@ public class RecordsLayoutTest {
             day.set(Calendar.MILLISECOND, 0);
             long start = day.getTimeInMillis();
             ActivityTimeStore.save(activity, new ActivityTimeStore.Span("a", "主动学习", -1,
-                    UiPalette.CAT_WALK, start, start + 30 * 60_000));
+                    UiPalette.CAT_WALK, true, start, start + 30 * 60_000));
             ActivityTimeStore.save(activity, new ActivityTimeStore.Span("b", "刷视频赚钱", -1,
-                    UiPalette.CAT_EYES, start + 30 * 60_000, start + 45 * 60_000));
+                    UiPalette.CAT_EYES, true, start + 30 * 60_000, start + 45 * 60_000));
             controller.start().resume().visible();
 
             View root = activity.findViewById(android.R.id.content);
@@ -181,14 +181,110 @@ public class RecordsLayoutTest {
         }
     }
 
+    @Test public void entryEditorDefaultsToTodayEvenWhenYesterdayHasRecords() {
+        try (ActivityController<RecordsActivity> controller = Robolectric.buildActivity(RecordsActivity.class)) {
+            RecordsActivity activity = controller.create().get();
+            Calendar yesterday = Calendar.getInstance();
+            yesterday.add(Calendar.DAY_OF_MONTH, -1);
+            yesterday.set(Calendar.HOUR_OF_DAY, 22);
+            yesterday.set(Calendar.MINUTE, 0);
+            ActivityTimeStore.save(activity, new ActivityTimeStore.Span("old", "昨天的事", -1, 0,
+                    yesterday.getTimeInMillis(), yesterday.getTimeInMillis() + 30 * 60_000));
+            controller.start().resume().visible();
+            View root = activity.findViewById(android.R.id.content);
+            find(root, "＋ 补录").performClick();
+            AlertDialog dialog = ShadowAlertDialog.getLatestAlertDialog();
+            assertNotNull(dialog);
+            View box = dialog.getWindow().getDecorView();
+            String expected = "今天 · " + new java.text.SimpleDateFormat("M月d日", java.util.Locale.CHINA)
+                    .format(new java.util.Date());
+            assertNotNull("DIALOG_TEXTS: " + dump(box), find(box, expected));
+        }
+    }
+
+    @Test public void freeTextRecordsExcludedFromStatsAndRecentAndShowQuestionMark() {
+        try (ActivityController<RecordsActivity> controller = Robolectric.buildActivity(RecordsActivity.class)) {
+            RecordsActivity activity = controller.create().get();
+            Calendar day = Calendar.getInstance();
+            day.add(Calendar.DAY_OF_MONTH, -1);
+            day.set(Calendar.HOUR_OF_DAY, 8);
+            day.set(Calendar.MINUTE, 0);
+            day.set(Calendar.SECOND, 0);
+            day.set(Calendar.MILLISECOND, 0);
+            long start = day.getTimeInMillis();
+            ActivityTimeStore.save(activity, new ActivityTimeStore.Span("free", "随便想想", -1, -1,
+                    false, start, start + 30 * 60_000));
+            ActivityTimeStore.save(activity, new ActivityTimeStore.Span("item", "主动学习", -1,
+                    UiPalette.CAT_WALK, true, start + 30 * 60_000, start + 60 * 60_000));
+            controller.start().resume().visible();
+            View root = activity.findViewById(android.R.id.content);
+            find(root, "‹").performClick();
+
+            // 时间轴上，没选事项的色块最左边标「?」，默认绿色
+            View group = root.findViewWithTag("timeline-day-" + ReviewStore.dayKey(day));
+            ViewGroup freeCard = (ViewGroup) find(group, "随便想想").getParent();
+            assertEquals("?", ((TextView) freeCard.getChildAt(0)).getText().toString());
+            assertNull(((View) find(group, "主动学习").getParent()).findViewWithTag("unknown-mark"));
+
+            // 统计只算事项，不算直接填写的事情记录
+            find(root, "统计").performClick();
+            assertNotNull(find(root, "共 30分"));
+            assertNotNull(find(root, "主动学习"));
+            assertNull(find(root, "随便想想"));
+            assertNull(find(root, "共 60分"));
+
+            // 补录弹窗的「最近事项」也不收直接填写的名称
+            find(root, "＋ 补录").performClick();
+            AlertDialog dialog = ShadowAlertDialog.getLatestAlertDialog();
+            assertNotNull(dialog);
+            View box = dialog.getWindow().getDecorView();
+            assertNotNull(find(box, "主动学习"));
+            assertNull(find(box, "随便想想"));
+            assertTrue(findHint(box, "做了什么？").getTextSize() <= 14.5f
+                    * activity.getResources().getDisplayMetrics().scaledDensity);
+        }
+    }
+
+    @Test public void savingTypedTextKeepsItOutOfTheCatalogAndUsesDefaultColor() {
+        try (ActivityController<RecordsActivity> controller = Robolectric.buildActivity(RecordsActivity.class)) {
+            RecordsActivity activity = controller.create().get();
+            controller.start().resume().visible();
+            View root = activity.findViewById(android.R.id.content);
+            find(root, "＋ 补录").performClick();
+            AlertDialog dialog = ShadowAlertDialog.getLatestAlertDialog();
+            assertNotNull(dialog);
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+            findHint(dialog.getWindow().getDecorView(), "做了什么？").setText("临时想做的事");
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+
+            long now = System.currentTimeMillis();
+            ActivityTimeStore.Span saved = null;
+            for (ActivityTimeStore.Span span : ActivityTimeStore.overlapping(activity,
+                    now - 60 * 60_000, now + 60_000)) {
+                if ("临时想做的事".equals(span.title)) saved = span;
+            }
+            assertNotNull(saved);
+            assertEquals(false, saved.catalog);
+            assertEquals(-1, saved.color);
+            assertEquals(ActivityCatalog.defaultColor(activity),
+                    ActivityCatalog.colorForSpan(activity, saved));
+        }
+    }
+
     private static EditText findInput(View view) {
-        if (view instanceof EditText && "写复盘".contentEquals(((EditText) view).getHint())) {
-            return (EditText) view;
+        return findHint(view, "写复盘");
+    }
+
+    private static EditText findHint(View view, CharSequence hint) {
+        if (view instanceof EditText) {
+            CharSequence actual = ((EditText) view).getHint();
+            if (actual != null && hint.toString().contentEquals(actual)) return (EditText) view;
         }
         if (view instanceof ViewGroup) {
             ViewGroup group = (ViewGroup) view;
             for (int i = 0; i < group.getChildCount(); i++) {
-                EditText input = findInput(group.getChildAt(i));
+                EditText input = findHint(group.getChildAt(i), hint);
                 if (input != null) return input;
             }
         }
@@ -208,6 +304,16 @@ public class RecordsLayoutTest {
         long start = date.getTimeInMillis();
         ActivityTimeStore.save(activity, new ActivityTimeStore.Span(id, title, -1, 0,
                 start, start + 60_000L));
+    }
+
+    private static String dump(View view) {
+        StringBuilder sb = new StringBuilder();
+        if (view instanceof TextView) sb.append(((TextView) view).getText()).append('|');
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) sb.append(dump(group.getChildAt(i)));
+        }
+        return sb.toString();
     }
 
     private static TextView find(View view, String text) {

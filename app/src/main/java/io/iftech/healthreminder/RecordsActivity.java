@@ -338,6 +338,8 @@ public final class RecordsActivity extends Activity {
         Map<String, Long> totals = new LinkedHashMap<>();
         Map<String, Integer> colors = new LinkedHashMap<>();
         for (ActivityTimeStore.Span span : ActivityTimeStore.overlapping(this, start, end)) {
+            // 直接填写的「做了什么」是事情记录，不是事项，不计入统计。
+            if (!span.catalog) continue;
             long from = Math.max(start, span.start);
             long until = Math.min(end, span.end);
             if (until <= from) continue;
@@ -347,7 +349,7 @@ public final class RecordsActivity extends Activity {
             long sum = totals.containsKey(title) ? totals.get(title) : 0L;
             totals.put(title, sum + minutes);
             if (!colors.containsKey(title)) {
-                colors.put(title, ActivityCatalog.colorOf(this, title, span.color));
+                colors.put(title, ActivityCatalog.colorForSpan(this, span));
             }
         }
         List<Map.Entry<String, Long>> sorted = new ArrayList<>(totals.entrySet());
@@ -372,7 +374,7 @@ public final class RecordsActivity extends Activity {
         }
 
         if (sorted.isEmpty()) {
-            TextView empty = FormKit.text(this, "这一天还没有记录", 13, UiPalette.MUTED, false);
+            TextView empty = FormKit.text(this, "这一天还没有事项记录", 13, UiPalette.MUTED, false);
             empty.setGravity(Gravity.CENTER);
             empty.setPadding(0, dp(24), 0, dp(18));
             content.addView(empty);
@@ -679,12 +681,22 @@ public final class RecordsActivity extends Activity {
         }
         if (interval) {
             LinearLayout card = row();
-            int kind = ActivityCatalog.colorOf(this, item.span.title, item.span.color);
+            int kind = ActivityCatalog.colorForSpan(this, item.span);
             title.setTextColor(UiPalette.categoryInk(kind));
             title.setTypeface(null, android.graphics.Typeface.BOLD);
             card.setMinimumHeight(dp(46));
             card.setPadding(dp(10), dp(6), dp(4), dp(6));
             card.setBackground(FormKit.round(this, UiPalette.categoryCard(kind), 10));
+            if (!item.span.catalog) {
+                // 没有选事项的时间段：色块最左边标一个问号，表示未归类
+                TextView unknown = FormKit.text(this, "?", 11, UiPalette.categoryInk(kind), true);
+                unknown.setTag("unknown-mark");
+                unknown.setGravity(Gravity.CENTER);
+                unknown.setBackground(FormKit.round(this, UiPalette.categoryTint(kind), 10));
+                LinearLayout.LayoutParams unknownParams = new LinearLayout.LayoutParams(dp(20), dp(20));
+                unknownParams.rightMargin = dp(6);
+                card.addView(unknown, unknownParams);
+            }
             card.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
             TextView duration = FormKit.text(this, shortDuration(item.until - item.at),
                     11, UiPalette.categoryInk(kind), false);
@@ -785,12 +797,15 @@ public final class RecordsActivity extends Activity {
 
     private void showReviewMenu() {
         boolean showDone = ReviewStore.includeDoneInCopy(this);
-        FormKit.options(this, "记录", new String[]{"新建事项", "固定事项", "复制当前页", "复制全部复盘",
+        String defaultLabel = "默认色 · " + ItemColorPicker.describe(ActivityCatalog.defaultColor(this));
+        FormKit.options(this, "记录", new String[]{"新建事项", "固定事项", defaultLabel,
+                "复制当前页", "复制全部复盘",
                 showDone ? "复盘隐藏未备注完成项" : "复盘显示全部完成项"}, -1, which -> {
-            if (which == 0) addCatalogItem(null, null, null);
+            if (which == 0) addCatalogItem(null, null, null, null);
             else if (which == 1) pickFixedItem(item -> editSpan(null, suggestedTimes(), item));
-            else if (which == 2) copyCurrent();
-            else if (which == 3) ReviewDialogs.copyAll(this);
+            else if (which == 2) pickDefaultColor();
+            else if (which == 3) copyCurrent();
+            else if (which == 4) ReviewDialogs.copyAll(this);
             else {
                 ReviewStore.setIncludeDoneInCopy(this, !showDone);
                 renderDay();
@@ -823,8 +838,10 @@ public final class RecordsActivity extends Activity {
         next.add(Calendar.DAY_OF_MONTH, 1);
         long end = today ? now : next.getTimeInMillis();
         long lastEnd = latestIntervalEnd(end);
+        // 不跨天接上一段：新的一天补录时默认落在这天，而不是前一天末尾
+        if (lastEnd < selectedDay) lastEnd = 0;
         if (today && lastEnd > 0) return new long[]{lastEnd, Math.max(lastEnd, end)};
-        if (!today && lastEnd >= selectedDay) return new long[]{lastEnd, end};
+        if (!today && lastEnd > 0) return new long[]{lastEnd, end};
         long start = today ? Math.max(selectedDay, end - 30 * 60_000) : selectedDay + 9 * 60 * 60_000L;
         return new long[]{start, today ? end : start + 30 * 60_000};
     }
@@ -857,8 +874,10 @@ public final class RecordsActivity extends Activity {
     private void editSpan(ActivityTimeStore.Span span, long[] suggested, ActivityCatalog.Item preset) {
         long[] times = span == null ? suggested : new long[]{span.start, span.end};
         boolean[] point = {times[0] == times[1]};
-        int[] color = {span == null ? ActivityCatalog.colorOf(this, "", -1)
+        int[] color = {span == null || !span.catalog ? -1
                 : ActivityCatalog.colorOf(this, span.title, span.color)};
+        String[] selectedCatalog = {preset != null ? preset.title
+                : span != null && span.catalog ? span.title : null};
         boolean[] updating = {false};
 
         LinearLayout box = dialogBox();
@@ -866,6 +885,7 @@ public final class RecordsActivity extends Activity {
         String initialTitle = preset != null ? preset.title : span == null ? "" : span.title;
         if (preset != null) color[0] = preset.color;
         EditText name = FormKit.textInput(this, "做了什么？", initialTitle);
+        name.setTextSize(14);
 
         LinearLayout top = row();
         top.setGravity(Gravity.END);
@@ -884,7 +904,7 @@ public final class RecordsActivity extends Activity {
         TimelineTimeWheel endWheel = new TimelineTimeWheel(this, "结束", times[1]);
         start.addShortcut("上尾", () -> {
             long last = latestIntervalEnd(endWheel.value(), span == null ? null : span.id);
-            if (last > 0) start.setValue(last);
+            if (last >= ReminderRecord.dayStart(start.value())) start.setValue(last);
         });
         start.addShortcut("当前", () -> start.setValue(System.currentTimeMillis()));
         endWheel.addShortcut("当前", () -> endWheel.setValue(System.currentTimeMillis()));
@@ -927,9 +947,9 @@ public final class RecordsActivity extends Activity {
         LinearLayout chipsHost = column();
         Runnable renderChips = () -> {
             chipsHost.removeAllViews();
-            addRecentActivities(chipsHost, name, color);
+            addRecentActivities(chipsHost, name, color, selectedCatalog);
         };
-        more.setOnClickListener(v -> showCatalogMenu(name, color, renderChips));
+        more.setOnClickListener(v -> showCatalogMenu(name, color, selectedCatalog, renderChips));
 
         LinearLayout.LayoutParams nameParams = new LinearLayout.LayoutParams(-1, -2);
         nameParams.topMargin = dp(10);
@@ -1003,11 +1023,13 @@ public final class RecordsActivity extends Activity {
                         return;
                     }
                     long end = point[0] ? start.value() : endWheel.value();
-                    int finalColor = ActivityCatalog.colorOf(this, title, color[0]);
+                    // 只有从目录选出来的才算事项；直接填写的名称一律算事情记录
+                    boolean isCatalog = selectedCatalog[0] != null && selectedCatalog[0].equals(title);
+                    int finalColor = isCatalog ? ActivityCatalog.colorOf(this, title, color[0]) : -1;
                     ActivityTimeStore.Span saved = span == null
                             ? new ActivityTimeStore.Span(UUID.randomUUID().toString(), title, -1,
-                                    finalColor, start.value(), end)
-                            : span.edited(title, finalColor, start.value(), end);
+                                    finalColor, isCatalog, start.value(), end)
+                            : span.edited(title, finalColor, isCatalog, start.value(), end);
                     ActivityTimeStore.save(this, saved);
                     dialog.dismiss();
                     long currentDay = ReviewStore.dayStartForKey(ReviewStore.dayKey(date));
@@ -1021,6 +1043,8 @@ public final class RecordsActivity extends Activity {
                     renderDay();
                 }));
         dialog.show();
+        start.refreshDisplay();
+        endWheel.refreshDisplay();
         android.view.Window window = dialog.getWindow();
         if (window != null) {
             window.setGravity(Gravity.BOTTOM);
@@ -1032,17 +1056,29 @@ public final class RecordsActivity extends Activity {
         box.requestFocus();
     }
 
-    /** 右上角「⋯」：新建事项或从固定事项里选，选中即带出对应颜色。 */
-    private void showCatalogMenu(EditText name, int[] color, Runnable changed) {
-        FormKit.options(this, "事项", new String[]{"新建事项", "固定事项"}, -1, which -> {
-            if (which == 0) addCatalogItem(name, color, changed);
-            else pickFixedItem(item -> {
+    /** 右上角「⋯」：新建事项、从固定事项里选，或调整未选事项时的默认色。 */
+    private void showCatalogMenu(EditText name, int[] color, String[] selectedCatalog,
+                                 Runnable changed) {
+        String defaultLabel = "默认色 · " + ItemColorPicker.describe(ActivityCatalog.defaultColor(this));
+        FormKit.options(this, "事项", new String[]{"新建事项", "固定事项", defaultLabel}, -1, which -> {
+            if (which == 0) addCatalogItem(name, color, selectedCatalog, changed);
+            else if (which == 1) pickFixedItem(item -> {
                 name.setText(item.title);
                 name.setSelection(item.title.length());
                 color[0] = item.color;
+                selectedCatalog[0] = item.title;
                 changed.run();
             });
+            else pickDefaultColor();
         });
+    }
+
+    private void pickDefaultColor() {
+        FormKit.showStyled(this, ItemColorPicker.buildFixed(this,
+                ActivityCatalog.defaultColor(this), kind -> {
+                    ActivityCatalog.setDefaultColor(this, kind);
+                    renderDay();
+                }));
     }
 
     private void pickFixedItem(java.util.function.Consumer<ActivityCatalog.Item> onPicked) {
@@ -1052,7 +1088,8 @@ public final class RecordsActivity extends Activity {
         FormKit.options(this, "固定事项", titles, -1, which -> onPicked.accept(items.get(which)));
     }
 
-    private void addCatalogItem(final EditText name, final int[] color, final Runnable changed) {
+    private void addCatalogItem(final EditText name, final int[] color,
+                                final String[] selectedCatalog, final Runnable changed) {
         EditText field = FormKit.textInput(this, "新事项名称", "");
         final int[] picked = {UiPalette.CAT_WALK};
         TextView swatch = button("颜色 · " + ItemColorPicker.describe(picked[0]), "选择颜色", null);
@@ -1079,12 +1116,14 @@ public final class RecordsActivity extends Activity {
                         name.setText(title);
                         name.setSelection(title.length());
                         color[0] = picked[0];
+                        if (selectedCatalog != null) selectedCatalog[0] = title;
                     }
                     if (changed != null) changed.run();
                 }).create());
     }
 
-    private void addRecentActivities(LinearLayout host, EditText title, int[] color) {
+    private void addRecentActivities(LinearLayout host, EditText title, int[] color,
+                                     String[] selectedCatalog) {
         long now = System.currentTimeMillis();
         List<ActivityTimeStore.Span> recent = ActivityTimeStore.overlapping(this,
                 now - 30L * 24 * 60 * 60_000, now);
@@ -1092,8 +1131,10 @@ public final class RecordsActivity extends Activity {
         List<ActivityCatalog.Item> ordered = new ArrayList<>();
         java.util.Set<String> seen = new java.util.HashSet<>();
         for (ActivityTimeStore.Span item : recent) {
+            // 只收目录里的事项，直接填写的事情记录不进「最近事项」
+            if (!item.catalog) continue;
             if (seen.add(item.title)) {
-                int kind = ActivityCatalog.colorOf(this, item.title, item.color);
+                int kind = ActivityCatalog.colorForSpan(this, item);
                 ordered.add(new ActivityCatalog.Item(item.title, kind));
             }
         }
@@ -1128,6 +1169,7 @@ public final class RecordsActivity extends Activity {
                     title.setText(item.title);
                     title.setSelection(item.title.length());
                     color[0] = item.color;
+                    selectedCatalog[0] = item.title;
                 });
                 LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, -2, 1f);
                 if (c > 0) params.leftMargin = dp(6);

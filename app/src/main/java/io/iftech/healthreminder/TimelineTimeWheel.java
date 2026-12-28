@@ -2,6 +2,8 @@ package io.iftech.healthreminder;
 
 import android.content.Context;
 import android.view.Gravity;
+import android.view.View;
+import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.NumberPicker;
 import android.widget.TextView;
@@ -67,6 +69,7 @@ final class TimelineTimeWheel extends LinearLayout {
             picked.set(Calendar.SECOND, 0);
             picked.set(Calendar.MILLISECOND, 0);
             value = picked.getTimeInMillis();
+            if (picker == days) refreshDisplay();
             updateDateLabel();
             if (changed != null) changed.run();
         };
@@ -106,12 +109,30 @@ final class TimelineTimeWheel extends LinearLayout {
             days.setValue(CENTER - 1);
         }
         days.setValue(CENTER);
-        days.invalidate();
+        refreshDisplay();
+        post(this::refreshDisplay);
         hours.setValue(anchor.get(Calendar.HOUR_OF_DAY));
         minutes.setValue(anchor.get(Calendar.MINUTE));
         attachListener();
         updateDateLabel();
         if (changed != null) changed.run();
+    }
+
+    @Override protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        refreshDisplay();
+    }
+
+    /** 部分机型上 setFormatter 不会重绘中间选中项，这里手动同步日期文本。 */
+    void refreshDisplay() {
+        String selected = shortDate.format(dayFor(days.getValue()).getTime());
+        for (int i = 0; i < days.getChildCount(); i++) {
+            View child = days.getChildAt(i);
+            if (child instanceof EditText) {
+                ((EditText) child).setText(selected);
+            }
+        }
+        days.invalidate();
     }
 
     private void attachListener() {

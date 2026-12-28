@@ -20,6 +20,7 @@ import java.util.Map;
 final class ActivityCatalog {
     private static final String PREFS = "record_activity_catalog";
     private static final String KEY_CUSTOM = "custom_v1";
+    private static final String KEY_DEFAULT_COLOR = "default_color";
 
     static final class Item {
         final String title;
@@ -96,6 +97,26 @@ final class ActivityCatalog {
         save(context, items);
     }
 
+    /** 未选择事项的时间段默认用绿色，可在右上角「⋯」里改默认色。 */
+    static int defaultColor(Context context) {
+        int kind = prefs(context).getInt(KEY_DEFAULT_COLOR, UiPalette.CAT_WALK);
+        return kind >= 0 && kind < UiPalette.COLOR_COUNT ? kind : UiPalette.CAT_WALK;
+    }
+
+    static void setDefaultColor(Context context, int kind) {
+        if (kind < 0 || kind >= UiPalette.COLOR_COUNT) return;
+        prefs(context).edit().putInt(KEY_DEFAULT_COLOR, kind).apply();
+    }
+
+    /** 旧数据迁移：没有 catalog 标记时，按标题+颜色是否命中目录来判定是不是事项。 */
+    static boolean isCatalogItem(Context context, String title, int color) {
+        if (title == null || title.trim().isEmpty()) return false;
+        for (Item item : all(context)) {
+            if (item.title.equals(title.trim()) && item.color == color) return true;
+        }
+        return false;
+    }
+
     /** 记录的最终颜色：显式颜色优先，其次查事项目录，未知名称不按标题自动猜色。 */
     static int colorOf(Context context, String title, int explicit) {
         if (explicit >= 0 && explicit < UiPalette.COLOR_COUNT) return explicit;
@@ -104,7 +125,14 @@ final class ActivityCatalog {
                 if (item.title.equals(title.trim())) return item.color;
             }
         }
-        return UiPalette.CAT_WALK;
+        return defaultColor(context);
+    }
+
+    /** 时间段的色块颜色：事项用自身目录色，非事项一律用默认色。 */
+    static int colorForSpan(Context context, ActivityTimeStore.Span span) {
+        if (span == null) return defaultColor(context);
+        if (!span.catalog) return defaultColor(context);
+        return colorOf(context, span.title, span.color);
     }
 
     private static void save(Context context, List<Item> items) {
