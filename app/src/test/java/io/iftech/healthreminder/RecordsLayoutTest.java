@@ -1,5 +1,6 @@
 package io.iftech.healthreminder;
 
+import android.app.AlertDialog;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.TextView;
@@ -11,6 +12,7 @@ import org.robolectric.Robolectric;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.android.controller.ActivityController;
 import org.robolectric.annotation.Config;
+import org.robolectric.shadows.ShadowAlertDialog;
 
 import java.util.Calendar;
 
@@ -121,6 +123,61 @@ public class RecordsLayoutTest {
             find(root, "保存").performClick();
             assertNotNull(find(root, "半句复盘"));
             assertEquals("", findInput(root).getText().toString());
+        }
+    }
+
+    @Test public void statsTabShowsTotalAndPerItemBreakdown() {
+        try (ActivityController<RecordsActivity> controller = Robolectric.buildActivity(RecordsActivity.class)) {
+            RecordsActivity activity = controller.create().get();
+            Calendar day = Calendar.getInstance();
+            day.add(Calendar.DAY_OF_MONTH, -1);
+            day.set(Calendar.HOUR_OF_DAY, 8);
+            day.set(Calendar.MINUTE, 0);
+            day.set(Calendar.SECOND, 0);
+            day.set(Calendar.MILLISECOND, 0);
+            long start = day.getTimeInMillis();
+            ActivityTimeStore.save(activity, new ActivityTimeStore.Span("a", "主动学习", -1,
+                    UiPalette.CAT_WALK, start, start + 30 * 60_000));
+            ActivityTimeStore.save(activity, new ActivityTimeStore.Span("b", "刷视频赚钱", -1,
+                    UiPalette.CAT_EYES, start + 30 * 60_000, start + 45 * 60_000));
+            controller.start().resume().visible();
+
+            View root = activity.findViewById(android.R.id.content);
+            find(root, "‹").performClick();
+            find(root, "统计").performClick();
+            assertNull(root.findViewWithTag("timeline-day-" + ReviewStore.dayKey(day)));
+            assertNotNull(find(root, "共 45分"));
+            assertNotNull(find(root, "主动学习"));
+            assertNotNull(find(root, "刷视频赚钱"));
+            assertNotNull(find(root, "30分"));
+            assertNotNull(find(root, "15分"));
+            assertNotNull(find(root, "66.67%"));
+            assertNotNull(find(root, "33.33%"));
+        }
+    }
+
+    @Test public void entryEditorHasQuickTimesAndFixedItemsWithoutFineTune() {
+        try (ActivityController<RecordsActivity> controller = Robolectric.buildActivity(RecordsActivity.class)) {
+            RecordsActivity activity = controller.create().get();
+            controller.start().resume().visible();
+            View root = activity.findViewById(android.R.id.content);
+            assertNotNull(find(root, "时间轴"));
+            assertNotNull(find(root, "统计"));
+            assertNotNull(find(root, "复盘"));
+
+            find(root, "＋ 补录").performClick();
+            AlertDialog dialog = ShadowAlertDialog.getLatestAlertDialog();
+            assertNotNull(dialog);
+            View box = dialog.getWindow().getDecorView();
+            assertNotNull(box);
+            assertNotNull(find(box, "上尾"));
+            assertNotNull(find(box, "当前"));
+            assertNotNull(find(box, "定起点"));
+            assertNotNull(find(box, "定终点"));
+            assertNotNull(find(box, "最近事项"));
+            assertNotNull(find(box, "主动学习"));
+            assertNull(find(box, "微调"));
+            assertNull(find(box, "颜色 · 自动 · 跟随名称"));
         }
     }
 

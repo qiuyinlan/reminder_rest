@@ -49,16 +49,31 @@ final class ItemColorPicker {
         return build(context, current, false, onPick);
     }
 
+    /** 只列 8 个固定颜色，不显示「自动跟随」。 */
+    static AlertDialog buildFixed(final Context context, int current, final OnColorPicked onPick) {
+        return buildChoices(context, false, current, false, onPick);
+    }
+
     /** defaultLabel=true 时第一格叫「默认」（分类用），否则叫「自动」（事项用）。 */
     static AlertDialog build(final Context context, int current, boolean defaultLabel,
                              final OnColorPicked onPick) {
+        return buildChoices(context, true, current, defaultLabel, onPick);
+    }
+
+    private static AlertDialog buildChoices(final Context context, boolean includeAuto,
+                                            int current, boolean defaultLabel,
+                                            final OnColorPicked onPick) {
         LinearLayout root = new LinearLayout(context);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(px(context, 14), px(context, 6), px(context, 14), px(context, 2));
 
-        final int[] choices = new int[KINDS.length + 1];
-        choices[0] = AUTO;
-        System.arraycopy(KINDS, 0, choices, 1, KINDS.length);
+        final int[] choices = new int[KINDS.length + (includeAuto ? 1 : 0)];
+        int offset = 0;
+        if (includeAuto) {
+            choices[0] = AUTO;
+            offset = 1;
+        }
+        System.arraycopy(KINDS, 0, choices, offset, KINDS.length);
 
         final AlertDialog dialog = new AlertDialog.Builder(context)
                 .setTitle("选择颜色")

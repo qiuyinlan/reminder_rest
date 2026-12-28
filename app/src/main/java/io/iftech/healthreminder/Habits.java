@@ -19,6 +19,11 @@ final class Habits {
     private static final String PREFS = "habit_settings";
     private static final String KEY_HABITS = "habits_v1";
     private static final String KEY_COMPLETIONS = "habit_completions_v1";
+    private static final String KEY_COUNTS = "habit_counts_v1";
+
+    /** 事项型：每天勾一次即可；次数型：每天累计打卡到目标次数。 */
+    static final int TYPE_ITEM = 0;
+    static final int TYPE_COUNT = 1;
 
     private Habits() { }
 
@@ -33,6 +38,12 @@ final class Habits {
         int color = ReminderSettings.Rule.COLOR_AUTO;
         String overlayArtwork = ReminderArtworkCatalog.DEFAULT;
         String reminderMessage = "";
+        /** 习惯类型：TYPE_ITEM（事项型）或 TYPE_COUNT（次数型）。 */
+        int type = TYPE_ITEM;
+        /** 次数型每天的目标次数，至少 1。 */
+        int targetCount = 1;
+        /** 次数型达标后是否允许继续打卡。 */
+        boolean allowOverTarget = false;
 
         Habit(int id, String title, int frequencyMask, long createdAt) {
             this.id = id;
@@ -40,6 +51,11 @@ final class Habits {
             this.frequencyMask = frequencyMask;
             this.createdAt = createdAt;
         }
+
+        boolean isCountType() { return type == TYPE_COUNT; }
+
+        int effectiveTarget() { return Math.max(1, targetCount); }
+
 
         boolean isScheduledForToday() {
             Calendar cal = Calendar.getInstance();
@@ -82,6 +98,9 @@ final class Habits {
                 habit.color = obj.optInt("color", ReminderSettings.Rule.COLOR_AUTO);
                 habit.overlayArtwork = obj.optString("overlayArtwork", ReminderArtworkCatalog.DEFAULT);
                 habit.reminderMessage = obj.optString("reminderMessage", "");
+                habit.type = obj.optInt("type", TYPE_ITEM) == TYPE_COUNT ? TYPE_COUNT : TYPE_ITEM;
+                habit.targetCount = Math.max(1, obj.optInt("targetCount", 1));
+                habit.allowOverTarget = obj.optBoolean("allowOverTarget", false);
                 result.add(habit);
             }
         } catch (JSONException ignored) { }
@@ -139,6 +158,7 @@ final class Habits {
         SharedPreferences prefs = context.getSharedPreferences(PREFS, 0);
         SharedPreferences.Editor ed = prefs.edit();
         ed.remove(KEY_COMPLETIONS + "_" + habitId);
+        ed.remove(KEY_COUNTS + "_" + habitId);
         ed.apply();
     }
 
@@ -155,6 +175,9 @@ final class Habits {
                 obj.put("color", h.color);
                 obj.put("overlayArtwork", h.overlayArtwork);
                 obj.put("reminderMessage", h.reminderMessage);
+                obj.put("type", h.type);
+                obj.put("targetCount", h.effectiveTarget());
+                obj.put("allowOverTarget", h.allowOverTarget);
                 arr.put(obj);
             } catch (JSONException ignored) { }
         }
@@ -166,6 +189,47 @@ final class Habits {
     }
 
     static void toggleCompletion(Context context, int habitId, long dayStart, boolean done) {
+        Habit habit = find(context, habitId);
+        if (habit != null && habit.isCountType()) {
+            checkIn(context, habit, dayStart, done ? 1 : -1);
+            return;
+        }
+        setDoneState(context, habitId, dayStart, done);
+    }
+
+    /** 次数型打卡：delta=+1 加一次，-1 撤销一次；返回当天累计次数。 */
+    static int checkIn(Context context, int habitId, long dayStart, int delta) {
+        Habit habit = find(context, habitId);
+        if (habit == null) return 0;
+        if (!habit.isCountType()) {
+            setDoneState(context, habitId, dayStart, delta > 0);
+            return isCompletedToday(context, habitId, dayStart) ? 1 : 0;
+        }
+        return checkIn(context, habit, dayStart, delta);
+    }
+
+    private static int checkIn(Context context, Habit habit, long dayStart, int delta) {
+        SharedPreferences prefs = context.getSharedPreferences(PREFS, 0);
+        String countKey = KEY_COUNTS + "_" + habit.id;
+        String dayKey = String.valueOf(dayStart);
+        int before = readCount(prefs, countKey, dayKey);
+        int limit = habit.allowOverTarget ? Integer.MAX_VALUE : habit.effectiveTarget();
+        int after = Math.max(0, Math.min(limit, before + delta));
+        if (after == before) return before;
+
+        boolean wasDone = before >= habit.effectiveTarget();
+        boolean nowDone = after >= habit.effectiveTarget();
+        if (after == 0) {
+            prefs.edit().remove(countKey).apply();
+        } else {
+            prefs.edit().putString(countKey, writeDayValue(prefs.getString(countKey, "{}"), dayKey, after)).apply();
+        }
+        if (wasDone != nowDone) setDoneState(context, habit.id, dayStart, nowDone);
+        else if (nowDone) SingleReminder.onHabitCompletion(context, habit.id, true);
+        return after;
+    }
+
+    private static void setDoneState(Context context, int habitId, long dayStart, boolean done) {
         SharedPreferences prefs = context.getSharedPreferences(PREFS, 0);
         String key = KEY_COMPLETIONS + "_" + habitId;
         String json = prefs.getString(key, "{}");
@@ -197,6 +261,40 @@ final class Habits {
         } catch (JSONException ignored) { }
     }
 
+    private static String writeDayValue(String json, String dayKey, int value) {
+        try {
+            JSONObject obj = new JSONObject(json);
+            obj.put(dayKey, value);
+            return obj.toString();
+        } catch (JSONException e) {
+            return new JSONObject().toString();
+        }
+    }
+
+    private static int readCount(SharedPreferences prefs, String key, String dayKey) {
+        try {
+            return Math.max(0, new JSONObject(prefs.getString(key, "{}")).optInt(dayKey, 0));
+        } catch (JSONException e) {
+            return 0;
+        }
+    }
+
+    private static Habit find(Context context, int habitId) {
+        for (Habit habit : all(context)) {
+            if (habit.id == habitId) return habit;
+        }
+        return null;
+    }
+
+    /** 某天累计打卡次数；事项型已完成算 1 次，未完成算 0 次。 */
+    static int countToday(Context context, int habitId, long dayStart) {
+        Habit habit = find(context, habitId);
+        if (habit == null) return 0;
+        if (!habit.isCountType()) return isCompletedToday(context, habitId, dayStart) ? 1 : 0;
+        SharedPreferences prefs = context.getSharedPreferences(PREFS, 0);
+        return readCount(prefs, KEY_COUNTS + "_" + habitId, String.valueOf(dayStart));
+    }
+
     /** 某天勾上的时间；没勾返回 0。 */
     static long completedAt(Context context, int habitId, long dayStart) {
         SharedPreferences prefs = context.getSharedPreferences(PREFS, 0);
@@ -211,6 +309,10 @@ final class Habits {
     }
 
     static boolean isCompletedToday(Context context, int habitId, long dayStart) {
+        Habit habit = find(context, habitId);
+        if (habit != null && habit.isCountType()) {
+            return countToday(context, habitId, dayStart) >= habit.effectiveTarget();
+        }
         SharedPreferences prefs = context.getSharedPreferences(PREFS, 0);
         String key = KEY_COMPLETIONS + "_" + habitId;
         String json = prefs.getString(key, "{}");

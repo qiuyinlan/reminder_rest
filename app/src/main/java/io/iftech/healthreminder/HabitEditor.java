@@ -126,6 +126,71 @@ public final class HabitEditor extends Activity {
         nameParams.bottomMargin = dp(20);
         scroll.addView(nameInput, nameParams);
 
+        // 习惯类型：事项型 / 次数型
+        final int[] typeValue = {habit.type};
+        final int[] targetValue = {habit.effectiveTarget()};
+        final boolean[] overValue = {habit.allowOverTarget};
+        scroll.addView(FormKit.editorLabel(this, "习惯类型", true));
+        LinearLayout typeRow = new LinearLayout(this);
+        typeRow.setOrientation(LinearLayout.HORIZONTAL);
+        typeRow.setPadding(dp(5), dp(4), dp(5), dp(4));
+        typeRow.setBackground(FormKit.round(this, UiPalette.PALE, 12));
+        Button itemType = FormKit.controlButton(this);
+        itemType.setText("事项型");
+        Button countType = FormKit.controlButton(this);
+        countType.setText("次数型");
+        typeRow.addView(itemType, new LinearLayout.LayoutParams(0, -2, 1));
+        typeRow.addView(countType, new LinearLayout.LayoutParams(0, -2, 1));
+        scroll.addView(typeRow, new LinearLayout.LayoutParams(-1, -2));
+
+        LinearLayout countSettings = new LinearLayout(this);
+        countSettings.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout targetRow = new LinearLayout(this);
+        targetRow.setGravity(Gravity.CENTER_VERTICAL);
+        targetRow.setPadding(0, dp(8), 0, dp(2));
+        targetRow.addView(text("目标次数", 14, UiPalette.INK, true),
+                new LinearLayout.LayoutParams(0, -2, 1));
+        TextView minus = text("−", 18, UiPalette.INK, true);
+        minus.setGravity(Gravity.CENTER);
+        minus.setBackground(FormKit.round(this, UiPalette.SOFT, 10));
+        final TextView targetLabel = text(targetValue[0] + " 次", 15, UiPalette.INK, true);
+        targetLabel.setGravity(Gravity.CENTER);
+        targetLabel.setMinWidth(dp(56));
+        TextView plus = text("＋", 18, UiPalette.INK, true);
+        plus.setGravity(Gravity.CENTER);
+        plus.setBackground(FormKit.round(this, UiPalette.SOFT, 10));
+        minus.setOnClickListener(v -> {
+            targetValue[0] = Math.max(1, targetValue[0] - 1);
+            targetLabel.setText(targetValue[0] + " 次");
+        });
+        plus.setOnClickListener(v -> {
+            targetValue[0] = Math.min(50, targetValue[0] + 1);
+            targetLabel.setText(targetValue[0] + " 次");
+        });
+        targetRow.addView(minus, new LinearLayout.LayoutParams(dp(34), dp(34)));
+        targetRow.addView(targetLabel, new LinearLayout.LayoutParams(-2, -2));
+        targetRow.addView(plus, new LinearLayout.LayoutParams(dp(34), dp(34)));
+        countSettings.addView(targetRow);
+        android.widget.CheckBox overTarget = new android.widget.CheckBox(this);
+        overTarget.setText("超出目标次数继续打卡");
+        overTarget.setTextColor(UiPalette.INK);
+        overTarget.setTextSize(13);
+        overTarget.setChecked(overValue[0]);
+        overTarget.setOnCheckedChangeListener((button, checked) -> overValue[0] = checked);
+        countSettings.addView(overTarget);
+        scroll.addView(countSettings);
+        Runnable updateType = () -> {
+            itemType.setBackgroundColor(typeValue[0] == Habits.TYPE_COUNT
+                    ? android.graphics.Color.TRANSPARENT : UiPalette.SURFACE);
+            countType.setBackgroundColor(typeValue[0] == Habits.TYPE_COUNT
+                    ? UiPalette.SURFACE : android.graphics.Color.TRANSPARENT);
+            countSettings.setVisibility(typeValue[0] == Habits.TYPE_COUNT
+                    ? android.view.View.VISIBLE : android.view.View.GONE);
+        };
+        itemType.setOnClickListener(v -> { typeValue[0] = Habits.TYPE_ITEM; updateType.run(); });
+        countType.setOnClickListener(v -> { typeValue[0] = Habits.TYPE_COUNT; updateType.run(); });
+        updateType.run();
+
         // 外观：图标 / 颜色 / 霸屏特效，和事项页共用同一套选择器
         final String[] iconValue = {habit.icon};
         final int[] colorValue = {habit.color};
@@ -275,6 +340,9 @@ public final class HabitEditor extends Activity {
             habit.icon = iconValue[0];
             habit.color = colorValue[0];
             habit.overlayArtwork = artworkValue[0];
+            habit.type = typeValue[0];
+            habit.targetCount = targetValue[0];
+            habit.allowOverTarget = overValue[0];
             Habits.update(this, habit);
             Toast.makeText(this, "已保存", Toast.LENGTH_SHORT).show();
             setResult(RESULT_OK);

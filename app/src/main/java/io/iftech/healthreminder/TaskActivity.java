@@ -1888,6 +1888,51 @@ public final class TaskActivity extends Activity {
         input.setTextSize(15);
         box.addView(input, new LinearLayout.LayoutParams(-1, -2));
 
+        final int[] type = {Habits.TYPE_ITEM};
+        LinearLayout types = FormKit.segmentGroup(this);
+        TextView itemType = FormKit.segmentOption(this, "事项型", true);
+        TextView countType = FormKit.segmentOption(this, "次数型", false);
+        types.addView(itemType, new LinearLayout.LayoutParams(0, -2, 1));
+        types.addView(countType, new LinearLayout.LayoutParams(0, -2, 1));
+        LinearLayout.LayoutParams typeParams = new LinearLayout.LayoutParams(-1, -2);
+        typeParams.topMargin = dp(12);
+        box.addView(types, typeParams);
+
+        LinearLayout countSettings = new LinearLayout(this);
+        countSettings.setOrientation(LinearLayout.HORIZONTAL);
+        countSettings.setGravity(Gravity.CENTER_VERTICAL);
+        countSettings.setPadding(0, dp(10), 0, dp(6));
+        final int[] target = {3};
+        final TextView targetValue = text("3 次", 15, UiPalette.INK, true);
+        TextView minus = text("−", 18, UiPalette.INK, true);
+        minus.setGravity(Gravity.CENTER);
+        minus.setBackground(FormKit.round(this, UiPalette.SOFT, 10));
+        TextView plus = text("＋", 18, UiPalette.INK, true);
+        plus.setGravity(Gravity.CENTER);
+        plus.setBackground(FormKit.round(this, UiPalette.SOFT, 10));
+        minus.setOnClickListener(v -> {
+            target[0] = Math.max(1, target[0] - 1);
+            targetValue.setText(target[0] + " 次");
+        });
+        plus.setOnClickListener(v -> {
+            target[0] = Math.min(50, target[0] + 1);
+            targetValue.setText(target[0] + " 次");
+        });
+        countSettings.addView(minus, new LinearLayout.LayoutParams(dp(36), dp(36)));
+        countSettings.addView(targetValue, new LinearLayout.LayoutParams(0, -2, 1));
+        countSettings.addView(plus, new LinearLayout.LayoutParams(dp(36), dp(36)));
+        countSettings.setVisibility(android.view.View.GONE);
+        box.addView(countSettings);
+
+        Runnable updateType = () -> {
+            FormKit.setSegmentSelected(itemType, type[0] == Habits.TYPE_ITEM);
+            FormKit.setSegmentSelected(countType, type[0] == Habits.TYPE_COUNT);
+            countSettings.setVisibility(type[0] == Habits.TYPE_COUNT
+                    ? android.view.View.VISIBLE : android.view.View.GONE);
+        };
+        itemType.setOnClickListener(v -> { type[0] = Habits.TYPE_ITEM; updateType.run(); });
+        countType.setOnClickListener(v -> { type[0] = Habits.TYPE_COUNT; updateType.run(); });
+
         AlertDialog dialog = new AlertDialog.Builder(this)
                 .setView(box)
                 .setNegativeButton("取消", null)
@@ -1900,7 +1945,12 @@ public final class TaskActivity extends Activity {
                     Toast.makeText(this, "先写个名字", Toast.LENGTH_SHORT).show();
                     return;
                 }
-                Habits.add(this, title);
+                Habits.Habit habit = Habits.add(this, title);
+                if (type[0] == Habits.TYPE_COUNT) {
+                    habit.type = Habits.TYPE_COUNT;
+                    habit.targetCount = target[0];
+                    Habits.update(this, habit);
+                }
                 dialog.dismiss();
                 reload();
             });
@@ -1917,7 +1967,9 @@ public final class TaskActivity extends Activity {
         row.setMinimumHeight(dp(52));
         row.setPadding(dp(14), dp(12), dp(14), dp(12));
 
-        // Checkbox：圆形，勾上变实心
+        // Checkbox：圆形，勾上变实心；次数型点一下记一次
+        final boolean countType = habit.isCountType();
+        final int count = countType ? Habits.countToday(this, habit.id, dayStart) : (done ? 1 : 0);
         final int habitKind = habit.color >= 0 ? habit.color : -1;
         GradientDrawable cbShape = new GradientDrawable();
         cbShape.setShape(GradientDrawable.OVAL);
@@ -1930,9 +1982,23 @@ public final class TaskActivity extends Activity {
                 : (habitKind >= 0 ? UiPalette.categoryInk(habitKind) : UiPalette.DISABLED), true);
         cb.setGravity(Gravity.CENTER);
         cb.setBackground(cbShape);
+        cb.setContentDescription(countType ? "打卡一次，当前 " + count + "/" + habit.effectiveTarget()
+                : (done ? "取消已完成" : "标记已完成"));
         LinearLayout.LayoutParams cbParams = new LinearLayout.LayoutParams(dp(24), dp(24));
         row.addView(cb, cbParams);
         cb.setOnClickListener(v -> {
+            if (countType) {
+                boolean wasDone = done;
+                Habits.checkIn(this, habit.id, dayStart, 1);
+                AnimKit.pop(cb, 1.25f);
+                if (!wasDone && Habits.isCompletedToday(this, habit.id, dayStart)) {
+                    showHabitCompletionBar(habit, dayStart);
+                    cb.postDelayed(this::reload, 240);
+                } else {
+                    reload();
+                }
+                return;
+            }
             boolean willDone = !done;
             if (willDone) AnimKit.pop(cb, 1.35f);
             Habits.toggleCompletion(this, habit.id, dayStart, willDone);
@@ -1964,6 +2030,31 @@ public final class TaskActivity extends Activity {
         });
         if (!done && TaskProgress.isInProgress(this, Habits.parentId(habit.id), dayStart)) {
             addInProgressBadge(row);
+        }
+
+        // 次数型：显示「已打卡 / 目标次数」，可手动撤回一次
+        if (countType) {
+            if (count > 0) {
+                TextView minus = text("−", 15, UiPalette.MUTED, true);
+                minus.setGravity(Gravity.CENTER);
+                minus.setPadding(dp(6), dp(2), dp(6), dp(2));
+                minus.setContentDescription("撤销一次打卡");
+                minus.setOnClickListener(v -> {
+                    Habits.checkIn(this, habit.id, dayStart, -1);
+                    reload();
+                });
+                LinearLayout.LayoutParams minusParams = new LinearLayout.LayoutParams(-2, -2);
+                minusParams.leftMargin = dp(4);
+                row.addView(minus, minusParams);
+            }
+            TextView progress = text(count + "/" + habit.effectiveTarget(), 12,
+                    done ? UiPalette.ACCENT : UiPalette.MUTED, true);
+            progress.setGravity(Gravity.CENTER);
+            progress.setPadding(dp(6), dp(3), dp(6), dp(3));
+            progress.setBackground(FormKit.round(this, UiPalette.PALE, 8));
+            LinearLayout.LayoutParams progressParams = new LinearLayout.LayoutParams(-2, -2);
+            progressParams.leftMargin = dp(4);
+            row.addView(progress, progressParams);
         }
 
         // 周频率点阵：每天都做的习惯不显示，省得每行拖一串字母

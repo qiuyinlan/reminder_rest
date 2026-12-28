@@ -713,6 +713,14 @@ public final class LockScreenTaskActivity extends Activity {
         TextView title = TaskRowKit.title(this, habit.title, done);
         row.addView(title, TaskRowKit.titleParams(this));
 
+        if (habit.isCountType()) {
+            TextView progress = text(Habits.countToday(this, habit.id, dayStart)
+                    + "/" + habit.effectiveTarget(), 12, UiPalette.MUTED, true);
+            LinearLayout.LayoutParams progressParams = new LinearLayout.LayoutParams(-2, -2);
+            progressParams.leftMargin = dp(6);
+            row.addView(progress, progressParams);
+        }
+
         // 不是每天都做的习惯，右侧用一排小点标出星期，和任务页一致
         if ((habit.frequencyMask & 127) != 127) {
             int[] bits = {1, 2, 4, 8, 16, 32, 64};

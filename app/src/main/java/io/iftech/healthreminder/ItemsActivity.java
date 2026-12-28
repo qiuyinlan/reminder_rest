@@ -698,6 +698,76 @@ public final class ItemsActivity extends Activity {
         finish();
     }
 
+    /** 微习惯专属：事项型 / 次数型、目标次数、达标后是否继续打卡。 */
+    private void addHabitTypeSettings(LinearLayout form) {
+        form.addView(editorLabel("习惯类型", true));
+        LinearLayout types = new LinearLayout(this);
+        types.setOrientation(LinearLayout.HORIZONTAL);
+        types.setPadding(dp(5), dp(4), dp(5), dp(4));
+        types.setBackground(round(MINT_PALE, 12));
+        TextView itemType = segmentOption("事项型", !editingHabit.isCountType());
+        TextView countType = segmentOption("次数型", editingHabit.isCountType());
+        types.addView(itemType, new LinearLayout.LayoutParams(0, dp(42), 1));
+        types.addView(countType, new LinearLayout.LayoutParams(0, dp(42), 1));
+        form.addView(types);
+
+        LinearLayout countSettings = new LinearLayout(this);
+        countSettings.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout targetRow = new LinearLayout(this);
+        targetRow.setGravity(Gravity.CENTER_VERTICAL);
+        targetRow.setPadding(0, dp(10), 0, dp(2));
+        targetRow.addView(text("目标次数", 14, INK, true), new LinearLayout.LayoutParams(0, -2, 1));
+        TextView minus = text("−", 18, INK, true);
+        minus.setGravity(Gravity.CENTER);
+        minus.setBackground(round(MINT_LIGHT, 11));
+        minus.setContentDescription("目标次数减一次");
+        final TextView value = text(editingHabit.effectiveTarget() + " 次", 15, INK, true);
+        value.setGravity(Gravity.CENTER);
+        value.setMinWidth(dp(56));
+        TextView plus = text("＋", 18, INK, true);
+        plus.setGravity(Gravity.CENTER);
+        plus.setBackground(round(MINT_LIGHT, 11));
+        plus.setContentDescription("目标次数加一次");
+        minus.setOnClickListener(v -> {
+            editingHabit.targetCount = Math.max(1, editingHabit.effectiveTarget() - 1);
+            value.setText(editingHabit.targetCount + " 次");
+        });
+        plus.setOnClickListener(v -> {
+            editingHabit.targetCount = Math.min(50, editingHabit.effectiveTarget() + 1);
+            value.setText(editingHabit.targetCount + " 次");
+        });
+        targetRow.addView(minus, new LinearLayout.LayoutParams(dp(34), dp(34)));
+        targetRow.addView(value, new LinearLayout.LayoutParams(-2, -2));
+        targetRow.addView(plus, new LinearLayout.LayoutParams(dp(34), dp(34)));
+        countSettings.addView(targetRow);
+
+        android.widget.CheckBox overTarget = new android.widget.CheckBox(this);
+        overTarget.setText("超出目标次数继续打卡");
+        overTarget.setTextColor(INK);
+        overTarget.setTextSize(13);
+        overTarget.setChecked(editingHabit.allowOverTarget);
+        overTarget.setPadding(0, dp(6), 0, dp(4));
+        overTarget.setOnCheckedChangeListener((button, checked) -> editingHabit.allowOverTarget = checked);
+        countSettings.addView(overTarget);
+        form.addView(countSettings);
+
+        Runnable updateType = () -> {
+            boolean count = editingHabit.isCountType();
+            setSegmentOptionSelected(itemType, !count);
+            setSegmentOptionSelected(countType, count);
+            countSettings.setVisibility(count ? View.VISIBLE : View.GONE);
+        };
+        itemType.setOnClickListener(v -> {
+            editingHabit.type = Habits.TYPE_ITEM;
+            updateType.run();
+        });
+        countType.setOnClickListener(v -> {
+            editingHabit.type = Habits.TYPE_COUNT;
+            updateType.run();
+        });
+        updateType.run();
+    }
+
     /** 微习惯专属：7 个圆点选择每周重复哪几天。 */
     private void addHabitFrequency(LinearLayout form) {
         form.addView(editorLabel("重复频率", true));
@@ -949,6 +1019,7 @@ public final class ItemsActivity extends Activity {
         form.addView(artworkRow, new LinearLayout.LayoutParams(-1, -2));
 
         if (editingHabitId >= 0) {
+            addHabitTypeSettings(form);
             addHabitFrequency(form);
         } else {
         form.addView(editorLabel("提醒方式", true));
