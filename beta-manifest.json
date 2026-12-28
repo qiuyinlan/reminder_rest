@@ -1,7 +1,7 @@
 {
-    "versionCode": 324,
-    "versionName": "0.3.0-beta313",
-    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta313/rest-bean.apk",
-    "sha256": "86ea5e892df7efa9f53ac7c5de01aa56b9dbbb6bddf03b50b8a64ae2c28958e2",
-    "notes": "微习惯区分事项型与次数型，记录页新增统计并优化补录时间编辑。"
+    "versionCode": 325,
+    "versionName": "0.3.0-beta314",
+    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta314/rest-bean.apk",
+    "sha256": "86cc182c7386d74b006a536c493c16e6f3d565fa5385bc3b10df7f6d8454c7c0",
+    "notes": "区分事项与直接填写的事情记录，修复补录日期默认显示并支持调整默认色。"
 }
