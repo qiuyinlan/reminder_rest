@@ -13,7 +13,9 @@ import org.robolectric.annotation.Config;
 
 import java.util.Calendar;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.assertNull;
 
 @RunWith(RobolectricTestRunner.class)
@@ -47,6 +49,46 @@ public class RecordsLayoutTest {
             assertNull(root.findViewWithTag("timeline-day-" + ReviewStore.dayKey(today)));
             assertNotNull(find(root, "保存"));
         }
+    }
+
+    @Test public void intervalsShowLargeEndAboveSmallStartAndPointsStaySingleLine() {
+        try (ActivityController<RecordsActivity> controller = Robolectric.buildActivity(RecordsActivity.class)) {
+            RecordsActivity activity = controller.create().get();
+            Calendar day = Calendar.getInstance();
+            day.add(Calendar.DAY_OF_MONTH, -1);
+            day.set(Calendar.HOUR_OF_DAY, 8);
+            day.set(Calendar.MINUTE, 15);
+            day.set(Calendar.SECOND, 0);
+            day.set(Calendar.MILLISECOND, 0);
+            long start = day.getTimeInMillis();
+            long end = start + 30 * 60_000;
+            ActivityTimeStore.save(activity, new ActivityTimeStore.Span("interval", "晨读", -1, 0, start, end));
+            ActivityTimeStore.save(activity, new ActivityTimeStore.Span("next", "早餐", -1, 0,
+                    end + 15 * 60_000, end + 35 * 60_000));
+            ActivityTimeStore.save(activity, new ActivityTimeStore.Span("point", "打卡", -1, 0, end, end));
+            controller.start().resume().visible();
+
+            View root = activity.findViewById(android.R.id.content);
+            View group = root.findViewWithTag("timeline-day-" + ReviewStore.dayKey(day));
+            ViewGroup card = (ViewGroup) find(group, "晨读").getParent();
+            ViewGroup row = (ViewGroup) card.getParent();
+            assertTimes(row, start, end);
+
+            ViewGroup gap = (ViewGroup) find(group, "空闲 · 15分").getParent();
+            assertTimes(gap, end, end + 15 * 60_000);
+
+            ViewGroup point = (ViewGroup) find(group, "打卡").getParent();
+            assertEquals(ReviewStore.clock(end), ((TextView) point.getChildAt(0)).getText().toString());
+        }
+    }
+
+    private static void assertTimes(ViewGroup row, long start, long end) {
+        ViewGroup times = (ViewGroup) row.getChildAt(0);
+        TextView endLabel = (TextView) times.getChildAt(0);
+        TextView startLabel = (TextView) times.getChildAt(1);
+        assertEquals(ReviewStore.clock(end), endLabel.getText().toString());
+        assertEquals(ReviewStore.clock(start), startLabel.getText().toString());
+        assertTrue(endLabel.getTextSize() > startLabel.getTextSize());
     }
 
     private static void save(RecordsActivity activity, String id, String title, Calendar date) {

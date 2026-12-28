@@ -336,9 +336,7 @@ public final class RecordsActivity extends Activity {
         if (ReminderRecord.dayStart(start) != ReminderRecord.dayStart(end)) {
             startStamp = android.text.format.DateFormat.format("M/d", start) + "\n" + startStamp;
         }
-        TextView stamps = FormKit.text(this, startStamp + "\n" + ReviewStore.clock(end),
-                11, UiPalette.MUTED, false);
-        line.addView(stamps, new LinearLayout.LayoutParams(dp(44), -2));
+        addIntervalTimes(line, startStamp, ReviewStore.clock(end));
         TextView title = FormKit.text(this, "空闲 · " + shortDuration(end - start), 13, UiPalette.MUTED, false);
         title.setPadding(dp(8), 0, 0, 0);
         line.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
@@ -346,6 +344,19 @@ public final class RecordsActivity extends Activity {
         line.setOnClickListener(v -> editSpan(null, new long[]{start, end}));
         FormKit.pressFeedback(line, 10);
         group.addView(line, new LinearLayout.LayoutParams(-1, -2));
+    }
+
+    private void addIntervalTimes(LinearLayout row, String start, String end) {
+        LinearLayout times = column();
+        times.setPadding(0, dp(4), dp(4), 0);
+        times.setContentDescription("结束 " + end + "，开始 " + start.replace('\n', ' '));
+        TextView endLabel = FormKit.text(this, end, 14, UiPalette.INK, false);
+        TextView startLabel = FormKit.text(this, start, 10, UiPalette.MUTED, false);
+        endLabel.setImportantForAccessibility(android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        startLabel.setImportantForAccessibility(android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        times.addView(endLabel);
+        times.addView(startLabel);
+        row.addView(times, new LinearLayout.LayoutParams(dp(48), -2));
     }
 
     private void changeDay(int offset) {
@@ -399,11 +410,12 @@ public final class RecordsActivity extends Activity {
 
         String time() {
             if (at <= 0) return "";
-            return until > at
-                    ? ReviewStore.clock(at) + "–" + (until < span.end
-                            || ReminderRecord.dayStart(until) > ReminderRecord.dayStart(at)
-                            ? "24:00" : ReviewStore.clock(until))
-                    : ReviewStore.clock(at);
+            return until > at ? ReviewStore.clock(at) + "–" + endTime() : ReviewStore.clock(at);
+        }
+
+        String endTime() {
+            return until < span.end || ReminderRecord.dayStart(until) > ReminderRecord.dayStart(at)
+                    ? "24:00" : ReviewStore.clock(until);
         }
 
         String text() {
@@ -439,10 +451,13 @@ public final class RecordsActivity extends Activity {
         line.setPadding(0, dp(interval ? 5 : 3), 0, dp(interval ? 5 : 3));
         parent.addView(line, new LinearLayout.LayoutParams(-1, -2));
 
-        TextView time = FormKit.text(this, interval ? item.time().replace('–', '\n') : item.time(),
-                11, UiPalette.MUTED, false);
-        time.setPadding(0, dp(4), dp(5), 0);
-        line.addView(time, new LinearLayout.LayoutParams(dp(44), -2));
+        if (interval) {
+            addIntervalTimes(line, ReviewStore.clock(item.at), item.endTime());
+        } else {
+            TextView time = FormKit.text(this, item.time(), 11, UiPalette.MUTED, false);
+            time.setPadding(0, dp(4), dp(4), 0);
+            line.addView(time, new LinearLayout.LayoutParams(dp(48), -2));
+        }
         TextView title = FormKit.text(this, item.text(), 13, UiPalette.INK, false);
         if (interval) {
             title.setPadding(dp(8), dp(8), dp(8), dp(8));
