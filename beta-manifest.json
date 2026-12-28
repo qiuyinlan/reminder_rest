@@ -1,7 +1,7 @@
 {
-    "versionCode": 323,
-    "versionName": "0.3.0-beta312",
-    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta312/rest-bean.apk",
-    "sha256": "57a7de8d75a67940220e501e6f237a459e9fc131315f9c8321a511c9aa1466e7",
-    "notes": "记录页优化补录和复盘。未记录时段按实际的时间段计算，复盘切换日期或页面会保留草稿。"
+    "versionCode": 324,
+    "versionName": "0.3.0-beta313",
+    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta313/rest-bean.apk",
+    "sha256": "86ea5e892df7efa9f53ac7c5de01aa56b9dbbb6bddf03b50b8a64ae2c28958e2",
+    "notes": "微习惯区分事项型与次数型，记录页新增统计并优化补录时间编辑。"
 }
