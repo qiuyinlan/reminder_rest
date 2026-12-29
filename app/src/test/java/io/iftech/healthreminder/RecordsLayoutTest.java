@@ -427,6 +427,44 @@ public class RecordsLayoutTest {
         }
     }
 
+    @Test public void timelineAxisSitsBetweenTimeAndContent() {
+        try (ActivityController<RecordsActivity> controller = Robolectric.buildActivity(RecordsActivity.class)) {
+            RecordsActivity activity = controller.create().get();
+            Calendar day = Calendar.getInstance();
+            day.add(Calendar.DAY_OF_MONTH, -1);
+            day.set(Calendar.HOUR_OF_DAY, 8);
+            day.set(Calendar.MINUTE, 0);
+            day.set(Calendar.SECOND, 0);
+            day.set(Calendar.MILLISECOND, 0);
+            long start = day.getTimeInMillis();
+            ActivityTimeStore.save(activity, new ActivityTimeStore.Span("a", "晨读", -1,
+                    UiPalette.CAT_WATER, start, start + 30 * 60_000));
+            ActivityTimeStore.save(activity, new ActivityTimeStore.Span("b", "散步", -1,
+                    UiPalette.CAT_WALK, start + 60 * 60_000, start + 90 * 60_000));
+            controller.start().resume().visible();
+            View root = activity.findViewById(android.R.id.content);
+            find(root, "‹").performClick();
+            View group = root.findViewWithTag("timeline-day-" + ReviewStore.dayKey(day));
+            assertEquals(3, countTag(group, "timeline-axis"));
+
+            ViewGroup card = (ViewGroup) find(group, "晨读").getParent().getParent();
+            ViewGroup row = (ViewGroup) card.getParent();
+            assertEquals(3, row.getChildCount());
+            assertNotNull(row.getChildAt(0).getContentDescription());
+            assertEquals("timeline-axis", row.getChildAt(1).getTag());
+            assertTrue(row.getChildAt(2) == card);
+        }
+    }
+
+    private static int countTag(View view, String tag) {
+        int count = tag.equals(view.getTag()) ? 1 : 0;
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) count += countTag(group.getChildAt(i), tag);
+        }
+        return count;
+    }
+
     private static int countText(View view, String text) {
         int count = view instanceof TextView && text.contentEquals(((TextView) view).getText()) ? 1 : 0;
         if (view instanceof ViewGroup) {

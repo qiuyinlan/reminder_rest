@@ -549,6 +549,7 @@ public final class RecordsActivity extends Activity {
             startStamp = android.text.format.DateFormat.format("M/d", start) + "\n" + startStamp;
         }
         addIntervalTimes(line, startStamp, ReviewStore.clock(end));
+        addTimelineAxis(line, UiPalette.MUTED, true);
         LinearLayout action = row();
         action.setMinimumHeight(dp(48));
         action.setPadding(dp(10), dp(2), dp(4), dp(2));
@@ -566,11 +567,11 @@ public final class RecordsActivity extends Activity {
         action.setContentDescription(title.getText() + "，补录");
         action.setOnClickListener(v -> editSpan(null, new long[]{start, end}));
         FormKit.pressFeedback(action, 10);
-        line.addView(action, new LinearLayout.LayoutParams(0, -2, 1));
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
-        params.topMargin = dp(4);
-        params.bottomMargin = dp(4);
-        group.addView(line, params);
+        LinearLayout.LayoutParams actionParams = new LinearLayout.LayoutParams(0, -2, 1);
+        actionParams.topMargin = dp(4);
+        actionParams.bottomMargin = dp(4);
+        line.addView(action, actionParams);
+        group.addView(line, new LinearLayout.LayoutParams(-1, -2));
     }
 
     private void addIntervalTimes(LinearLayout row, String start, String end) {
@@ -584,6 +585,48 @@ public final class RecordsActivity extends Activity {
         times.addView(endLabel);
         times.addView(startLabel);
         row.addView(times, new LinearLayout.LayoutParams(dp(48), -2));
+    }
+
+    /** 时间列与内容列之间的竖向时间轴：连续细线 + 每行圆点。 */
+    private static final class TimelineAxisView extends View {
+        private final Paint linePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint fillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint strokePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final boolean hollow;
+
+        TimelineAxisView(android.content.Context context, int dotColor, boolean hollow) {
+            super(context);
+            this.hollow = hollow;
+            linePaint.setColor(UiPalette.BORDER);
+            linePaint.setStrokeWidth(FormKit.dp(context, 1.5f));
+            fillPaint.setColor(hollow ? UiPalette.SURFACE : dotColor);
+            fillPaint.setStyle(Paint.Style.FILL);
+            strokePaint.setColor(dotColor);
+            strokePaint.setStyle(Paint.Style.STROKE);
+            strokePaint.setStrokeWidth(FormKit.dp(context, 1.5f));
+            setTag("timeline-axis");
+            setContentDescription("时间轴");
+        }
+
+        @Override protected void onMeasure(int widthSpec, int heightSpec) {
+            setMeasuredDimension(FormKit.dp(getContext(), 16),
+                    getDefaultSize(getSuggestedMinimumHeight(), heightSpec));
+        }
+
+        @Override protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            float cx = getWidth() / 2f;
+            float cy = FormKit.dp(getContext(), 12);
+            float radius = FormKit.dp(getContext(), 4);
+            canvas.drawLine(cx, 0, cx, getHeight(), linePaint);
+            canvas.drawCircle(cx, cy, radius, fillPaint);
+            if (hollow) canvas.drawCircle(cx, cy, radius, strokePaint);
+        }
+    }
+
+    private void addTimelineAxis(LinearLayout row, int dotColor, boolean hollow) {
+        row.addView(new TimelineAxisView(this, dotColor, hollow),
+                new LinearLayout.LayoutParams(dp(16), -1));
     }
 
     private void changeDay(int offset) {
@@ -721,7 +764,6 @@ public final class RecordsActivity extends Activity {
         boolean interval = item.until > item.at;
         LinearLayout line = row();
         line.setGravity(Gravity.TOP);
-        line.setPadding(0, dp(interval ? 5 : 3), 0, dp(interval ? 5 : 3));
         parent.addView(line, new LinearLayout.LayoutParams(-1, -2));
 
         if (interval) {
@@ -735,6 +777,10 @@ public final class RecordsActivity extends Activity {
             time.setPadding(0, dp(4), dp(4), 0);
             line.addView(time, new LinearLayout.LayoutParams(dp(48), -2));
         }
+        int dotColor = interval
+                ? UiPalette.categoryInk(ActivityCatalog.colorForSpan(this, item.span))
+                : UiPalette.ACCENT;
+        addTimelineAxis(line, dotColor, false);
         if (interval) {
             LinearLayout card = column();
             int kind = ActivityCatalog.colorForSpan(this, item.span);
@@ -769,7 +815,10 @@ public final class RecordsActivity extends Activity {
                 desc.setPadding(dp(2), dp(3), dp(2), 0);
                 card.addView(desc, new LinearLayout.LayoutParams(-1, -2));
             }
-            line.addView(card, new LinearLayout.LayoutParams(0, -2, 1));
+            LinearLayout.LayoutParams cardParams = new LinearLayout.LayoutParams(0, -2, 1);
+            cardParams.topMargin = dp(5);
+            cardParams.bottomMargin = dp(5);
+            line.addView(card, cardParams);
         } else {
             TextView title = FormKit.text(this, item.text(), 13, UiPalette.INK, false);
             title.setPadding(0, dp(4), 0, dp(4));
