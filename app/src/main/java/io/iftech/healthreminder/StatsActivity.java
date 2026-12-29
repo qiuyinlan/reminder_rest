@@ -1489,11 +1489,19 @@ public final class StatsActivity extends Activity {
                 if (item.at > 0) {
                     entryRow.addView(text(ReviewStore.clock(item.at), 11, GREEN, true));
                 }
-                TextView line = text(item.completion ? "✓ " + item.text : item.text,
-                        14, INK, false);
+                LinearLayout lineRow = new LinearLayout(this);
+                lineRow.setGravity(Gravity.CENTER_VERTICAL);
+                if (item.completion) {
+                    View check = FormKit.check(this, true, 18);
+                    LinearLayout.LayoutParams checkParams = new LinearLayout.LayoutParams(dp(18), dp(18));
+                    checkParams.rightMargin = dp(6);
+                    lineRow.addView(check, checkParams);
+                }
+                TextView line = text(item.text, 14, INK, false);
                 line.setLineSpacing(dp(4), 1f);
                 line.setPadding(0, dp(3), 0, 0);
-                entryRow.addView(line);
+                lineRow.addView(line, new LinearLayout.LayoutParams(0, -2, 1));
+                entryRow.addView(lineRow);
                 if (!item.completion) {
                     final int index = item.entryIndex;
                     entryRow.setContentDescription("复盘记录，长按编辑");

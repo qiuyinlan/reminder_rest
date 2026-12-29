@@ -80,7 +80,7 @@ public class RecordsLayoutTest {
             ViewGroup gap = (ViewGroup) find(group, "未记录 · 15分").getParent().getParent();
             assertTimes(gap, end, end + 15 * 60_000);
 
-            ViewGroup point = (ViewGroup) find(group, "打卡").getParent();
+            ViewGroup point = (ViewGroup) find(group, "打卡").getParent().getParent();
             assertEquals(ReviewStore.clock(end), ((TextView) point.getChildAt(0)).getText().toString());
         }
     }
@@ -353,6 +353,72 @@ public class RecordsLayoutTest {
             assertNotNull(find(group, "写代码 · 整理资料"));
             assertNotNull(find(group, "写了半小时"));
         }
+    }
+
+    @Test public void sameMinuteRecordsFoldAndExpandWithoutRepeatingTime() {
+        try (ActivityController<RecordsActivity> controller = Robolectric.buildActivity(RecordsActivity.class)) {
+            RecordsActivity activity = controller.create().get();
+            Calendar day = Calendar.getInstance();
+            day.add(Calendar.DAY_OF_MONTH, -1);
+            day.set(Calendar.HOUR_OF_DAY, 8);
+            day.set(Calendar.MINUTE, 0);
+            day.set(Calendar.SECOND, 0);
+            day.set(Calendar.MILLISECOND, 0);
+            long start = day.getTimeInMillis();
+            ActivityTimeStore.save(activity, new ActivityTimeStore.Span("a", "晨读", -1, 0,
+                    start, start + 20 * 60_000));
+            ActivityTimeStore.save(activity, new ActivityTimeStore.Span("b", "早餐", -1, 0,
+                    start, start + 10 * 60_000));
+            controller.start().resume().visible();
+            View root = activity.findViewById(android.R.id.content);
+            find(root, "‹").performClick();
+            View group = root.findViewWithTag("timeline-day-" + ReviewStore.dayKey(day));
+            String clock = ReviewStore.clock(start);
+            assertNotNull(find(group, "2条"));
+            assertNull(find(group, "晨读"));
+            assertEquals(1, countText(group, clock));
+
+            ((ViewGroup) find(group, "2条").getParent().getParent().getParent()).performClick();
+            group = root.findViewWithTag("timeline-day-" + ReviewStore.dayKey(day));
+            assertNotNull(find(group, "晨读"));
+            assertNotNull(find(group, "早餐"));
+            assertEquals(1, countText(group, clock));
+        }
+    }
+
+    @Test public void completedReviewShowsGreenCheckMark() {
+        try (ActivityController<RecordsActivity> controller = Robolectric.buildActivity(RecordsActivity.class)) {
+            RecordsActivity activity = controller.create().get();
+            ReminderSettings.Rule task = FocusStore.createTaskRule(activity, "整理资料");
+            ReminderSettings.markCompleted(activity, task.id, 1);
+            controller.start().resume().visible();
+            View root = activity.findViewById(android.R.id.content);
+            assertNotNull(find(root, "整理资料"));
+            assertNull(find(root, "✓ 整理资料"));
+            assertNotNull(findCheck(root));
+        }
+    }
+
+    private static int countText(View view, String text) {
+        int count = view instanceof TextView && text.contentEquals(((TextView) view).getText()) ? 1 : 0;
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) count += countText(group.getChildAt(i), text);
+        }
+        return count;
+    }
+
+    private static View findCheck(View view) {
+        CharSequence desc = view.getContentDescription();
+        if (desc != null && "已完成".contentEquals(desc)) return view;
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                View found = findCheck(group.getChildAt(i));
+                if (found != null) return found;
+            }
+        }
+        return null;
     }
 
     private static EditText findInput(View view) {

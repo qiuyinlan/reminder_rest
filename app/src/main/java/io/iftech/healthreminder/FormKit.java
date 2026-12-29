@@ -5,7 +5,10 @@ import android.app.Dialog;
 import android.content.Context;
 import android.content.res.ColorStateList;
 import android.graphics.drawable.RippleDrawable;
+import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
@@ -316,5 +319,49 @@ final class FormKit {
         input.setHint(hint);
         input.setText(value == null ? "" : value);
         return input;
+    }
+
+    /** 绿色细勾；circle=true 时外加浅绿圆框。 */
+    static View check(Context context, boolean circle, int sizeDp) {
+        return new CheckView(context, circle, sizeDp);
+    }
+
+    static final class CheckView extends View {
+        private final boolean circle;
+        private final int size;
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+        CheckView(Context context, boolean circle, int sizeDp) {
+            super(context);
+            this.circle = circle;
+            this.size = dp(context, sizeDp);
+            setContentDescription("已完成");
+        }
+
+        @Override protected void onMeasure(int widthSpec, int heightSpec) {
+            setMeasuredDimension(size, size);
+        }
+
+        @Override protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            float w = getWidth(), h = getHeight();
+            float density = getResources().getDisplayMetrics().density;
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setColor(UiPalette.ACCENT);
+            paint.setStrokeWidth(1.5f * density);
+            paint.setStrokeCap(Paint.Cap.ROUND);
+            paint.setStrokeJoin(Paint.Join.ROUND);
+            if (circle) {
+                float radius = Math.min(w, h) / 2f - 1.5f * density;
+                canvas.drawCircle(w / 2f, h / 2f, radius, paint);
+            }
+            float s = Math.min(w, h) * (circle ? 0.20f : 0.26f);
+            float cx = w / 2f, cy = h / 2f;
+            Path path = new Path();
+            path.moveTo(cx - s, cy + s * 0.05f);
+            path.lineTo(cx - s * 0.22f, cy + s * 0.78f);
+            path.lineTo(cx + s, cy - s * 0.72f);
+            canvas.drawPath(path, paint);
+        }
     }
 }
