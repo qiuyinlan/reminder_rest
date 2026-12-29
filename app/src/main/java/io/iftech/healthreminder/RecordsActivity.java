@@ -771,18 +771,9 @@ public final class RecordsActivity extends Activity {
             }
             line.addView(card, new LinearLayout.LayoutParams(0, -2, 1));
         } else {
-            LinearLayout body = row();
-            body.setGravity(Gravity.CENTER_VERTICAL);
-            if (item.review != null && item.review.completion) {
-                View check = FormKit.check(this, false, 18);
-                LinearLayout.LayoutParams checkParams = new LinearLayout.LayoutParams(dp(18), dp(18));
-                checkParams.rightMargin = dp(6);
-                body.addView(check, checkParams);
-            }
             TextView title = FormKit.text(this, item.text(), 13, UiPalette.INK, false);
             title.setPadding(0, dp(4), 0, dp(4));
-            body.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
-            line.addView(body, new LinearLayout.LayoutParams(0, -2, 1));
+            line.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
         }
         if (item.span != null) {
             line.setOnClickListener(v -> editSpan(item.span, null));
@@ -1297,23 +1288,21 @@ public final class RecordsActivity extends Activity {
         }
         for (int i = 0; i < all.size(); i++) {
             final ActivityCatalog.Item item = all.get(i);
+            boolean picked = selected.contains(item.title);
             LinearLayout line = row();
             line.setPadding(dp(4), dp(6), dp(2), dp(6));
             line.setContentDescription("选择 " + item.title);
+            if (picked) line.setBackground(FormKit.round(this, UiPalette.categoryTint(UiPalette.CAT_WALK), 10));
             FormKit.pressFeedback(line, 10);
             View dot = new View(this);
             dot.setBackground(FormKit.round(this, UiPalette.categoryInk(item.color), 6));
             line.addView(dot, new LinearLayout.LayoutParams(dp(14), dp(14)));
-            TextView name = FormKit.text(this, item.title, 14, UiPalette.INK, false);
+            TextView name = FormKit.text(this, item.title, 14, UiPalette.INK, picked);
             name.setSingleLine(true);
             name.setEllipsize(android.text.TextUtils.TruncateAt.END);
             LinearLayout.LayoutParams nameParams = new LinearLayout.LayoutParams(0, -2, 1f);
             nameParams.leftMargin = dp(10);
             line.addView(name, nameParams);
-            View check = FormKit.check(this, false, 16);
-            check.setVisibility(selected.contains(item.title) ? View.VISIBLE : View.INVISIBLE);
-            check.setPadding(dp(8), 0, dp(4), 0);
-            line.addView(check);
             TextView edit = button("编辑", "编辑 " + item.title,
                     () -> editCatalogItem(item, () -> { renderItemList(list, selected, changed); changed.run(); }));
             edit.setTextSize(13);
@@ -1423,17 +1412,15 @@ public final class RecordsActivity extends Activity {
             list.addView(header, new LinearLayout.LayoutParams(-1, -2));
             for (ReminderSettings.Rule task : inCat) {
                 final String title = task.title;
+                boolean picked = selected.contains(title);
                 LinearLayout line = row();
                 line.setPadding(dp(14), dp(10), dp(14), dp(10));
-                TextView label = FormKit.text(this, title, 15, UiPalette.INK, false);
+                if (picked) line.setBackground(FormKit.round(this, UiPalette.categoryTint(UiPalette.CAT_WALK), 10));
+                TextView label = FormKit.text(this, title, 15, UiPalette.INK, picked);
                 line.addView(label, new LinearLayout.LayoutParams(0, -2, 1f));
-                View check = FormKit.check(this, false, 16);
-                check.setVisibility(selected.contains(title) ? View.VISIBLE : View.INVISIBLE);
-                line.addView(check);
                 Runnable toggle = () -> {
                     if (selected.contains(title)) selected.remove(title);
                     else selected.add(title);
-                    check.setVisibility(selected.contains(title) ? View.VISIBLE : View.INVISIBLE);
                     changed.run();
                 };
                 line.setOnClickListener(v -> toggle.run());

@@ -80,7 +80,7 @@ public class RecordsLayoutTest {
             ViewGroup gap = (ViewGroup) find(group, "未记录 · 15分").getParent().getParent();
             assertTimes(gap, end, end + 15 * 60_000);
 
-            ViewGroup point = (ViewGroup) find(group, "打卡").getParent().getParent();
+            ViewGroup point = (ViewGroup) find(group, "打卡").getParent();
             assertEquals(ReviewStore.clock(end), ((TextView) point.getChildAt(0)).getText().toString());
         }
     }
@@ -269,6 +269,7 @@ public class RecordsLayoutTest {
             find(listView, "我的事项A").performClick();
             find(listView, "我的事项B").performClick();
             assertEquals("我的事项A、我的事项B", find(box, "我的事项A、我的事项B").getText().toString());
+            assertNull(findCheck(listView));
 
             // 编辑事项：改名并带出当前颜色
             find(listView, "编辑").performClick();
@@ -413,7 +414,7 @@ public class RecordsLayoutTest {
         }
     }
 
-    @Test public void completedReviewShowsGreenCheckMark() {
+    @Test public void completedReviewHasNoCheckMark() {
         try (ActivityController<RecordsActivity> controller = Robolectric.buildActivity(RecordsActivity.class)) {
             RecordsActivity activity = controller.create().get();
             ReminderSettings.Rule task = FocusStore.createTaskRule(activity, "整理资料");
@@ -422,7 +423,7 @@ public class RecordsLayoutTest {
             View root = activity.findViewById(android.R.id.content);
             assertNotNull(find(root, "整理资料"));
             assertNull(find(root, "✓ 整理资料"));
-            assertNotNull(findCheck(root));
+            assertNull(findCheck(root));
         }
     }
 
