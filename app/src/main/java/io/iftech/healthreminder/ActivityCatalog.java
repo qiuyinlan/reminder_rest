@@ -65,6 +65,17 @@ final class ActivityCatalog {
         return result;
     }
 
+    /** 选择器用：自建事项在前，固定事项在后，按名称去重。 */
+    static List<Item> allForPicker(Context context) {
+        List<Item> result = new ArrayList<>(custom(context));
+        java.util.Set<String> names = new java.util.HashSet<>();
+        for (Item item : result) names.add(item.title);
+        for (Item item : presets()) {
+            if (names.add(item.title)) result.add(item);
+        }
+        return result;
+    }
+
     static List<Item> custom(Context context) {
         List<Item> result = new ArrayList<>();
         try {

@@ -174,8 +174,9 @@ public class RecordsLayoutTest {
             assertNotNull(find(box, "当前"));
             assertNotNull(find(box, "定起点"));
             assertNotNull(find(box, "定终点"));
-            assertNotNull(find(box, "最近事项"));
-            assertNotNull(find(box, "主动学习"));
+            assertNotNull(find(box, "事项"));
+            assertNull(find(box, "最近事项"));
+            assertNull(find(box, "主动学习"));
             assertNull(find(box, "微调"));
             assertNull(find(box, "颜色 · 自动 · 跟随名称"));
         }
@@ -233,15 +234,51 @@ public class RecordsLayoutTest {
             assertNull(find(root, "随便想想"));
             assertNull(find(root, "共 60分"));
 
-            // 补录弹窗的「最近事项」也不收直接填写的名称
+            // 补录弹窗的「最近事项」也不收直接填写的名称，且不混入预设固定事项
             find(root, "＋ 补录").performClick();
             AlertDialog dialog = ShadowAlertDialog.getLatestAlertDialog();
             assertNotNull(dialog);
             View box = dialog.getWindow().getDecorView();
-            assertNotNull(find(box, "主动学习"));
+            assertNull(find(box, "最近事项"));
             assertNull(find(box, "随便想想"));
             assertTrue(findHint(box, "做了什么？").getTextSize() <= 14.5f
                     * activity.getResources().getDisplayMetrics().scaledDensity);
+
+            // 点「事项」可以直接选出已有的全部事项（含固定事项）
+            find(box, "事项").performClick();
+            AlertDialog list = ShadowAlertDialog.getLatestAlertDialog();
+            assertNotNull(list);
+            assertNotNull(find(list.getWindow().getDecorView(), "主动学习"));
+            find(list.getWindow().getDecorView(), "主动学习").performClick();
+            assertEquals("主动学习", findHint(box, "做了什么？").getText().toString());
+        }
+    }
+
+    @Test public void recentItemsOnlyShowUserCreatedItemsAndItemsButtonListsAll() {
+        try (ActivityController<RecordsActivity> controller = Robolectric.buildActivity(RecordsActivity.class)) {
+            RecordsActivity activity = controller.create().get();
+            ActivityCatalog.add(activity, "我的事项A", UiPalette.CAT_WATER);
+            ActivityCatalog.add(activity, "我的事项B", UiPalette.CAT_NECK);
+            controller.start().resume().visible();
+            View root = activity.findViewById(android.R.id.content);
+            find(root, "＋ 补录").performClick();
+            AlertDialog dialog = ShadowAlertDialog.getLatestAlertDialog();
+            assertNotNull(dialog);
+            View box = dialog.getWindow().getDecorView();
+            assertNotNull(find(box, "最近事项"));
+            assertNotNull(find(box, "我的事项A"));
+            assertNotNull(find(box, "我的事项B"));
+            assertNull(find(box, "主动学习"));
+
+            find(box, "我的事项B").performClick();
+            assertEquals("我的事项B", findHint(box, "做了什么？").getText().toString());
+
+            find(box, "事项").performClick();
+            AlertDialog list = ShadowAlertDialog.getLatestAlertDialog();
+            assertNotNull(list);
+            View listView = list.getWindow().getDecorView();
+            assertNotNull(find(listView, "我的事项A"));
+            assertNotNull(find(listView, "主动学习"));
         }
     }
 

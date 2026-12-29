@@ -798,11 +798,11 @@ public final class RecordsActivity extends Activity {
     private void showReviewMenu() {
         boolean showDone = ReviewStore.includeDoneInCopy(this);
         String defaultLabel = "默认色 · " + ItemColorPicker.describe(ActivityCatalog.defaultColor(this));
-        FormKit.options(this, "记录", new String[]{"新建事项", "固定事项", defaultLabel,
+        FormKit.options(this, "记录", new String[]{"新建事项", "全部事项", defaultLabel,
                 "复制当前页", "复制全部复盘",
                 showDone ? "复盘隐藏未备注完成项" : "复盘显示全部完成项"}, -1, which -> {
             if (which == 0) addCatalogItem(null, null, null, null);
-            else if (which == 1) pickFixedItem(item -> editSpan(null, suggestedTimes(), item));
+            else if (which == 1) pickAllItems(item -> editSpan(null, suggestedTimes(), item));
             else if (which == 2) pickDefaultColor();
             else if (which == 3) copyCurrent();
             else if (which == 4) ReviewDialogs.copyAll(this);
@@ -889,7 +889,11 @@ public final class RecordsActivity extends Activity {
 
         LinearLayout top = row();
         top.setGravity(Gravity.END);
-        TextView more = button("⋯", "新建或选择固定事项", null);
+        TextView itemsButton = button("事项", "选择已有的全部事项", null);
+        LinearLayout.LayoutParams itemsParams = new LinearLayout.LayoutParams(-2, -2);
+        itemsParams.rightMargin = dp(4);
+        top.addView(itemsButton, itemsParams);
+        TextView more = button("⋯", "新建事项或调整默认色", null);
         top.addView(more);
         box.addView(top);
 
@@ -944,12 +948,20 @@ public final class RecordsActivity extends Activity {
         durationSection.addView(anchorModes, anchorParams);
         box.addView(durationSection);
 
+        java.util.function.Consumer<ActivityCatalog.Item> applyItem = item -> {
+            name.setText(item.title);
+            name.setSelection(item.title.length());
+            color[0] = item.color;
+            selectedCatalog[0] = item.title;
+        };
         LinearLayout chipsHost = column();
         Runnable renderChips = () -> {
             chipsHost.removeAllViews();
             addRecentActivities(chipsHost, name, color, selectedCatalog);
         };
-        more.setOnClickListener(v -> showCatalogMenu(name, color, selectedCatalog, renderChips));
+        itemsButton.setOnClickListener(v -> pickAllItems(applyItem));
+        more.setOnClickListener(v -> showCatalogMenu(name, color, selectedCatalog,
+                renderChips, applyItem));
 
         LinearLayout.LayoutParams nameParams = new LinearLayout.LayoutParams(-1, -2);
         nameParams.topMargin = dp(10);
@@ -1056,19 +1068,13 @@ public final class RecordsActivity extends Activity {
         box.requestFocus();
     }
 
-    /** 右上角「⋯」：新建事项、从固定事项里选，或调整未选事项时的默认色。 */
+    /** 右上角「⋯」：新建事项、从全部事项里选，或调整未选事项时的默认色。 */
     private void showCatalogMenu(EditText name, int[] color, String[] selectedCatalog,
-                                 Runnable changed) {
+                                 Runnable changed, java.util.function.Consumer<ActivityCatalog.Item> applyItem) {
         String defaultLabel = "默认色 · " + ItemColorPicker.describe(ActivityCatalog.defaultColor(this));
-        FormKit.options(this, "事项", new String[]{"新建事项", "固定事项", defaultLabel}, -1, which -> {
+        FormKit.options(this, "事项", new String[]{"新建事项", "全部事项", defaultLabel}, -1, which -> {
             if (which == 0) addCatalogItem(name, color, selectedCatalog, changed);
-            else if (which == 1) pickFixedItem(item -> {
-                name.setText(item.title);
-                name.setSelection(item.title.length());
-                color[0] = item.color;
-                selectedCatalog[0] = item.title;
-                changed.run();
-            });
+            else if (which == 1) pickAllItems(applyItem);
             else pickDefaultColor();
         });
     }
@@ -1081,11 +1087,12 @@ public final class RecordsActivity extends Activity {
                 }));
     }
 
-    private void pickFixedItem(java.util.function.Consumer<ActivityCatalog.Item> onPicked) {
-        List<ActivityCatalog.Item> items = ActivityCatalog.all(this);
+    /** 直接列出已有的全部事项：自建事项 + 固定事项，选中即填入名称与颜色。 */
+    private void pickAllItems(java.util.function.Consumer<ActivityCatalog.Item> onPicked) {
+        List<ActivityCatalog.Item> items = ActivityCatalog.allForPicker(this);
         String[] titles = new String[items.size()];
         for (int i = 0; i < items.size(); i++) titles[i] = items.get(i).title;
-        FormKit.options(this, "固定事项", titles, -1, which -> onPicked.accept(items.get(which)));
+        FormKit.options(this, "全部事项", titles, -1, which -> onPicked.accept(items.get(which)));
     }
 
     private void addCatalogItem(final EditText name, final int[] color,
@@ -1122,25 +1129,26 @@ public final class RecordsActivity extends Activity {
                 }).create());
     }
 
+    /** 最近事项只列用户自己创建的事项，按最近使用排前；预设固定事项不混进来。 */
     private void addRecentActivities(LinearLayout host, EditText title, int[] color,
                                      String[] selectedCatalog) {
         long now = System.currentTimeMillis();
-        List<ActivityTimeStore.Span> recent = ActivityTimeStore.overlapping(this,
-                now - 30L * 24 * 60 * 60_000, now);
-        recent.sort(Comparator.comparingLong((ActivityTimeStore.Span item) -> item.end).reversed());
-        List<ActivityCatalog.Item> ordered = new ArrayList<>();
-        java.util.Set<String> seen = new java.util.HashSet<>();
-        for (ActivityTimeStore.Span item : recent) {
-            // 只收目录里的事项，直接填写的事情记录不进「最近事项」
+        java.util.Map<String, Long> lastUsed = new java.util.HashMap<>();
+        for (ActivityTimeStore.Span item : ActivityTimeStore.overlapping(this,
+                now - 30L * 24 * 60 * 60_000, now)) {
             if (!item.catalog) continue;
-            if (seen.add(item.title)) {
-                int kind = ActivityCatalog.colorForSpan(this, item);
-                ordered.add(new ActivityCatalog.Item(item.title, kind));
-            }
+            Long prev = lastUsed.get(item.title);
+            if (prev == null || item.end > prev) lastUsed.put(item.title, item.end);
         }
-        for (ActivityCatalog.Item item : ActivityCatalog.all(this)) {
-            if (seen.add(item.title)) ordered.add(item);
-        }
+        List<ActivityCatalog.Item> ordered = new ArrayList<>(ActivityCatalog.custom(this));
+        ordered.sort((a, b) -> {
+            Long ta = lastUsed.get(a.title);
+            Long tb = lastUsed.get(b.title);
+            if (ta == null && tb == null) return 0;
+            if (ta == null) return 1;
+            if (tb == null) return -1;
+            return Long.compare(tb, ta);
+        });
         if (ordered.isEmpty()) return;
         boxLabel(host, "最近事项");
         LinearLayout rows = column();
