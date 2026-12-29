@@ -15,7 +15,7 @@ import android.widget.TextView;
 /**
  * 「选择颜色」弹窗：一屏放完全部颜色，点一下即选用并关闭。
  * 取值沿用 ReminderSettings.Rule.color：-1 表示自动（按事项名称配色），
- * 0..7 对应 UiPalette 的类目色。
+ * 0..8 对应 UiPalette 的类目色（含灰色）。
  */
 final class ItemColorPicker {
     interface OnColorPicked {
@@ -24,10 +24,11 @@ final class ItemColorPicker {
 
     private static final int AUTO = -1;
     private static final int COLUMNS = 3;
-    private static final String[] LABELS = {"翠绿", "水蓝", "靛蓝", "琥珀", "薰衣草", "珊瑚", "森绿", "梅紫"};
+    private static final String[] LABELS = {"翠绿", "水蓝", "靛蓝", "琥珀", "薰衣草", "珊瑚", "森绿", "梅紫", "灰色"};
     private static final int[] KINDS = {
             UiPalette.CAT_WALK, UiPalette.CAT_WATER, UiPalette.CAT_EYES, UiPalette.CAT_NECK,
-            UiPalette.CAT_RELAX, UiPalette.CAT_OTHER, UiPalette.CAT_COMPANION, UiPalette.CAT_FOCUS
+            UiPalette.CAT_RELAX, UiPalette.CAT_OTHER, UiPalette.CAT_COMPANION, UiPalette.CAT_FOCUS,
+            UiPalette.CAT_GRAY
     };
 
     private ItemColorPicker() { }
@@ -49,7 +50,7 @@ final class ItemColorPicker {
         return build(context, current, false, onPick);
     }
 
-    /** 只列 8 个固定颜色，不显示「自动跟随」。 */
+    /** 只列固定颜色，不显示「自动跟随」。 */
     static AlertDialog buildFixed(final Context context, int current, final OnColorPicked onPick) {
         return buildChoices(context, false, current, false, onPick);
     }

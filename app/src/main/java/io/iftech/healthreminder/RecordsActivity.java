@@ -67,7 +67,6 @@ public final class RecordsActivity extends Activity {
     private TextView timerText;
     private EditText reviewInput;
     private String reviewInputDay;
-    private final java.util.Set<String> expandedClusters = new java.util.HashSet<>();
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -499,92 +498,19 @@ public final class RecordsActivity extends Activity {
             group.addView(empty);
         }
 
-        List<List<DayItem>> clusters = new ArrayList<>();
-        for (DayItem item : items) {
-            if (clusters.isEmpty()) {
-                List<DayItem> first = new ArrayList<>();
-                first.add(item);
-                clusters.add(first);
-                continue;
-            }
-            List<DayItem> last = clusters.get(clusters.size() - 1);
-            if (ReviewStore.clock(last.get(0).at).equals(ReviewStore.clock(item.at))) {
-                last.add(item);
-            } else {
-                List<DayItem> next = new ArrayList<>();
-                next.add(item);
-                clusters.add(next);
-            }
-        }
         List<long[]> gaps = gapsBetween(items);
         int nextGap = gaps.size() - 1;
-        for (int c = clusters.size() - 1; c >= 0; c--) {
-            List<DayItem> cluster = clusters.get(c);
-            DayItem first = cluster.get(0);
-            while (nextGap >= 0 && gaps.get(nextGap)[1] > first.at) {
+        String shownTime = null;
+        for (int i = items.size() - 1; i >= 0; i--) {
+            DayItem item = items.get(i);
+            while (nextGap >= 0 && gaps.get(nextGap)[1] > item.at) {
                 long[] gap = gaps.get(nextGap--);
                 addGap(group, gap[0], gap[1]);
             }
-            if (cluster.size() < 2) addItem(group, key, first);
-            else addCluster(group, key, cluster);
-        }
-    }
-
-    /** 同一时间的多条记录折叠为一张色块卡；展开后时间只显示一次。 */
-    private void addCluster(LinearLayout group, String key, List<DayItem> cluster) {
-        DayItem first = cluster.get(0);
-        String stamp = key + ":" + ReviewStore.clock(first.at);
-        boolean expanded = expandedClusters.contains(stamp);
-        int kind = first.span != null
-                ? ActivityCatalog.colorForSpan(this, first.span) : UiPalette.CAT_WALK;
-
-        LinearLayout line = row();
-        line.setGravity(Gravity.TOP);
-        line.setPadding(0, dp(5), 0, dp(5));
-        group.addView(line, new LinearLayout.LayoutParams(-1, -2));
-
-        TextView time = FormKit.text(this, ReviewStore.clock(first.at), 11, UiPalette.MUTED, false);
-        time.setPadding(0, dp(4), dp(4), 0);
-        line.addView(time, new LinearLayout.LayoutParams(dp(48), -2));
-
-        LinearLayout card = column();
-        card.setPadding(dp(10), dp(8), dp(8), dp(8));
-        card.setBackground(FormKit.round(this, UiPalette.categoryCard(kind), 10));
-        LinearLayout head = row();
-        head.setGravity(Gravity.CENTER_VERTICAL);
-        StringBuilder summary = new StringBuilder();
-        for (DayItem item : cluster) {
-            String label = item.span != null ? DayItem.head(item.span) : item.text();
-            if (label.isEmpty()) continue;
-            if (summary.length() > 0) summary.append(" · ");
-            summary.append(label);
-        }
-        TextView label = FormKit.text(this,
-                summary.length() > 0 ? summary.toString() : "多条记录",
-                13, UiPalette.categoryInk(kind), true);
-        label.setSingleLine(true);
-        label.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        head.addView(label, new LinearLayout.LayoutParams(0, -2, 1));
-        TextView count = FormKit.text(this, cluster.size() + "条",
-                11, UiPalette.categoryInk(kind), true);
-        count.setBackground(FormKit.round(this, UiPalette.categoryTint(kind), 8));
-        count.setPadding(dp(6), dp(2), dp(6), dp(2));
-        head.addView(count);
-        TextView arrow = FormKit.text(this, expanded ? "⌃" : "⌄",
-                13, UiPalette.categoryInk(kind), true);
-        arrow.setPadding(dp(6), 0, 0, 0);
-        head.addView(arrow);
-        card.addView(head, new LinearLayout.LayoutParams(-1, -2));
-        line.addView(card, new LinearLayout.LayoutParams(0, -2, 1));
-        FormKit.pressFeedback(line, 10);
-        line.setOnClickListener(v -> {
-            if (!expandedClusters.add(stamp)) expandedClusters.remove(stamp);
-            renderDay();
-        });
-        if (expanded) {
-            for (int i = 0; i < cluster.size(); i++) {
-                addItem(group, key, cluster.get(i), false);
-            }
+            String clock = ReviewStore.clock(item.at);
+            boolean showTime = !clock.equals(shownTime);
+            shownTime = clock;
+            addItem(group, key, item, showTime);
         }
     }
 
@@ -727,7 +653,18 @@ public final class RecordsActivity extends Activity {
             return java.util.Collections.emptyList();
         }
 
-        /** 时间轴首行：事项与任务名，描述另起一行；旧记录没有事项也显示原名。 */
+        /** 时间轴首行只显示事项名；任务按分类另起一行，描述在最下面。 */
+        static String itemNames(ActivityTimeStore.Span span) {
+            StringBuilder sb = new StringBuilder();
+            if (!span.title.isEmpty()) sb.append(span.title);
+            for (String item : span.items) {
+                if (item.equals(span.title)) continue;
+                if (sb.length() > 0) sb.append(" · ");
+                sb.append(item);
+            }
+            return sb.toString();
+        }
+
         static String head(ActivityTimeStore.Span span) {
             StringBuilder sb = new StringBuilder();
             if (!span.title.isEmpty()) sb.append(span.title);
@@ -805,28 +742,30 @@ public final class RecordsActivity extends Activity {
             card.setPadding(dp(10), dp(6), dp(8), dp(6));
             card.setBackground(FormKit.round(this, UiPalette.categoryCard(kind), 10));
             LinearLayout head = row();
-            if (!item.span.catalog) {
-                // 没有选事项的时间段：色块最左边标一个问号，表示未归类
-                TextView unknown = FormKit.text(this, "?", 11, UiPalette.categoryInk(kind), true);
+            if (!item.span.catalog && item.span.tasks.isEmpty()) {
+                // 没有选事项和任务的时间段：色块最左边标一个问号，表示未归类
+                TextView unknown = FormKit.text(this, "?", 11, UiPalette.INK, true);
                 unknown.setTag("unknown-mark");
                 unknown.setGravity(Gravity.CENTER);
-                unknown.setBackground(FormKit.round(this, UiPalette.categoryTint(kind), 10));
+                unknown.setBackground(FormKit.round(this,
+                        UiPalette.blend(UiPalette.categoryCard(kind), UiPalette.MUTED, 0.22f), 10));
                 LinearLayout.LayoutParams unknownParams = new LinearLayout.LayoutParams(dp(20), dp(20));
                 unknownParams.rightMargin = dp(6);
                 head.addView(unknown, unknownParams);
             }
-            TextView title = FormKit.text(this, DayItem.head(item.span),
-                    13, UiPalette.categoryInk(kind), true);
+            String itemNames = DayItem.itemNames(item.span);
+            TextView title = FormKit.text(this, itemNames, 13, UiPalette.INK, true);
             title.setPadding(0, 0, dp(6), 0);
             head.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
             TextView duration = FormKit.text(this, shortDuration(item.until - item.at),
-                    11, UiPalette.categoryInk(kind), false);
+                    11, UiPalette.INK, false);
             duration.setPadding(0, 0, dp(2), 0);
             head.addView(duration);
             card.addView(head, new LinearLayout.LayoutParams(-1, -2));
+            addTaskGroups(card, item.span);
             if (!item.span.description.isEmpty()) {
                 TextView desc = FormKit.text(this, item.span.description,
-                        12, UiPalette.MUTED, false);
+                        12, UiPalette.INK, false);
                 desc.setPadding(dp(2), dp(3), dp(2), 0);
                 card.addView(desc, new LinearLayout.LayoutParams(-1, -2));
             }
@@ -835,7 +774,7 @@ public final class RecordsActivity extends Activity {
             LinearLayout body = row();
             body.setGravity(Gravity.CENTER_VERTICAL);
             if (item.review != null && item.review.completion) {
-                View check = FormKit.check(this, true, 18);
+                View check = FormKit.check(this, false, 18);
                 LinearLayout.LayoutParams checkParams = new LinearLayout.LayoutParams(dp(18), dp(18));
                 checkParams.rightMargin = dp(6);
                 body.addView(check, checkParams);
@@ -854,6 +793,60 @@ public final class RecordsActivity extends Activity {
                         item.review.at, this::renderDay);
                 return true;
             });
+        }
+    }
+
+    private static final class TaskGroup {
+        final String name;
+        final int color;
+        final List<String> tasks = new ArrayList<>();
+        TaskGroup(String name, int color) {
+            this.name = name;
+            this.color = color;
+        }
+    }
+
+    /** 和任务页一样按分类分组展示任务，每组带分类色圆点。 */
+    private void addTaskGroups(LinearLayout card, ActivityTimeStore.Span span) {
+        if (span.tasks.isEmpty()) return;
+        List<TaskCategories.Category> cats = TaskCategories.all(this);
+        java.util.Set<Integer> catIds = new java.util.HashSet<>();
+        java.util.Map<String, Integer> catOf = new java.util.HashMap<>();
+        for (TaskCategories.Category cat : cats) catIds.add(cat.id);
+        for (ReminderSettings.Rule rule : Tasks.all(this)) {
+            catOf.put(rule.title, catIds.contains(rule.categoryId) ? rule.categoryId : 0);
+        }
+        List<TaskGroup> groups = new ArrayList<>();
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        for (TaskCategories.Category cat : cats) {
+            TaskGroup group = new TaskGroup(cat.name, cat.colorKind());
+            for (String title : span.tasks) {
+                if (seen.contains(title)) continue;
+                Integer id = catOf.get(title);
+                if (id != null && id == cat.id) {
+                    group.tasks.add(title);
+                    seen.add(title);
+                }
+            }
+            if (!group.tasks.isEmpty()) groups.add(group);
+        }
+        TaskGroup rest = new TaskGroup("任务", UiPalette.CAT_GRAY);
+        for (String title : span.tasks) if (!seen.contains(title)) rest.tasks.add(title);
+        if (!rest.tasks.isEmpty()) groups.add(rest);
+        for (int i = 0; i < groups.size(); i++) {
+            TaskGroup group = groups.get(i);
+            LinearLayout line = row();
+            line.setGravity(Gravity.CENTER_VERTICAL);
+            line.setPadding(dp(2), dp(3), dp(2), 0);
+            View dot = new View(this);
+            dot.setBackground(FormKit.round(this, UiPalette.categoryInk(group.color), 6));
+            line.addView(dot, new LinearLayout.LayoutParams(dp(8), dp(8)));
+            TextView label = FormKit.text(this,
+                    group.name + "：" + String.join(" · ", group.tasks),
+                    12, UiPalette.INK, false);
+            label.setPadding(dp(6), 0, 0, 0);
+            line.addView(label, new LinearLayout.LayoutParams(0, -2, 1));
+            card.addView(line, new LinearLayout.LayoutParams(-1, -2));
         }
     }
 
@@ -1407,25 +1400,46 @@ public final class RecordsActivity extends Activity {
             Toast.makeText(this, "今天还没有任务", Toast.LENGTH_SHORT).show();
             return;
         }
+        List<TaskCategories.Category> cats = TaskCategories.all(this);
+        java.util.Set<Integer> catIds = new java.util.HashSet<>();
+        for (TaskCategories.Category cat : cats) catIds.add(cat.id);
         LinearLayout list = column();
-        for (ReminderSettings.Rule task : tasks) {
-            final String title = task.title;
-            LinearLayout line = row();
-            line.setPadding(dp(14), dp(12), dp(14), dp(12));
-            TextView label = FormKit.text(this, title, 15, UiPalette.INK, false);
-            line.addView(label, new LinearLayout.LayoutParams(0, -2, 1f));
-            View check = FormKit.check(this, false, 16);
-            check.setVisibility(selected.contains(title) ? View.VISIBLE : View.INVISIBLE);
-            line.addView(check);
-            Runnable toggle = () -> {
-                if (selected.contains(title)) selected.remove(title);
-                else selected.add(title);
+        for (TaskCategories.Category cat : cats) {
+            List<ReminderSettings.Rule> inCat = new ArrayList<>();
+            for (ReminderSettings.Rule task : tasks) {
+                int id = catIds.contains(task.categoryId) ? task.categoryId : 0;
+                if (id == cat.id) inCat.add(task);
+            }
+            if (inCat.isEmpty()) continue;
+            LinearLayout header = row();
+            header.setGravity(Gravity.CENTER_VERTICAL);
+            header.setPadding(dp(14), dp(10), dp(14), dp(4));
+            View dot = new View(this);
+            dot.setBackground(FormKit.round(this, UiPalette.categoryInk(cat.colorKind()), 6));
+            header.addView(dot, new LinearLayout.LayoutParams(dp(10), dp(10)));
+            TextView catName = FormKit.text(this, cat.name, 12, UiPalette.INK, true);
+            catName.setPadding(dp(8), 0, 0, 0);
+            header.addView(catName, new LinearLayout.LayoutParams(0, -2, 1));
+            list.addView(header, new LinearLayout.LayoutParams(-1, -2));
+            for (ReminderSettings.Rule task : inCat) {
+                final String title = task.title;
+                LinearLayout line = row();
+                line.setPadding(dp(14), dp(10), dp(14), dp(10));
+                TextView label = FormKit.text(this, title, 15, UiPalette.INK, false);
+                line.addView(label, new LinearLayout.LayoutParams(0, -2, 1f));
+                View check = FormKit.check(this, false, 16);
                 check.setVisibility(selected.contains(title) ? View.VISIBLE : View.INVISIBLE);
-                changed.run();
-            };
-            line.setOnClickListener(v -> toggle.run());
-            label.setOnClickListener(v -> toggle.run());
-            list.addView(line, new LinearLayout.LayoutParams(-1, -2));
+                line.addView(check);
+                Runnable toggle = () -> {
+                    if (selected.contains(title)) selected.remove(title);
+                    else selected.add(title);
+                    check.setVisibility(selected.contains(title) ? View.VISIBLE : View.INVISIBLE);
+                    changed.run();
+                };
+                line.setOnClickListener(v -> toggle.run());
+                label.setOnClickListener(v -> toggle.run());
+                list.addView(line, new LinearLayout.LayoutParams(-1, -2));
+            }
         }
         ScrollView scroll = new ScrollView(this);
         scroll.addView(list);

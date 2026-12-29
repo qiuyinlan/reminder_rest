@@ -112,10 +112,10 @@ final class ActivityCatalog {
         }
     }
 
-    /** 未选择事项的时间段默认用绿色，可在右上角「⋯」里改默认色。 */
+    /** 未选择事项和任务的时间段默认用灰色，可在右上角「⋯」里改默认色。 */
     static int defaultColor(Context context) {
-        int kind = prefs(context).getInt(KEY_DEFAULT_COLOR, UiPalette.CAT_WALK);
-        return kind >= 0 && kind < UiPalette.COLOR_COUNT ? kind : UiPalette.CAT_WALK;
+        int kind = prefs(context).getInt(KEY_DEFAULT_COLOR, UiPalette.CAT_GRAY);
+        return kind >= 0 && kind < UiPalette.COLOR_COUNT ? kind : UiPalette.CAT_GRAY;
     }
 
     static void setDefaultColor(Context context, int kind) {
@@ -143,11 +143,27 @@ final class ActivityCatalog {
         return defaultColor(context);
     }
 
-    /** 时间段的色块颜色：事项用自身目录色，非事项一律用默认色。 */
+    /** 时间段的色块颜色：事项用自身目录色，其次按任务分类色，都没选时用默认灰色。 */
     static int colorForSpan(Context context, ActivityTimeStore.Span span) {
         if (span == null) return defaultColor(context);
-        if (!span.catalog) return defaultColor(context);
-        return colorOf(context, span.title, span.color);
+        if (span.catalog) return colorOf(context, span.title, span.color);
+        int taskKind = taskColor(context, span);
+        return taskKind >= 0 ? taskKind : defaultColor(context);
+    }
+
+    /** 按任务所属分类取与任务页一致的颜色；匹配不到返回 -1。 */
+    static int taskColor(Context context, ActivityTimeStore.Span span) {
+        if (span == null || span.tasks.isEmpty()) return -1;
+        List<ReminderSettings.Rule> rules = Tasks.all(context);
+        for (String title : span.tasks) {
+            for (ReminderSettings.Rule rule : rules) {
+                if (rule.title.equals(title)) {
+                    int kind = TaskCategories.colorKind(context, rule.categoryId);
+                    if (kind >= 0 && kind < UiPalette.COLOR_COUNT) return kind;
+                }
+            }
+        }
+        return -1;
     }
 
     private static void save(Context context, List<Item> items) {

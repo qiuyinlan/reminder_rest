@@ -223,7 +223,7 @@ public class RecordsLayoutTest {
             View root = activity.findViewById(android.R.id.content);
             find(root, "‹").performClick();
 
-            // 时间轴上，没选事项的色块最左边标「?」，默认绿色
+            // 时间轴上，没选事项和任务的色块最左边标「?」，默认灰色
             View group = root.findViewWithTag("timeline-day-" + ReviewStore.dayKey(day));
             ViewGroup freeCard = (ViewGroup) find(group, "随便想想").getParent();
             assertNotNull(freeCard.findViewWithTag("unknown-mark"));
@@ -350,12 +350,13 @@ public class RecordsLayoutTest {
             assertEquals(java.util.Collections.singletonList("整理资料"), saved.tasks);
 
             View group = root.findViewWithTag("timeline-day-" + ReviewStore.dayKey());
-            assertNotNull(find(group, "写代码 · 整理资料"));
+            assertNotNull(find(group, "写代码"));
+            assertNotNull(find(group, "默认：整理资料"));
             assertNotNull(find(group, "写了半小时"));
         }
     }
 
-    @Test public void sameMinuteRecordsFoldAndExpandWithoutRepeatingTime() {
+    @Test public void sameMinuteRecordsShowTimeOnceWithoutFolding() {
         try (ActivityController<RecordsActivity> controller = Robolectric.buildActivity(RecordsActivity.class)) {
             RecordsActivity activity = controller.create().get();
             Calendar day = Calendar.getInstance();
@@ -374,15 +375,41 @@ public class RecordsLayoutTest {
             find(root, "‹").performClick();
             View group = root.findViewWithTag("timeline-day-" + ReviewStore.dayKey(day));
             String clock = ReviewStore.clock(start);
-            assertNotNull(find(group, "2条"));
-            assertNull(find(group, "晨读"));
-            assertEquals(1, countText(group, clock));
-
-            ((ViewGroup) find(group, "2条").getParent().getParent().getParent()).performClick();
-            group = root.findViewWithTag("timeline-day-" + ReviewStore.dayKey(day));
+            assertNull(find(group, "2条"));
             assertNotNull(find(group, "晨读"));
             assertNotNull(find(group, "早餐"));
             assertEquals(1, countText(group, clock));
+        }
+    }
+
+    @Test public void unselectedSpanIsGrayAndTaskFollowsCategoryColor() {
+        try (ActivityController<RecordsActivity> controller = Robolectric.buildActivity(RecordsActivity.class)) {
+            RecordsActivity activity = controller.create().get();
+            assertEquals(UiPalette.CAT_GRAY, ActivityCatalog.defaultColor(activity));
+            ReminderSettings.Rule task = FocusStore.createTaskRule(activity, "整理资料");
+            Calendar day = Calendar.getInstance();
+            day.add(Calendar.DAY_OF_MONTH, -1);
+            day.set(Calendar.HOUR_OF_DAY, 9);
+            day.set(Calendar.MINUTE, 0);
+            long start = day.getTimeInMillis();
+            ActivityTimeStore.Span plain = new ActivityTimeStore.Span("plain", "", -1, -1,
+                    false, java.util.Collections.emptyList(), java.util.Collections.emptyList(),
+                    "随手记", start, start + 10 * 60_000);
+            ActivityTimeStore.Span withTask = new ActivityTimeStore.Span("task", "", -1, -1,
+                    false, java.util.Collections.emptyList(),
+                    java.util.Collections.singletonList(task.title), "",
+                    start + 20 * 60_000, start + 30 * 60_000);
+            assertEquals(UiPalette.CAT_GRAY, ActivityCatalog.colorForSpan(activity, plain));
+            assertEquals(TaskCategories.colorKind(activity, task.categoryId),
+                    ActivityCatalog.colorForSpan(activity, withTask));
+            ActivityTimeStore.save(activity, plain);
+            ActivityTimeStore.save(activity, withTask);
+            controller.start().resume().visible();
+            View root = activity.findViewById(android.R.id.content);
+            find(root, "‹").performClick();
+            View group = root.findViewWithTag("timeline-day-" + ReviewStore.dayKey(day));
+            assertEquals(UiPalette.INK, find(group, "随手记").getCurrentTextColor());
+            assertEquals(UiPalette.INK, find(group, "默认：整理资料").getCurrentTextColor());
         }
     }
 

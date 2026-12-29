@@ -1492,7 +1492,7 @@ public final class StatsActivity extends Activity {
                 LinearLayout lineRow = new LinearLayout(this);
                 lineRow.setGravity(Gravity.CENTER_VERTICAL);
                 if (item.completion) {
-                    View check = FormKit.check(this, true, 18);
+                    View check = FormKit.check(this, false, 18);
                     LinearLayout.LayoutParams checkParams = new LinearLayout.LayoutParams(dp(18), dp(18));
                     checkParams.rightMargin = dp(6);
                     lineRow.addView(check, checkParams);
