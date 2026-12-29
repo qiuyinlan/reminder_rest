@@ -73,7 +73,7 @@ public class RecordsLayoutTest {
 
             View root = activity.findViewById(android.R.id.content);
             View group = root.findViewWithTag("timeline-day-" + ReviewStore.dayKey(day));
-            ViewGroup card = (ViewGroup) find(group, "晨读").getParent();
+            ViewGroup card = (ViewGroup) find(group, "晨读").getParent().getParent();
             ViewGroup row = (ViewGroup) card.getParent();
             assertTimes(row, start, end);
 
@@ -156,7 +156,7 @@ public class RecordsLayoutTest {
         }
     }
 
-    @Test public void entryEditorHasQuickTimesAndFixedItemsWithoutFineTune() {
+    @Test public void entryEditorHasTasksItemPickerAndDescriptionWithoutFineTune() {
         try (ActivityController<RecordsActivity> controller = Robolectric.buildActivity(RecordsActivity.class)) {
             RecordsActivity activity = controller.create().get();
             controller.start().resume().visible();
@@ -174,11 +174,12 @@ public class RecordsLayoutTest {
             assertNotNull(find(box, "当前"));
             assertNotNull(find(box, "定起点"));
             assertNotNull(find(box, "定终点"));
-            assertNotNull(find(box, "事项"));
+            assertNotNull(find(box, "任务"));
+            assertNotNull(find(box, "选择事项"));
+            assertNotNull(findHint(box, "添加描述"));
             assertNull(find(box, "最近事项"));
-            assertNull(find(box, "主动学习"));
+            assertNull(findHint(box, "做了什么？"));
             assertNull(find(box, "微调"));
-            assertNull(find(box, "颜色 · 自动 · 跟随名称"));
         }
     }
 
@@ -203,9 +204,10 @@ public class RecordsLayoutTest {
         }
     }
 
-    @Test public void freeTextRecordsExcludedFromStatsAndRecentAndShowQuestionMark() {
+    @Test public void freeTextRecordsExcludedFromStatsAndShowQuestionMark() {
         try (ActivityController<RecordsActivity> controller = Robolectric.buildActivity(RecordsActivity.class)) {
             RecordsActivity activity = controller.create().get();
+            ActivityCatalog.add(activity, "主动学习", UiPalette.CAT_WALK);
             Calendar day = Calendar.getInstance();
             day.add(Calendar.DAY_OF_MONTH, -1);
             day.set(Calendar.HOUR_OF_DAY, 8);
@@ -224,37 +226,27 @@ public class RecordsLayoutTest {
             // 时间轴上，没选事项的色块最左边标「?」，默认绿色
             View group = root.findViewWithTag("timeline-day-" + ReviewStore.dayKey(day));
             ViewGroup freeCard = (ViewGroup) find(group, "随便想想").getParent();
-            assertEquals("?", ((TextView) freeCard.getChildAt(0)).getText().toString());
+            assertNotNull(freeCard.findViewWithTag("unknown-mark"));
             assertNull(((View) find(group, "主动学习").getParent()).findViewWithTag("unknown-mark"));
 
-            // 统计只算事项，不算直接填写的事情记录
+            // 统计只算事项，不算没有事项的事情记录
             find(root, "统计").performClick();
             assertNotNull(find(root, "共 30分"));
             assertNotNull(find(root, "主动学习"));
             assertNull(find(root, "随便想想"));
             assertNull(find(root, "共 60分"));
 
-            // 补录弹窗的「最近事项」也不收直接填写的名称，且不混入预设固定事项
             find(root, "＋ 补录").performClick();
             AlertDialog dialog = ShadowAlertDialog.getLatestAlertDialog();
             assertNotNull(dialog);
             View box = dialog.getWindow().getDecorView();
             assertNull(find(box, "最近事项"));
-            assertNull(find(box, "随便想想"));
-            assertTrue(findHint(box, "做了什么？").getTextSize() <= 14.5f
-                    * activity.getResources().getDisplayMetrics().scaledDensity);
-
-            // 点「事项」可以直接选出已有的全部事项（含固定事项）
-            find(box, "事项").performClick();
-            AlertDialog list = ShadowAlertDialog.getLatestAlertDialog();
-            assertNotNull(list);
-            assertNotNull(find(list.getWindow().getDecorView(), "主动学习"));
-            find(list.getWindow().getDecorView(), "主动学习").performClick();
-            assertEquals("主动学习", findHint(box, "做了什么？").getText().toString());
+            assertNull(findHint(box, "做了什么？"));
+            assertNotNull(findHint(box, "添加描述"));
         }
     }
 
-    @Test public void recentItemsOnlyShowUserCreatedItemsAndItemsButtonListsAll() {
+    @Test public void itemPickerHasNoPresetsAndSupportsMultiSelectAndEdit() {
         try (ActivityController<RecordsActivity> controller = Robolectric.buildActivity(RecordsActivity.class)) {
             RecordsActivity activity = controller.create().get();
             ActivityCatalog.add(activity, "我的事项A", UiPalette.CAT_WATER);
@@ -263,26 +255,37 @@ public class RecordsLayoutTest {
             View root = activity.findViewById(android.R.id.content);
             find(root, "＋ 补录").performClick();
             AlertDialog dialog = ShadowAlertDialog.getLatestAlertDialog();
-            assertNotNull(dialog);
             View box = dialog.getWindow().getDecorView();
-            assertNotNull(find(box, "最近事项"));
-            assertNotNull(find(box, "我的事项A"));
-            assertNotNull(find(box, "我的事项B"));
-            assertNull(find(box, "主动学习"));
 
-            find(box, "我的事项B").performClick();
-            assertEquals("我的事项B", findHint(box, "做了什么？").getText().toString());
-
-            find(box, "事项").performClick();
-            AlertDialog list = ShadowAlertDialog.getLatestAlertDialog();
-            assertNotNull(list);
-            View listView = list.getWindow().getDecorView();
+            find(box, "选择事项").performClick();
+            AlertDialog picker = ShadowAlertDialog.getLatestAlertDialog();
+            assertNotNull(picker);
+            View listView = picker.getWindow().getDecorView();
             assertNotNull(find(listView, "我的事项A"));
-            assertNotNull(find(listView, "主动学习"));
+            assertNotNull(find(listView, "我的事项B"));
+            assertNull(find(listView, "主动学习"));
+            assertNull(find(listView, "刷视频赚钱"));
+
+            find(listView, "我的事项A").performClick();
+            find(listView, "我的事项B").performClick();
+            assertEquals("我的事项A、我的事项B", find(box, "我的事项A、我的事项B").getText().toString());
+
+            // 编辑事项：改名并带出当前颜色
+            find(listView, "编辑").performClick();
+            AlertDialog editor = ShadowAlertDialog.getLatestAlertDialog();
+            assertNotNull(find(editor.getWindow().getDecorView(), "编辑事项"));
+            assertNotNull(findHint(editor.getWindow().getDecorView(), "事项名称"));
+            assertEquals("我的事项A",
+                    findHint(editor.getWindow().getDecorView(), "事项名称").getText().toString());
+            assertNotNull(find(editor.getWindow().getDecorView(),
+                    "颜色 · " + ItemColorPicker.describe(UiPalette.CAT_WATER)));
+            findHint(editor.getWindow().getDecorView(), "事项名称").setText("改过的事项A");
+            editor.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+            assertNotNull(find(picker.getWindow().getDecorView(), "改过的事项A"));
         }
     }
 
-    @Test public void savingTypedTextKeepsItOutOfTheCatalogAndUsesDefaultColor() {
+    @Test public void savingDescriptionOnlyKeepsItOutOfTheCatalogAndUsesDefaultColor() {
         try (ActivityController<RecordsActivity> controller = Robolectric.buildActivity(RecordsActivity.class)) {
             RecordsActivity activity = controller.create().get();
             controller.start().resume().visible();
@@ -291,7 +294,7 @@ public class RecordsLayoutTest {
             AlertDialog dialog = ShadowAlertDialog.getLatestAlertDialog();
             assertNotNull(dialog);
             org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
-            findHint(dialog.getWindow().getDecorView(), "做了什么？").setText("临时想做的事");
+            findHint(dialog.getWindow().getDecorView(), "添加描述").setText("临时想做的事");
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
             org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
 
@@ -299,13 +302,56 @@ public class RecordsLayoutTest {
             ActivityTimeStore.Span saved = null;
             for (ActivityTimeStore.Span span : ActivityTimeStore.overlapping(activity,
                     now - 60 * 60_000, now + 60_000)) {
-                if ("临时想做的事".equals(span.title)) saved = span;
+                if ("临时想做的事".equals(span.description)) saved = span;
             }
             assertNotNull(saved);
             assertEquals(false, saved.catalog);
             assertEquals(-1, saved.color);
             assertEquals(ActivityCatalog.defaultColor(activity),
                     ActivityCatalog.colorForSpan(activity, saved));
+        }
+    }
+
+    @Test public void taskItemAndDescriptionAreIndependentAndTimelineShowsDescriptionBelow() {
+        try (ActivityController<RecordsActivity> controller = Robolectric.buildActivity(RecordsActivity.class)) {
+            RecordsActivity activity = controller.create().get();
+            ActivityCatalog.add(activity, "写代码", UiPalette.CAT_WALK);
+            FocusStore.createTaskRule(activity, "整理资料");
+            controller.start().resume().visible();
+            View root = activity.findViewById(android.R.id.content);
+            find(root, "＋ 补录").performClick();
+            AlertDialog dialog = ShadowAlertDialog.getLatestAlertDialog();
+            View box = dialog.getWindow().getDecorView();
+
+            box.findViewWithTag("add-task").performClick();
+            AlertDialog taskPicker = ShadowAlertDialog.getLatestAlertDialog();
+            assertNotNull(find(taskPicker.getWindow().getDecorView(), "整理资料"));
+            find(taskPicker.getWindow().getDecorView(), "整理资料").performClick();
+            taskPicker.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+
+            box.findViewWithTag("pick-items").performClick();
+            AlertDialog itemPicker = ShadowAlertDialog.getLatestAlertDialog();
+            find(itemPicker.getWindow().getDecorView(), "写代码").performClick();
+            itemPicker.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+
+            findHint(box, "添加描述").setText("写了半小时");
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+
+            long now = System.currentTimeMillis();
+            ActivityTimeStore.Span saved = null;
+            for (ActivityTimeStore.Span span : ActivityTimeStore.overlapping(activity,
+                    now - 60 * 60_000, now + 60_000)) {
+                if ("写了半小时".equals(span.description)) saved = span;
+            }
+            assertNotNull(saved);
+            assertEquals(true, saved.catalog);
+            assertEquals(java.util.Collections.singletonList("写代码"), saved.items);
+            assertEquals(java.util.Collections.singletonList("整理资料"), saved.tasks);
+
+            View group = root.findViewWithTag("timeline-day-" + ReviewStore.dayKey());
+            assertNotNull(find(group, "写代码 · 整理资料"));
+            assertNotNull(find(group, "写了半小时"));
         }
     }
 

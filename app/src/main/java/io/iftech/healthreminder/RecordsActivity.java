@@ -338,18 +338,26 @@ public final class RecordsActivity extends Activity {
         Map<String, Long> totals = new LinkedHashMap<>();
         Map<String, Integer> colors = new LinkedHashMap<>();
         for (ActivityTimeStore.Span span : ActivityTimeStore.overlapping(this, start, end)) {
-            // 直接填写的「做了什么」是事情记录，不是事项，不计入统计。
+            // 没有选事项的只是事情记录，不计入统计。
             if (!span.catalog) continue;
             long from = Math.max(start, span.start);
             long until = Math.min(end, span.end);
             if (until <= from) continue;
             long minutes = (until - from) / 60_000;
             if (minutes <= 0) continue;
-            String title = span.title.isEmpty() ? "未命名" : span.title;
-            long sum = totals.containsKey(title) ? totals.get(title) : 0L;
-            totals.put(title, sum + minutes);
-            if (!colors.containsKey(title)) {
-                colors.put(title, ActivityCatalog.colorForSpan(this, span));
+            List<String> names = DayItem.spanItems(span);
+            if (names.isEmpty()) continue;
+            long share = minutes / names.size();
+            long extra = minutes % names.size();
+            for (int i = 0; i < names.size(); i++) {
+                long part = share + (i == 0 ? extra : 0);
+                if (part <= 0) continue;
+                String title = names.get(i);
+                long sum = totals.containsKey(title) ? totals.get(title) : 0L;
+                totals.put(title, sum + part);
+                if (!colors.containsKey(title)) {
+                    colors.put(title, ActivityCatalog.colorOf(this, title, -1));
+                }
             }
         }
         List<Map.Entry<String, Long>> sorted = new ArrayList<>(totals.entrySet());
@@ -633,8 +641,38 @@ public final class RecordsActivity extends Activity {
                     ? "24:00" : ReviewStore.clock(until);
         }
 
+        static List<String> spanItems(ActivityTimeStore.Span span) {
+            if (!span.items.isEmpty()) return span.items;
+            if (span.catalog && !span.title.isEmpty()) {
+                return java.util.Collections.singletonList(span.title);
+            }
+            return java.util.Collections.emptyList();
+        }
+
+        /** 时间轴首行：事项与任务名，描述另起一行；旧记录没有事项也显示原名。 */
+        static String head(ActivityTimeStore.Span span) {
+            StringBuilder sb = new StringBuilder();
+            if (!span.title.isEmpty()) sb.append(span.title);
+            for (String item : span.items) {
+                if (item.equals(span.title)) continue;
+                if (sb.length() > 0) sb.append(" · ");
+                sb.append(item);
+            }
+            for (String task : span.tasks) {
+                if (sb.length() > 0) sb.append(" · ");
+                sb.append(task);
+            }
+            return sb.toString();
+        }
+
         String text() {
-            if (span != null) return span.title;
+            if (span != null) {
+                String head = head(span);
+                if (!span.description.isEmpty()) {
+                    return head.isEmpty() ? span.description : head + "\n" + span.description;
+                }
+                return head;
+            }
             return review.completion ? "✓ " + review.text : review.text;
         }
     }
@@ -673,20 +711,13 @@ public final class RecordsActivity extends Activity {
             time.setPadding(0, dp(4), dp(4), 0);
             line.addView(time, new LinearLayout.LayoutParams(dp(48), -2));
         }
-        TextView title = FormKit.text(this, item.text(), 13, UiPalette.INK, false);
         if (interval) {
-            title.setPadding(0, 0, dp(6), 0);
-        } else {
-            title.setPadding(0, dp(4), 0, dp(4));
-        }
-        if (interval) {
-            LinearLayout card = row();
+            LinearLayout card = column();
             int kind = ActivityCatalog.colorForSpan(this, item.span);
-            title.setTextColor(UiPalette.categoryInk(kind));
-            title.setTypeface(null, android.graphics.Typeface.BOLD);
             card.setMinimumHeight(dp(46));
-            card.setPadding(dp(10), dp(6), dp(4), dp(6));
+            card.setPadding(dp(10), dp(6), dp(8), dp(6));
             card.setBackground(FormKit.round(this, UiPalette.categoryCard(kind), 10));
+            LinearLayout head = row();
             if (!item.span.catalog) {
                 // 没有选事项的时间段：色块最左边标一个问号，表示未归类
                 TextView unknown = FormKit.text(this, "?", 11, UiPalette.categoryInk(kind), true);
@@ -695,15 +726,27 @@ public final class RecordsActivity extends Activity {
                 unknown.setBackground(FormKit.round(this, UiPalette.categoryTint(kind), 10));
                 LinearLayout.LayoutParams unknownParams = new LinearLayout.LayoutParams(dp(20), dp(20));
                 unknownParams.rightMargin = dp(6);
-                card.addView(unknown, unknownParams);
+                head.addView(unknown, unknownParams);
             }
-            card.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
+            TextView title = FormKit.text(this, DayItem.head(item.span),
+                    13, UiPalette.categoryInk(kind), true);
+            title.setPadding(0, 0, dp(6), 0);
+            head.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
             TextView duration = FormKit.text(this, shortDuration(item.until - item.at),
                     11, UiPalette.categoryInk(kind), false);
-            duration.setPadding(0, 0, dp(8), 0);
-            card.addView(duration);
+            duration.setPadding(0, 0, dp(2), 0);
+            head.addView(duration);
+            card.addView(head, new LinearLayout.LayoutParams(-1, -2));
+            if (!item.span.description.isEmpty()) {
+                TextView desc = FormKit.text(this, item.span.description,
+                        12, UiPalette.MUTED, false);
+                desc.setPadding(dp(2), dp(3), dp(2), 0);
+                card.addView(desc, new LinearLayout.LayoutParams(-1, -2));
+            }
             line.addView(card, new LinearLayout.LayoutParams(0, -2, 1));
         } else {
+            TextView title = FormKit.text(this, item.text(), 13, UiPalette.INK, false);
+            title.setPadding(0, dp(4), 0, dp(4));
             line.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
         }
         if (item.span != null) {
@@ -801,8 +844,8 @@ public final class RecordsActivity extends Activity {
         FormKit.options(this, "记录", new String[]{"新建事项", "全部事项", defaultLabel,
                 "复制当前页", "复制全部复盘",
                 showDone ? "复盘隐藏未备注完成项" : "复盘显示全部完成项"}, -1, which -> {
-            if (which == 0) addCatalogItem(null, null, null, null);
-            else if (which == 1) pickAllItems(item -> editSpan(null, suggestedTimes(), item));
+            if (which == 0) addCatalogItem(null, this::renderDay);
+            else if (which == 1) showItemPicker(new ArrayList<>(), this::renderDay);
             else if (which == 2) pickDefaultColor();
             else if (which == 3) copyCurrent();
             else if (which == 4) ReviewDialogs.copyAll(this);
@@ -874,26 +917,22 @@ public final class RecordsActivity extends Activity {
     private void editSpan(ActivityTimeStore.Span span, long[] suggested, ActivityCatalog.Item preset) {
         long[] times = span == null ? suggested : new long[]{span.start, span.end};
         boolean[] point = {times[0] == times[1]};
-        int[] color = {span == null || !span.catalog ? -1
-                : ActivityCatalog.colorOf(this, span.title, span.color)};
-        String[] selectedCatalog = {preset != null ? preset.title
-                : span != null && span.catalog ? span.title : null};
+        List<String> selectedItems = new ArrayList<>();
+        List<String> selectedTasks = new ArrayList<>();
+        if (span != null) {
+            if (!span.items.isEmpty()) selectedItems.addAll(span.items);
+            else if (span.catalog && !span.title.isEmpty()) selectedItems.add(span.title);
+            selectedTasks.addAll(span.tasks);
+        }
+        if (preset != null && !selectedItems.contains(preset.title)) selectedItems.add(preset.title);
         boolean[] updating = {false};
 
         LinearLayout box = dialogBox();
         box.setFocusableInTouchMode(true);
-        String initialTitle = preset != null ? preset.title : span == null ? "" : span.title;
-        if (preset != null) color[0] = preset.color;
-        EditText name = FormKit.textInput(this, "做了什么？", initialTitle);
-        name.setTextSize(14);
 
         LinearLayout top = row();
         top.setGravity(Gravity.END);
-        TextView itemsButton = button("事项", "选择已有的全部事项", null);
-        LinearLayout.LayoutParams itemsParams = new LinearLayout.LayoutParams(-2, -2);
-        itemsParams.rightMargin = dp(4);
-        top.addView(itemsButton, itemsParams);
-        TextView more = button("⋯", "新建事项或调整默认色", null);
+        TextView more = button("⋯", "默认色", null);
         top.addView(more);
         box.addView(top);
 
@@ -948,26 +987,82 @@ public final class RecordsActivity extends Activity {
         durationSection.addView(anchorModes, anchorParams);
         box.addView(durationSection);
 
-        java.util.function.Consumer<ActivityCatalog.Item> applyItem = item -> {
-            name.setText(item.title);
-            name.setSelection(item.title.length());
-            color[0] = item.color;
-            selectedCatalog[0] = item.title;
+        // 任务：已选任务列表 + 下面「＋」从今日任务中添加，和事项/描述独立
+        LinearLayout taskSection = column();
+        boxLabel(taskSection, "任务");
+        LinearLayout taskChips = column();
+        taskSection.addView(taskChips);
+        TextView addTask = button("＋", "添加今日任务", null);
+        addTask.setTag("add-task");
+        addTask.setGravity(Gravity.CENTER_HORIZONTAL);
+        taskSection.addView(addTask);
+        final Runnable[] renderTasks = new Runnable[1];
+        renderTasks[0] = () -> {
+            taskChips.removeAllViews();
+            for (int i = 0; i < selectedTasks.size(); i++) {
+                final int index = i;
+                String task = selectedTasks.get(i);
+                LinearLayout chip = row();
+                chip.setPadding(dp(10), dp(4), dp(4), dp(4));
+                chip.setBackground(FormKit.round(this, UiPalette.PALE, 10));
+                TextView label = FormKit.text(this, task, 13, UiPalette.INK, false);
+                chip.addView(label, new LinearLayout.LayoutParams(0, -2, 1f));
+                TextView remove = FormKit.text(this, "×", 14, UiPalette.MUTED, true);
+                remove.setPadding(dp(8), 0, dp(6), 0);
+                remove.setContentDescription("移除 " + task);
+                remove.setOnClickListener(v -> {
+                    selectedTasks.remove(index);
+                    renderTasks[0].run();
+                });
+                chip.addView(remove);
+                LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+                if (i > 0) params.topMargin = dp(4);
+                taskChips.addView(chip, params);
+            }
         };
-        LinearLayout chipsHost = column();
-        Runnable renderChips = () -> {
-            chipsHost.removeAllViews();
-            addRecentActivities(chipsHost, name, color, selectedCatalog);
-        };
-        itemsButton.setOnClickListener(v -> pickAllItems(applyItem));
-        more.setOnClickListener(v -> showCatalogMenu(name, color, selectedCatalog,
-                renderChips, applyItem));
+        addTask.setOnClickListener(v -> showTaskPicker(selectedTasks, renderTasks[0]));
+        renderTasks[0].run();
+        box.addView(taskSection);
 
-        LinearLayout.LayoutParams nameParams = new LinearLayout.LayoutParams(-1, -2);
-        nameParams.topMargin = dp(10);
-        box.addView(name, nameParams);
-        box.addView(chipsHost);
-        renderChips.run();
+        // 底部：左边选事项，右边写描述，三者各自独立
+        LinearLayout bottom = row();
+        LinearLayout.LayoutParams bottomParams = new LinearLayout.LayoutParams(-1, -2);
+        bottomParams.topMargin = dp(10);
+        box.addView(bottom, bottomParams);
+
+        LinearLayout activityBtn = column();
+        activityBtn.setTag("pick-items");
+        activityBtn.setGravity(Gravity.CENTER_HORIZONTAL);
+        TextView plusCircle = FormKit.text(this, "＋", 20, Color.WHITE, true);
+        plusCircle.setGravity(Gravity.CENTER);
+        plusCircle.setBackground(FormKit.round(this, UiPalette.ACCENT, 12));
+        activityBtn.addView(plusCircle, new LinearLayout.LayoutParams(dp(40), dp(40)));
+        TextView activityLabel = FormKit.text(this, "选择事项", 12, UiPalette.MUTED, false);
+        activityLabel.setGravity(Gravity.CENTER);
+        activityLabel.setSingleLine(true);
+        activityLabel.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        activityBtn.addView(activityLabel, new LinearLayout.LayoutParams(dp(72), -2));
+        Runnable renderBottom = () -> activityLabel.setText(
+                selectedItems.isEmpty() ? "选择事项" : String.join("、", selectedItems));
+        Runnable openPicker = () -> showItemPicker(selectedItems, renderBottom);
+        activityBtn.setOnClickListener(v -> openPicker.run());
+        plusCircle.setOnClickListener(v -> openPicker.run());
+        activityLabel.setOnClickListener(v -> openPicker.run());
+        FormKit.pressFeedback(activityBtn, 10);
+        bottom.addView(activityBtn, new LinearLayout.LayoutParams(dp(76), -2));
+
+        EditText description = FormKit.input(this,
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        description.setHint("添加描述");
+        description.setText(span == null ? "" : span.description);
+        description.setTextSize(14);
+        description.setMinLines(1);
+        description.setMaxLines(3);
+        LinearLayout.LayoutParams descParams = new LinearLayout.LayoutParams(0, -2, 1f);
+        descParams.leftMargin = dp(8);
+        bottom.addView(description, descParams);
+        renderBottom.run();
+        more.setOnClickListener(v -> showCatalogMenu(selectedItems, renderBottom));
 
         Runnable syncLengthFromWheels = () -> {
             long elapsed = endWheel.value() - start.value();
@@ -1023,11 +1118,11 @@ public final class RecordsActivity extends Activity {
                 .setNegativeButton("取消", null).setPositiveButton("保存", null);
         if (span != null) builder.setNeutralButton("删除", (d, w) -> confirmDelete(span));
         AlertDialog dialog = builder.create();
-        dialog.setOnShowListener(d -> dialog.getButton(AlertDialog.BUTTON_POSITIVE)
-                .setOnClickListener(v -> {
-                    String title = name.getText().toString().trim();
-                    if (title.isEmpty()) {
-                        name.setError("请输入名称");
+        dialog.show();
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+                    String desc = description.getText().toString().trim();
+                    if (selectedItems.isEmpty() && selectedTasks.isEmpty() && desc.isEmpty()) {
+                        Toast.makeText(this, "选事项、任务或写描述", Toast.LENGTH_SHORT).show();
                         return;
                     }
                     if (!point[0] && endWheel.value() <= start.value()) {
@@ -1035,13 +1130,15 @@ public final class RecordsActivity extends Activity {
                         return;
                     }
                     long end = point[0] ? start.value() : endWheel.value();
-                    // 只有从目录选出来的才算事项；直接填写的名称一律算事情记录
-                    boolean isCatalog = selectedCatalog[0] != null && selectedCatalog[0].equals(title);
-                    int finalColor = isCatalog ? ActivityCatalog.colorOf(this, title, color[0]) : -1;
+                    String title = selectedItems.isEmpty() ? "" : selectedItems.get(0);
+                    boolean isCatalog = !selectedItems.isEmpty();
+                    int finalColor = isCatalog ? ActivityCatalog.colorOf(this, title, -1) : -1;
                     ActivityTimeStore.Span saved = span == null
                             ? new ActivityTimeStore.Span(UUID.randomUUID().toString(), title, -1,
-                                    finalColor, isCatalog, start.value(), end)
-                            : span.edited(title, finalColor, isCatalog, start.value(), end);
+                                    finalColor, isCatalog, selectedItems, selectedTasks,
+                                    desc, start.value(), end)
+                            : span.edited(title, finalColor, isCatalog, selectedItems,
+                                    selectedTasks, desc, start.value(), end);
                     ActivityTimeStore.save(this, saved);
                     dialog.dismiss();
                     long currentDay = ReviewStore.dayStartForKey(ReviewStore.dayKey(date));
@@ -1053,8 +1150,7 @@ public final class RecordsActivity extends Activity {
                     }
                     tab = TAB_TIMELINE;
                     renderDay();
-                }));
-        dialog.show();
+                });
         start.refreshDisplay();
         endWheel.refreshDisplay();
         android.view.Window window = dialog.getWindow();
@@ -1068,13 +1164,11 @@ public final class RecordsActivity extends Activity {
         box.requestFocus();
     }
 
-    /** 右上角「⋯」：新建事项、从全部事项里选，或调整未选事项时的默认色。 */
-    private void showCatalogMenu(EditText name, int[] color, String[] selectedCatalog,
-                                 Runnable changed, java.util.function.Consumer<ActivityCatalog.Item> applyItem) {
+    /** 右上角「⋯」：新建事项或调整未选事项时的默认色。 */
+    private void showCatalogMenu(List<String> selectedItems, Runnable changed) {
         String defaultLabel = "默认色 · " + ItemColorPicker.describe(ActivityCatalog.defaultColor(this));
-        FormKit.options(this, "事项", new String[]{"新建事项", "全部事项", defaultLabel}, -1, which -> {
-            if (which == 0) addCatalogItem(name, color, selectedCatalog, changed);
-            else if (which == 1) pickAllItems(applyItem);
+        FormKit.options(this, "事项", new String[]{"新建事项", defaultLabel}, -1, which -> {
+            if (which == 0) addCatalogItem(selectedItems, changed);
             else pickDefaultColor();
         });
     }
@@ -1087,16 +1181,99 @@ public final class RecordsActivity extends Activity {
                 }));
     }
 
-    /** 直接列出已有的全部事项：自建事项 + 固定事项，选中即填入名称与颜色。 */
-    private void pickAllItems(java.util.function.Consumer<ActivityCatalog.Item> onPicked) {
-        List<ActivityCatalog.Item> items = ActivityCatalog.allForPicker(this);
-        String[] titles = new String[items.size()];
-        for (int i = 0; i < items.size(); i++) titles[i] = items.get(i).title;
-        FormKit.options(this, "全部事项", titles, -1, which -> onPicked.accept(items.get(which)));
+    /** 事项面板：多选事项、编辑名字与颜色、新建事项。 */
+    private void showItemPicker(List<String> selected, Runnable changed) {
+        LinearLayout list = column();
+        LinearLayout box = dialogBox();
+        TextView add = button("＋ 新建事项", "新建事项",
+                () -> addCatalogItem(selected, () -> { renderItemList(list, selected, changed); changed.run(); }));
+        box.addView(add);
+        box.addView(list, new LinearLayout.LayoutParams(-1, -2));
+        renderItemList(list, selected, changed);
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(box);
+        FormKit.showStyled(this, new AlertDialog.Builder(this).setTitle("事项")
+                .setView(scroll).setNegativeButton("取消", null)
+                .setPositiveButton("完成", null).create());
     }
 
-    private void addCatalogItem(final EditText name, final int[] color,
-                                final String[] selectedCatalog, final Runnable changed) {
+    private void renderItemList(LinearLayout list, List<String> selected, Runnable changed) {
+        list.removeAllViews();
+        List<ActivityCatalog.Item> all = ActivityCatalog.all(this);
+        if (all.isEmpty()) {
+            TextView empty = FormKit.text(this, "还没有事项", 13, UiPalette.MUTED, false);
+            empty.setPadding(0, dp(16), 0, dp(16));
+            list.addView(empty);
+            return;
+        }
+        for (int i = 0; i < all.size(); i++) {
+            final ActivityCatalog.Item item = all.get(i);
+            LinearLayout line = row();
+            line.setPadding(dp(4), dp(6), dp(2), dp(6));
+            line.setContentDescription("选择 " + item.title);
+            FormKit.pressFeedback(line, 10);
+            View dot = new View(this);
+            dot.setBackground(FormKit.round(this, UiPalette.categoryInk(item.color), 6));
+            line.addView(dot, new LinearLayout.LayoutParams(dp(14), dp(14)));
+            TextView name = FormKit.text(this, item.title, 14, UiPalette.INK, false);
+            name.setSingleLine(true);
+            name.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            LinearLayout.LayoutParams nameParams = new LinearLayout.LayoutParams(0, -2, 1f);
+            nameParams.leftMargin = dp(10);
+            line.addView(name, nameParams);
+            TextView check = FormKit.text(this, selected.contains(item.title) ? "✓" : "",
+                    14, UiPalette.ACCENT, true);
+            check.setPadding(dp(8), 0, dp(4), 0);
+            line.addView(check);
+            TextView edit = button("编辑", "编辑 " + item.title,
+                    () -> editCatalogItem(item, () -> { renderItemList(list, selected, changed); changed.run(); }));
+            edit.setTextSize(13);
+            line.addView(edit);
+            Runnable toggle = () -> {
+                if (selected.contains(item.title)) selected.remove(item.title);
+                else selected.add(item.title);
+                renderItemList(list, selected, changed);
+                changed.run();
+            };
+            line.setOnClickListener(v -> toggle.run());
+            name.setOnClickListener(v -> toggle.run());
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+            if (i > 0) params.topMargin = dp(2);
+            list.addView(line, params);
+        }
+    }
+
+    private void editCatalogItem(ActivityCatalog.Item item, Runnable changed) {
+        EditText field = FormKit.textInput(this, "事项名称", item.title);
+        final int[] picked = {item.color};
+        TextView swatch = button("颜色 · " + ItemColorPicker.describe(picked[0]), "选择颜色", null);
+        swatch.setOnClickListener(v -> FormKit.showStyled(this, ItemColorPicker.buildFixed(
+                this, picked[0], kind -> {
+                    picked[0] = kind;
+                    swatch.setText("颜色 · " + ItemColorPicker.describe(kind));
+                })));
+        LinearLayout box = dialogBox();
+        box.addView(field);
+        LinearLayout.LayoutParams swatchParams = new LinearLayout.LayoutParams(-2, -2);
+        swatchParams.topMargin = dp(10);
+        box.addView(swatch, swatchParams);
+        AlertDialog dialog = new AlertDialog.Builder(this).setTitle("编辑事项")
+                .setView(box).setNegativeButton("取消", null)
+                .setPositiveButton("保存", null).create();
+        FormKit.showStyled(this, dialog);
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            String title = field.getText().toString().trim();
+            if (title.isEmpty()) {
+                field.setError("请输入名称");
+                return;
+            }
+            ActivityCatalog.rename(this, item.title, title, picked[0]);
+            dialog.dismiss();
+            changed.run();
+        });
+    }
+
+    private void addCatalogItem(List<String> selected, Runnable changed) {
         EditText field = FormKit.textInput(this, "新事项名称", "");
         final int[] picked = {UiPalette.CAT_WALK};
         TextView swatch = button("颜色 · " + ItemColorPicker.describe(picked[0]), "选择颜色", null);
@@ -1110,84 +1287,55 @@ public final class RecordsActivity extends Activity {
         LinearLayout.LayoutParams swatchParams = new LinearLayout.LayoutParams(-2, -2);
         swatchParams.topMargin = dp(10);
         box.addView(swatch, swatchParams);
-        FormKit.showStyled(this, new AlertDialog.Builder(this).setTitle("新建事项")
+        AlertDialog dialog = new AlertDialog.Builder(this).setTitle("新建事项")
                 .setView(box).setNegativeButton("取消", null)
-                .setPositiveButton("保存", (d, w) -> {
-                    String title = field.getText().toString().trim();
-                    if (title.isEmpty()) {
-                        field.setError("请输入名称");
-                        return;
-                    }
-                    ActivityCatalog.add(this, title, picked[0]);
-                    if (name != null) {
-                        name.setText(title);
-                        name.setSelection(title.length());
-                        color[0] = picked[0];
-                        if (selectedCatalog != null) selectedCatalog[0] = title;
-                    }
-                    if (changed != null) changed.run();
-                }).create());
+                .setPositiveButton("保存", null).create();
+        FormKit.showStyled(this, dialog);
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            String title = field.getText().toString().trim();
+            if (title.isEmpty()) {
+                field.setError("请输入名称");
+                return;
+            }
+            ActivityCatalog.add(this, title, picked[0]);
+            if (selected != null && !selected.contains(title)) selected.add(title);
+            dialog.dismiss();
+            if (changed != null) changed.run();
+        });
     }
 
-    /** 最近事项只列用户自己创建的事项，按最近使用排前；预设固定事项不混进来。 */
-    private void addRecentActivities(LinearLayout host, EditText title, int[] color,
-                                     String[] selectedCatalog) {
-        long now = System.currentTimeMillis();
-        java.util.Map<String, Long> lastUsed = new java.util.HashMap<>();
-        for (ActivityTimeStore.Span item : ActivityTimeStore.overlapping(this,
-                now - 30L * 24 * 60 * 60_000, now)) {
-            if (!item.catalog) continue;
-            Long prev = lastUsed.get(item.title);
-            if (prev == null || item.end > prev) lastUsed.put(item.title, item.end);
+    /** 从今日任务里多选添加，和事项、描述独立。 */
+    private void showTaskPicker(List<String> selected, Runnable changed) {
+        List<ReminderSettings.Rule> tasks = Tasks.today(this);
+        if (tasks.isEmpty()) {
+            Toast.makeText(this, "今天还没有任务", Toast.LENGTH_SHORT).show();
+            return;
         }
-        List<ActivityCatalog.Item> ordered = new ArrayList<>(ActivityCatalog.custom(this));
-        ordered.sort((a, b) -> {
-            Long ta = lastUsed.get(a.title);
-            Long tb = lastUsed.get(b.title);
-            if (ta == null && tb == null) return 0;
-            if (ta == null) return 1;
-            if (tb == null) return -1;
-            return Long.compare(tb, ta);
-        });
-        if (ordered.isEmpty()) return;
-        boxLabel(host, "最近事项");
-        LinearLayout rows = column();
-        int columns = 3;
-        int rowCount = (Math.min(12, ordered.size()) + columns - 1) / columns;
-        for (int r = 0; r < rowCount; r++) {
+        LinearLayout list = column();
+        for (ReminderSettings.Rule task : tasks) {
+            final String title = task.title;
             LinearLayout line = row();
-            for (int c = 0; c < columns; c++) {
-                int index = r * columns + c;
-                if (index >= ordered.size() || index >= 12) {
-                    line.addView(new View(this), new LinearLayout.LayoutParams(0, 0, 1f));
-                    continue;
-                }
-                final ActivityCatalog.Item item = ordered.get(index);
-                TextView chip = FormKit.text(this, item.title, 12,
-                        UiPalette.categoryInk(item.color), true);
-                chip.setGravity(Gravity.CENTER);
-                chip.setSingleLine(true);
-                chip.setEllipsize(android.text.TextUtils.TruncateAt.END);
-                chip.setMinimumHeight(dp(36));
-                chip.setPadding(dp(6), dp(4), dp(6), dp(4));
-                chip.setBackground(FormKit.round(this, UiPalette.categoryTint(item.color), 10));
-                chip.setContentDescription("使用 " + item.title);
-                FormKit.pressFeedback(chip, 10);
-                chip.setOnClickListener(v -> {
-                    title.setText(item.title);
-                    title.setSelection(item.title.length());
-                    color[0] = item.color;
-                    selectedCatalog[0] = item.title;
-                });
-                LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, -2, 1f);
-                if (c > 0) params.leftMargin = dp(6);
-                line.addView(chip, params);
-            }
-            LinearLayout.LayoutParams lineParams = new LinearLayout.LayoutParams(-1, -2);
-            if (r > 0) lineParams.topMargin = dp(6);
-            rows.addView(line, lineParams);
+            line.setPadding(dp(14), dp(12), dp(14), dp(12));
+            TextView label = FormKit.text(this, title, 15, UiPalette.INK, false);
+            line.addView(label, new LinearLayout.LayoutParams(0, -2, 1f));
+            TextView check = FormKit.text(this, selected.contains(title) ? "✓" : "",
+                    14, UiPalette.ACCENT, true);
+            line.addView(check);
+            Runnable toggle = () -> {
+                if (selected.contains(title)) selected.remove(title);
+                else selected.add(title);
+                check.setText(selected.contains(title) ? "✓" : "");
+                changed.run();
+            };
+            line.setOnClickListener(v -> toggle.run());
+            label.setOnClickListener(v -> toggle.run());
+            list.addView(line, new LinearLayout.LayoutParams(-1, -2));
         }
-        host.addView(rows);
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(list);
+        FormKit.showStyled(this, new AlertDialog.Builder(this).setTitle("今日任务")
+                .setView(scroll).setNegativeButton("取消", null)
+                .setPositiveButton("完成", null).create());
     }
 
     private void boxLabel(LinearLayout host, String label) {

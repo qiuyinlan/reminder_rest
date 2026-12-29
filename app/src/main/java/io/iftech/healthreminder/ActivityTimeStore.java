@@ -3,6 +3,7 @@ package io.iftech.healthreminder;
 import android.content.Context;
 import android.content.SharedPreferences;
 
+import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
@@ -21,35 +22,59 @@ final class ActivityTimeStore {
         final String title;
         final int sourceId;
         final int color;
-        /** true=从固定/新建事项目录选出来的事项；false=直接填写的事情记录。 */
+        /** true=从用户创建的事项目录选出来的事项；false=直接填写的事情记录。 */
         final boolean catalog;
+        /** 选中的多个事项名，与任务/描述独立；空列表时兼容旧数据看 title。 */
+        final List<String> items;
+        /** 从今日任务里选中的任务标题，可多选，与事项独立。 */
+        final List<String> tasks;
+        /** 任务描述，与事项、任务独立。 */
+        final String description;
         final long start;
         final long end;
         final FocusDeadline focus;
 
         Span(String id, String title, int sourceId, int color, long start, long end) {
-            this(id, title, sourceId, color, false, start, end, null);
+            this(id, title, sourceId, color, false, new ArrayList<>(), new ArrayList<>(), "",
+                    start, end, null);
         }
 
         Span(String id, String title, int sourceId, int color, boolean catalog,
              long start, long end) {
-            this(id, title, sourceId, color, catalog, start, end, null);
+            this(id, title, sourceId, color, catalog, new ArrayList<>(), new ArrayList<>(), "",
+                    start, end, null);
         }
 
-        private Span(String id, String title, int sourceId, int color, boolean catalog,
-                     long start, long end, FocusDeadline focus) {
+        Span(String id, String title, int sourceId, int color, boolean catalog,
+             List<String> items, List<String> tasks, String description, long start, long end) {
+            this(id, title, sourceId, color, catalog, items, tasks, description, start, end, null);
+        }
+
+        Span(String id, String title, int sourceId, int color, boolean catalog,
+             List<String> items, List<String> tasks, String description,
+             long start, long end, FocusDeadline focus) {
             this.id = id;
             this.title = title;
             this.sourceId = sourceId;
             this.color = color;
             this.catalog = catalog;
+            this.items = items == null ? new ArrayList<>() : new ArrayList<>(items);
+            this.tasks = tasks == null ? new ArrayList<>() : new ArrayList<>(tasks);
+            this.description = description == null ? "" : description;
             this.start = start;
             this.end = end;
             this.focus = focus;
         }
 
         Span edited(String title, int color, boolean catalog, long start, long end) {
-            return new Span(id, title, sourceId, color, catalog, start, end);
+            return new Span(id, title, sourceId, color, catalog, items, tasks, description,
+                    start, end);
+        }
+
+        Span edited(String title, int color, boolean catalog, List<String> items,
+                    List<String> tasks, String description, long start, long end) {
+            return new Span(id, title, sourceId, color, catalog, items, tasks, description,
+                    start, end);
         }
     }
 
@@ -95,7 +120,7 @@ final class ActivityTimeStore {
         long start = System.currentTimeMillis();
         FocusDeadline focus = focusMinutes > 0 ? FocusDeadline.start(context, start, focusMinutes) : null;
         Span span = new Span(UUID.randomUUID().toString(), title, sourceId, color, false,
-                start, 0, focus);
+                new ArrayList<>(), new ArrayList<>(), "", start, 0, focus);
         prefs(context).edit().putString(RUNNING, encode(span)).apply();
         if (focus != null) AppWatchService.refreshSleep();
         return true;
@@ -128,19 +153,37 @@ final class ActivityTimeStore {
             boolean catalog = row.has("catalog")
                     ? row.optBoolean("catalog", false)
                     : ActivityCatalog.isCatalogItem(context, title, color);
+            List<String> items = strings(row.optJSONArray("items"));
+            List<String> tasks = strings(row.optJSONArray("tasks"));
             return new Span(row.getString("id"), title, row.optInt("source", -1), color,
-                    catalog, row.getLong("start"), row.optLong("end"),
+                    catalog, items, tasks, row.optString("description", ""),
+                    row.getLong("start"), row.optLong("end"),
                     FocusDeadline.read(row.optString("focus")));
         } catch (JSONException ignored) {
             return null;
         }
     }
 
+    private static List<String> strings(JSONArray arr) {
+        List<String> result = new ArrayList<>();
+        if (arr == null) return result;
+        for (int i = 0; i < arr.length(); i++) {
+            String value = arr.optString(i, "").trim();
+            if (!value.isEmpty()) result.add(value);
+        }
+        return result;
+    }
+
     private static String encode(Span span) {
         try {
+            JSONArray items = new JSONArray();
+            for (String item : span.items) items.put(item);
+            JSONArray tasks = new JSONArray();
+            for (String task : span.tasks) tasks.put(task);
             return new JSONObject().put("id", span.id).put("title", span.title)
                     .put("source", span.sourceId).put("color", span.color)
                     .put("catalog", span.catalog)
+                    .put("items", items).put("tasks", tasks).put("description", span.description)
                     .put("start", span.start).put("end", span.end)
                     .put("focus", span.focus == null ? null : span.focus.encode()).toString();
         } catch (JSONException e) {

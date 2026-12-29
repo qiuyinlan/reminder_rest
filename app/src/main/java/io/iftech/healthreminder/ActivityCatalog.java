@@ -14,7 +14,7 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * 记录页的固定事项目录：每项自带类目色，支持新建自定义事项。
+ * 记录页的事项目录：只保存用户主动添加的事项，每项自带颜色。
  * 与 ActivityTimeStore 的标题对应，供补录选择器与统计页共用。
  */
 final class ActivityCatalog {
@@ -32,46 +32,15 @@ final class ActivityCatalog {
         }
     }
 
-    private static final String[] PRESET_TITLES = {
-            "主动学习", "刷视频赚钱", "运动健身", "洗手间", "英语", "基础",
-            "探索", "复盘", "玩手机", "饮食", "喝水", "护眼", "走动", "放松颈椎"
-    };
-    private static final int[] PRESET_COLORS = {
-            UiPalette.CAT_WALK, UiPalette.CAT_EYES, UiPalette.CAT_NECK, UiPalette.CAT_WATER,
-            UiPalette.CAT_RELAX, UiPalette.CAT_OTHER, UiPalette.CAT_COMPANION, UiPalette.CAT_FOCUS,
-            UiPalette.CAT_EYES, UiPalette.CAT_NECK, UiPalette.CAT_WATER, UiPalette.CAT_EYES,
-            UiPalette.CAT_WALK, UiPalette.CAT_RELAX
-    };
-
     private ActivityCatalog() { }
 
-    static List<Item> presets() {
-        List<Item> result = new ArrayList<>();
-        for (int i = 0; i < PRESET_TITLES.length; i++) {
-            result.add(new Item(PRESET_TITLES[i], PRESET_COLORS[i]));
-        }
-        return result;
-    }
-
-    /** 固定事项 + 用户新建事项，按名称去重（自定义优先）。 */
+    /** 全部事项 = 用户创建的事项，没有预置项。 */
     static List<Item> all(Context context) {
         Map<String, Integer> items = new LinkedHashMap<>();
-        for (Item item : presets()) items.put(item.title, item.color);
         for (Item item : custom(context)) items.put(item.title, item.color);
         List<Item> result = new ArrayList<>();
         for (Map.Entry<String, Integer> entry : items.entrySet()) {
             result.add(new Item(entry.getKey(), entry.getValue()));
-        }
-        return result;
-    }
-
-    /** 选择器用：自建事项在前，固定事项在后，按名称去重。 */
-    static List<Item> allForPicker(Context context) {
-        List<Item> result = new ArrayList<>(custom(context));
-        java.util.Set<String> names = new java.util.HashSet<>();
-        for (Item item : result) names.add(item.title);
-        for (Item item : presets()) {
-            if (names.add(item.title)) result.add(item);
         }
         return result;
     }
@@ -106,6 +75,41 @@ final class ActivityCatalog {
         }
         items.add(new Item(name, kind));
         save(context, items);
+    }
+
+    /** 编辑事项名字与颜色，并把历史记录里同名的事项同步改名改色。 */
+    static void rename(Context context, String oldTitle, String newTitle, int color) {
+        String before = oldTitle == null ? "" : oldTitle.trim();
+        String after = newTitle == null ? "" : newTitle.trim();
+        if (before.isEmpty() || after.isEmpty()) return;
+        int kind = color >= 0 && color < UiPalette.COLOR_COUNT ? color : UiPalette.CAT_WALK;
+        List<Item> items = custom(context);
+        for (int i = 0; i < items.size(); i++) {
+            if (items.get(i).title.equals(before)) {
+                items.set(i, new Item(after, kind));
+                break;
+            }
+        }
+        save(context, items);
+        if (!before.equals(after)) {
+            for (ActivityTimeStore.Span span : ActivityTimeStore.overlapping(context, 0, Long.MAX_VALUE)) {
+                if (!span.catalog) continue;
+                List<String> spanItems = new ArrayList<>(span.items);
+                boolean hit = false;
+                for (int i = 0; i < spanItems.size(); i++) {
+                    if (before.equals(spanItems.get(i))) {
+                        spanItems.set(i, after);
+                        hit = true;
+                    }
+                }
+                if (!spanItems.isEmpty() && before.equals(span.title)) hit = true;
+                if (hit) {
+                    String title = spanItems.isEmpty() ? after : spanItems.get(0);
+                    ActivityTimeStore.save(context, span.edited(title, kind, true,
+                            spanItems, span.tasks, span.description, span.start, span.end));
+                }
+            }
+        }
     }
 
     /** 未选择事项的时间段默认用绿色，可在右上角「⋯」里改默认色。 */
