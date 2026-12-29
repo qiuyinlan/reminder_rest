@@ -1,7 +1,7 @@
 {
-    "versionCode": 326,
-    "versionName": "0.3.0-beta315",
-    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta315/rest-bean.apk",
-    "sha256": "ae7778b4cbd7d97659af2a6f71b9dcefba1136d3e69c8c34449edf58ecc5c613",
-    "notes": "最近事项只显示自建事项，补录弹窗新增「事项」按钮可选全部事项。"
+    "versionCode": 327,
+    "versionName": "0.3.0-beta316",
+    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta316/rest-bean.apk",
+    "sha256": "cc7932ad768f6a5a3d79186805106a2ee6bb1a299cdc7bda4b54b1154aecd91b",
+    "notes": "补录弹窗重构为任务、事项、描述三块独立输入，事项去预设并支持多选与编辑。"
 }
