@@ -1,7 +1,7 @@
 {
-    "versionCode": 331,
-    "versionName": "0.3.0-beta320",
-    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta320/rest-bean.apk",
-    "sha256": "8e94e21e8441c7560d26bd3dca971cfa59dd6eeb0cc4509ef6a50eb5acf0bfe4",
-    "notes": "撤掉时间轴，恢复原来的时间与事项排布；保留无打钩符号。"
+    "versionCode": 332,
+    "versionName": "0.3.0-beta321",
+    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta321/rest-bean.apk",
+    "sha256": "fe8a6e896814b4194c03e3d0d2ea3c49073a6918d1a9035c72b7aca017efd2e0",
+    "notes": "恢复时间轴形式，连续打卡只保留最上面一个圆点。"
 }
