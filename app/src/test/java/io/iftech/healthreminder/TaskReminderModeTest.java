@@ -105,5 +105,15 @@ public class TaskReminderModeTest {
                 task.title, dayStart));
         assertNull(TaskReminderPrompt.randomPending(context, dayStart, new Random(1)));
         assertNull(manager.getNotification(TaskReminderActionReceiver.NOTIFICATION_ID));
+
+        // 单个任务的定时提醒在通知模式下也不再弹全屏，同样只发追问通知
+        ReminderSettings.Rule second = FocusStore.createTaskRule(context, "背 20 个单词");
+        ReminderSettings.upsertRule(context, second.withEnabled(true));
+        second = ReminderSettings.ruleById(context, second.id);
+        ReminderReceiver.post(context, second.title, second.id);
+        Notification single = manager.getNotification(TaskReminderActionReceiver.NOTIFICATION_ID);
+        assertNotNull(single);
+        assertEquals("背 20 个单词完成了没有？", single.extras.getString(Notification.EXTRA_TEXT));
+        assertNull(single.fullScreenIntent);
     }
 }

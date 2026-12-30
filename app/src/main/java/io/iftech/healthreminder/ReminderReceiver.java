@@ -226,7 +226,8 @@ public final class ReminderReceiver extends BroadcastReceiver {
             scheduleNextSafely(context, ruleId);
             return;
         }
-        if (currentRule.isTaskAllModule() && TaskReminderMode.isNotification(context)) {
+        if ((currentRule.isTaskAllModule() || currentRule.isTaskModule())
+                && TaskReminderMode.isNotification(context)) {
             postTaskPromptNotification(context);
             return;
         }
