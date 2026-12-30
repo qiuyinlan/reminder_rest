@@ -76,26 +76,14 @@ fun DewHomeScreen(
 ) {
     var tick by remember { mutableIntStateOf(0) }
 
-    val habitDone = remember(tick) { DailyQuest.habitCount(context) }
-    val taskDone = remember(tick) { DailyQuest.taskCount(context) }
     val streak = remember(tick) { GameProgress.getGlobalStreak(context) }
     val level = remember(tick) { DailyQuest.level(context) }
     val expProgress = remember(tick) { DailyQuest.levelProgress(context) }
     val bonusReady = remember(tick) { DailyQuest.bonusAvailable(context) }
     val remindersOn = remember(tick) { ReminderSettings.enabled(context) }
 
-    val quests = remember(tick) { DailyQuest.quests(context) }
-    val totalDone = habitDone + taskDone
-    // 进度条按今天实际要做的事算，不再用「完成 N 个微习惯 + N 项任务」这种字数目标
-    val totalTarget = remember(tick) {
-        val dayStart = GameProgress.dayStart(System.currentTimeMillis())
-        val tasks = Tasks.today(context).count {
-            !ReminderRecord.completedOn(context, ReminderSettings.MODULE_TASK, it.title, dayStart)
-        }
-        val habits = Habits.todayScheduled(context)
-        (tasks + if (habits.isNotEmpty()) habits.size else Habits.all(context).size)
-            .coerceAtLeast(1)
-    }
+    val totalDone = remember(tick) { DailyQuest.todayCompleted(context) }
+    val totalTarget = remember(tick) { DailyQuest.todayTotal(context) }
 
     Box(Modifier.fillMaxSize().background(Dew.Bg)) {
         Column(
@@ -111,9 +99,6 @@ fun DewHomeScreen(
             StaggeredIn(0) {
                 QuestCard(
                     context = context,
-                    quests = quests,
-                    habitDone = habitDone,
-                    taskDone = taskDone,
                     totalDone = totalDone,
                     totalTarget = totalTarget,
                     streak = streak,
@@ -121,8 +106,7 @@ fun DewHomeScreen(
                     expProgress = expProgress,
                     bonusReady = bonusReady,
                     refreshKey = tick,
-                    onRefresh = { tick++ },
-                    onOpenTasks = onOpenTasks
+                    onRefresh = { tick++ }
                 )
             }
 
@@ -130,7 +114,7 @@ fun DewHomeScreen(
             StaggeredIn(1) { BodyNoteRow(context) }
 
             Spacer(Modifier.height(12.dp))
-            StaggeredIn(2) { ReminderRow(context, remindersOn, taskDone, totalTarget) }
+            StaggeredIn(2) { ReminderRow(context, remindersOn, totalDone, totalTarget) }
 
             Spacer(Modifier.height(28.dp))
         }
@@ -184,9 +168,6 @@ private fun Header(onOpenSettings: () -> Unit) {
 @Composable
 private fun QuestCard(
     context: Context,
-    quests: List<DailyQuest.Quest>,
-    habitDone: Int,
-    taskDone: Int,
     totalDone: Int,
     totalTarget: Int,
     streak: Int,
@@ -194,8 +175,7 @@ private fun QuestCard(
     expProgress: Int,
     bonusReady: Boolean,
     refreshKey: Int,
-    onRefresh: () -> Unit,
-    onOpenTasks: () -> Unit
+    onRefresh: () -> Unit
 ) {
     GlassCard {
         // 顶部英雄层：旧版同款「渐变绿」底 + 会呼吸摇摆的豆芽
@@ -314,12 +294,12 @@ private fun QuestCard(
 
         Spacer(Modifier.height(12.dp))
 
-        // 今日任务标题：目标设几条就铺几行，每行直接是抽到的那个任务/微习惯
+        // 今日任务：固定 3 行（默认 1 微习惯 + 2 任务），勾掉立刻补抽
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("今日任务", style = MaterialTheme.typography.labelLarge, color = Dew.InkFaint)
             Spacer(Modifier.weight(1f))
             Text(
-                "全清 +40 经验",
+                if (bonusReady) "今日全部完成" else "全清 +40 经验",
                 style = MaterialTheme.typography.bodySmall,
                 color = Dew.WarnInk
             )
@@ -328,26 +308,27 @@ private fun QuestCard(
         Spacer(Modifier.height(6.dp))
 
         var drawTick by remember { mutableIntStateOf(0) }
-        val draws = remember(drawTick, refreshKey) { assignDraws(context, quests) }
-        quests.forEachIndexed { index, quest ->
+        val draws = remember(drawTick, refreshKey) { HomeDraws.draw(context) }
+        val changed = {
+            drawTick++
+            onRefresh()
+        }
+        draws.forEachIndexed { index, item ->
             DrawnQuestRow(
                 context = context,
-                item = draws.getOrNull(index),
-                source = quest.source,
-                progress = DailyQuest.questProgress(context, quest).coerceAtMost(quest.target),
-                target = quest.target,
-                onJump = onOpenTasks,
-                onRedraw = {
-                    redrawSlot(context, quests, index)
-                    drawTick++
-                    onRefresh()
+                slotIndex = index,
+                item = item,
+                onToggleMain = {
+                    if (item != null) HomeDraws.toggleMain(context, item)
+                    changed()
                 },
-                onHide = {
-                    PickedStore.setHidden(context, quest.key, true)
-                    drawTick++
-                }
+                onSwap = {
+                    HomeDraws.redraw(context, index)
+                    changed()
+                },
+                onSubChanged = changed
             )
-            if (index != quests.lastIndex) Spacer(Modifier.height(12.dp))
+            if (index != draws.lastIndex) Spacer(Modifier.height(10.dp))
         }
 
         if (bonusReady) {
@@ -387,199 +368,220 @@ private fun motivationText(done: Int, target: Int, bonusReady: Boolean): String 
 }
 
 /**
- * 主页「今日任务」的一行：显示系统分给这一行的任务/微习惯（各行互不重复），
- * 右边「换」重新抽一条，「隐藏」把这条收起来。
+ * 主页「今日任务」的一行：左侧直接打勾，下面逐条列出小任务可勾；
+ * 右边「换」重新抽一条。勾掉主项后立即由 HomeDraws 自动补抽。
  */
 @Composable
 private fun DrawnQuestRow(
     context: Context,
+    slotIndex: Int,
     item: DrawnItem?,
-    source: String,
-    progress: Int,
-    target: Int,
-    onJump: () -> Unit,
-    onRedraw: () -> Unit,
-    onHide: () -> Unit
+    onToggleMain: () -> Unit,
+    onSwap: () -> Unit,
+    onSubChanged: () -> Unit
 ) {
-    val done = progress >= target
+    val source = DailyQuest.slotSource(slotIndex)
     Column(Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            JumpDot(active = done, onClick = onJump)
+            if (item != null) {
+                TaskCheck(done = false, onClick = onToggleMain)
+            } else {
+                Box(
+                    Modifier
+                        .size(24.dp)
+                        .clip(CircleShape)
+                        .background(Dew.Track)
+                )
+            }
             Spacer(Modifier.width(10.dp))
             Text(
                 when {
                     item != null -> item.title
-                    else -> if (source == "habit") "今天的微习惯都挑完了" else "今天的任务都挑完了"
+                    else -> if (source == "habit") "今天的微习惯都做完了" else "今天的任务都做完了"
                 },
                 style = MaterialTheme.typography.bodyLarge,
-                color = if (done) Dew.InkFaint else Dew.Ink,
-                textDecoration = if (done) TextDecoration.LineThrough else null,
+                color = if (item == null) Dew.InkFaint else Dew.Ink,
                 maxLines = 1,
                 modifier = Modifier
                     .weight(1f)
                     .clip(RoundedCornerShape(6.dp))
                     .clickable(enabled = item != null) {
                         val shown = item ?: return@clickable
-                        val parentId = if (shown.kind == KIND_HABIT) Habits.parentId(shown.id) else shown.id
+                        val parentId = if (shown.kind == KIND_HABIT) {
+                            Habits.parentId(shown.id)
+                        } else shown.id
                         openSubtaskPage(context, parentId, shown.title)
                     }
             )
             Text(
-                "$progress/$target",
+                if (source == "habit") "微习惯" else "任务",
                 style = MaterialTheme.typography.labelLarge,
                 color = Dew.Accent
             )
-            Spacer(Modifier.width(8.dp))
-            Box(
-                Modifier
-                    .clip(Dew.ShapePill)
-                    .background(Dew.Accent.copy(alpha = 0.12f))
-                    .clickable(onClick = onRedraw)
-                    .padding(horizontal = 9.dp, vertical = 3.dp)
-            ) {
-                Text("换", style = MaterialTheme.typography.bodySmall, color = Dew.Accent)
+            if (item != null) {
+                Spacer(Modifier.width(8.dp))
+                Box(
+                    Modifier
+                        .clip(Dew.ShapePill)
+                        .background(Dew.Accent.copy(alpha = 0.12f))
+                        .clickable(onClick = onSwap)
+                        .padding(horizontal = 9.dp, vertical = 3.dp)
+                ) {
+                    Text("换", style = MaterialTheme.typography.bodySmall, color = Dew.Accent)
+                }
             }
-            Spacer(Modifier.width(6.dp))
-            HideChip(onHide = onHide)
-        }
-        Spacer(Modifier.height(6.dp))
-        Box(Modifier.padding(start = 34.dp)) {
-            SegmentBar(total = target, filled = progress, modifier = Modifier.fillMaxWidth())
         }
         val shown = item
-        if (shown != null && !done) {
-            // 只补一行子任务，不再重复一遍任务名
-            SubtaskStrip(context = context, item = shown, onChanged = onRedraw)
+        if (shown != null) {
+            SubtaskList(context = context, item = shown, onChanged = onSubChanged)
         }
     }
 }
 
-/** 给每一行分配一条互不重复的任务/微习惯；已经抽过且还有效的沿用。 */
-private fun assignDraws(context: Context, quests: List<DailyQuest.Quest>): List<DrawnItem?> {
-    val used = HashSet<String>()
-    val result = ArrayList<DrawnItem?>(quests.size)
-    for (quest in quests) {
-        val saved = if (PickedStore.isHidden(context, quest.key)) null
-            else resolveDrawn(context, quest.source, PickedStore.load(context, quest.key))
-        if (saved != null && used.add(keyOf(saved))) {
-            result.add(saved)
-            continue
+/**
+ * 首页 3 条抽取与直接勾选的纯逻辑（Compose 与单测共用）。
+ * 规则：固定 3 槽；优先「1 微习惯 + 2 任务」，来源池空了从另一池补满；
+ * 只抽当日未完成项，勾掉主项后下次 draw 自动补抽。
+ */
+object HomeDraws {
+    private const val SLOT_COUNT = 3
+    private fun key(index: Int) = "goal$index"
+    private fun otherSource(source: String) = if (source == "habit") "task" else "habit"
+
+    @JvmStatic
+    fun draw(context: Context): List<DrawnItem?> {
+        val used = HashSet<String>()
+        val result = ArrayList<DrawnItem?>(SLOT_COUNT)
+        for (i in 0 until SLOT_COUNT) {
+            val preferred = DailyQuest.slotSource(i)
+            val saved = if (PickedStore.isHidden(context, key(i))) null
+                else resolveDrawn(context, preferred, PickedStore.load(context, key(i)))
+            val item = if (saved != null && keyOf(saved) !in used) {
+                saved
+            } else {
+                drawOneExcluding(context, preferred, used)
+                    ?: drawOneExcluding(context, otherSource(preferred), used)
+            }
+            if (item == null) {
+                PickedStore.clear(context, key(i))
+                result.add(null)
+            } else {
+                used.add(keyOf(item))
+                PickedStore.save(context, key(i), item)
+                PickedStore.setHidden(context, key(i), false)
+                result.add(item)
+            }
         }
-        val next = drawOneExcluding(context, quest.source, used)
-        if (next == null) {
-            result.add(null)
-        } else {
-            used.add(keyOf(next))
-            PickedStore.save(context, quest.key, next)
-            PickedStore.setHidden(context, quest.key, false)
-            result.add(next)
+        return result
+    }
+
+    /** 某一行点「换」：排除其他行已占用的，再抽一条。 */
+    @JvmStatic
+    fun redraw(context: Context, index: Int) {
+        val used = HashSet<String>()
+        draw(context).forEachIndexed { i, item ->
+            if (i != index && item != null) used.add(keyOf(item))
         }
+        val preferred = DailyQuest.slotSource(index)
+        val next = drawOneExcluding(context, preferred, used)
+            ?: drawOneExcluding(context, otherSource(preferred), used)
+            ?: return
+        PickedStore.save(context, key(index), next)
+        PickedStore.setHidden(context, key(index), false)
     }
-    return result
-}
 
-/** 某一行点「换」：把其他行已占用的排除掉，再抽一条。 */
-private fun redrawSlot(context: Context, quests: List<DailyQuest.Quest>, index: Int) {
-    val used = HashSet<String>()
-    quests.forEachIndexed { i, quest ->
-        if (i == index) return@forEachIndexed
-        val other = resolveDrawn(context, quest.source, PickedStore.load(context, quest.key)) ?: return@forEachIndexed
-        used.add(keyOf(other))
-    }
-    val quest = quests[index]
-    val next = drawOneExcluding(context, quest.source, used) ?: return
-    PickedStore.save(context, quest.key, next)
-    PickedStore.setHidden(context, quest.key, false)
-}
-
-private fun keyOf(item: DrawnItem): String = item.kind.toString() + ":" + item.id
-
-/** 从池子里抽一条没用过的；都抽完了就返回 null，宁可空着也不重复。 */
-private fun drawOneExcluding(context: Context, source: String, used: Set<String>): DrawnItem? {
-    val pool: List<DrawnItem> = if (source == "habit") {
-        val scheduled = Habits.todayScheduled(context)
-        val list = if (scheduled.isNotEmpty()) scheduled else Habits.all(context)
-        list.map { DrawnItem(KIND_HABIT, it.id, it.title) }
-    } else {
+    /** 首页左侧直接打勾：把抽到的主项写入与任务页/微习惯页相同的完成记录。 */
+    @JvmStatic
+    fun toggleMain(context: Context, item: DrawnItem) {
         val dayStart = GameProgress.dayStart(System.currentTimeMillis())
-        val today = Tasks.today(context).filterNot {
-            ReminderRecord.completedOn(context, ReminderSettings.MODULE_TASK, it.title, dayStart)
+        if (item.kind == KIND_HABIT) {
+            Habits.toggleCompletion(context, item.id, dayStart, true)
+        } else {
+            val task = ReminderSettings.ruleById(context, item.id) ?: return
+            TaskInlineToggle.setMainDone(context, task, dayStart, true)
         }
-        today.map { DrawnItem(KIND_TASK, it.id, it.title.ifBlank { "未命名任务" }) }
     }
-    val free = pool.filter { keyOf(it) !in used }
-    if (free.isEmpty()) return null
-    return free.random()
+
+    private fun keyOf(item: DrawnItem): String = item.kind.toString() + ":" + item.id
+
+    /** 把存下来的那条对回最新数据；已删掉或今天已完成就返回 null，触发补抽。 */
+    private fun resolveDrawn(context: Context, preferred: String, picked: DrawnItem?): DrawnItem? {
+        val item = picked ?: return null
+        val dayStart = GameProgress.dayStart(System.currentTimeMillis())
+        return if (preferred == "habit") {
+            if (item.kind != KIND_HABIT) return null
+            val habit = Habits.all(context).firstOrNull { it.id == item.id } ?: return null
+            if (Habits.isCompletedToday(context, habit.id, dayStart)) return null
+            DrawnItem(KIND_HABIT, habit.id, habit.title)
+        } else {
+            if (item.kind != KIND_TASK) return null
+            val task = ReminderSettings.ruleById(context, item.id) ?: return null
+            if (ReminderRecord.completedOn(context, ReminderSettings.MODULE_TASK,
+                            task.title, dayStart)) return null
+            DrawnItem(KIND_TASK, task.id, task.title.ifBlank { "未命名任务" })
+        }
+    }
+
+    /** 只从当日未完成的池子里抽，且避开已占用的条目；都抽完了返回 null。 */
+    private fun drawOneExcluding(context: Context, source: String, used: Set<String>): DrawnItem? {
+        val dayStart = GameProgress.dayStart(System.currentTimeMillis())
+        val pool: List<DrawnItem> = if (source == "habit") {
+            DailyQuest.todayHabits(context)
+                .filter { !Habits.isCompletedToday(context, it.id, dayStart) }
+                .map { DrawnItem(KIND_HABIT, it.id, it.title) }
+        } else {
+            Tasks.today(context)
+                .filterNot {
+                    ReminderRecord.completedOn(context, ReminderSettings.MODULE_TASK,
+                        it.title, dayStart)
+                }
+                .map { DrawnItem(KIND_TASK, it.id, it.title.ifBlank { "未命名任务" }) }
+        }
+        return pool.filter { keyOf(it) !in used }.randomOrNull()
+    }
 }
 
-/** 主任务下面那一条横向子任务：跟任务页一样横着滑，点一下勾掉。 */
+/** 主任务下面纵向逐条列出小任务，每条都能在首页直接勾。 */
 @Composable
-private fun SubtaskStrip(context: Context, item: DrawnItem, onChanged: () -> Unit) {
+private fun SubtaskList(context: Context, item: DrawnItem, onChanged: () -> Unit) {
     val parentId = if (item.kind == KIND_HABIT) Habits.parentId(item.id) else item.id
     val dayStart = GameProgress.dayStart(System.currentTimeMillis())
     val subs = remember(item.id, item.kind) { Subtasks.of(context, parentId) }
     if (subs.isEmpty()) return
-    Box(Modifier.padding(start = 34.dp, top = 6.dp)) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(10.dp))
-                .background(Dew.Surface.copy(alpha = 0.55f))
-                .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 8.dp, vertical = 5.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            subs.forEachIndexed { index, sub ->
-                val subDone = Subtasks.doneToday(context, parentId, sub.title, dayStart)
-                Row(
-                    Modifier
-                        .clip(RoundedCornerShape(6.dp))
-                        .clickable {
-                            Subtasks.toggle(context, parentId, sub.title, !subDone, dayStart)
-                            onChanged()
-                        }
-                        .padding(horizontal = 3.dp, vertical = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    SubCheck(done = subDone)
-                    Spacer(Modifier.width(5.dp))
-                    Text(
-                        sub.title,
-                        style = MaterialTheme.typography.bodySmall.copy(
-                            fontSize = 13.sp,
-                            lineHeight = 18.sp
-                        ),
-                        color = if (subDone) Dew.InkFaint else Dew.Ink,
-                        textDecoration = if (subDone) TextDecoration.LineThrough else null
-                    )
-                }
-                if (index != subs.lastIndex) {
-                    Text(
-                        "→",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Dew.InkFaint,
-                        modifier = Modifier.padding(horizontal = 6.dp)
-                    )
-                }
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(start = 34.dp, top = 8.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(Dew.Surface.copy(alpha = 0.55f))
+            .padding(horizontal = 10.dp, vertical = 5.dp)
+    ) {
+        subs.forEach { sub ->
+            val subDone = Subtasks.doneToday(context, parentId, sub.title, dayStart)
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(6.dp))
+                    .clickable {
+                        Subtasks.toggle(context, parentId, sub.title, !subDone, dayStart)
+                        onChanged()
+                    }
+                    .padding(vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                SubCheck(done = subDone)
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    sub.title,
+                    style = MaterialTheme.typography.bodySmall.copy(
+                        fontSize = 13.sp,
+                        lineHeight = 18.sp
+                    ),
+                    color = if (subDone) Dew.InkFaint else Dew.Ink,
+                    textDecoration = if (subDone) TextDecoration.LineThrough else null
+                )
             }
         }
-    }
-}
-
-/** 把存下来的那条对回最新的数据；删掉了就返回 null。 */
-private fun resolveDrawn(context: Context, source: String, picked: DrawnItem?): DrawnItem? {
-    val item = picked ?: return null
-    return if (source == "habit") {
-        val habit = Habits.all(context).firstOrNull { it.id == item.id } ?: return null
-        DrawnItem(KIND_HABIT, habit.id, habit.title)
-    } else {
-        val task = ReminderSettings.ruleById(context, item.id) ?: return null
-        // 今天已经勾掉了就换下一条，别让主人盯着一条做完的
-        val dayStart = GameProgress.dayStart(System.currentTimeMillis())
-        if (ReminderRecord.completedOn(context, ReminderSettings.MODULE_TASK, task.title, dayStart)) {
-            return null
-        }
-        DrawnItem(KIND_TASK, task.id, task.title.ifBlank { "未命名任务" })
     }
 }
 
@@ -682,7 +684,7 @@ private const val KIND_HABIT = 0
 private const val KIND_TASK = 1
 
 /** 抽到的那一条：kind 区分微习惯 / 任务，id 用来回查最新数据。 */
-private data class DrawnItem(val kind: Int, val id: Int, val title: String)
+data class DrawnItem(val kind: Int, val id: Int, val title: String)
 
 /** 抽到的条目要在离开首页后还在，所以落进 SharedPreferences，而不是只放 Compose state。 */
 private object PickedStore {
@@ -1323,30 +1325,16 @@ private fun SelfContainedQuest(
     var tick by remember { mutableIntStateOf(0) }
     DailyQuest.ensureDay(context)
 
-    val habitDone = remember(tick) { DailyQuest.habitCount(context) }
-    val taskDone = remember(tick) { DailyQuest.taskCount(context) }
+    val totalDone = remember(tick) { DailyQuest.todayCompleted(context) }
+    val totalTarget = remember(tick) { DailyQuest.todayTotal(context) }
     val streak = remember(tick) { GameProgress.getGlobalStreak(context) }
     val level = remember(tick) { DailyQuest.level(context) }
     val expProgress = remember(tick) { DailyQuest.levelProgress(context) }
     val bonusReady = remember(tick) { DailyQuest.bonusAvailable(context) }
-    val totalTarget = remember(tick) {
-        val dayStart = GameProgress.dayStart(System.currentTimeMillis())
-        val tasks = Tasks.today(context).count {
-            !ReminderRecord.completedOn(context, ReminderSettings.MODULE_TASK, it.title, dayStart)
-        }
-        val habits = Habits.todayScheduled(context)
-        (tasks + if (habits.isNotEmpty()) habits.size else Habits.all(context).size)
-            .coerceAtLeast(1)
-    }
-
-    val quests = remember(tick) { DailyQuest.quests(context) }
 
     QuestCard(
         context = context,
-        quests = quests,
-        habitDone = habitDone,
-        taskDone = taskDone,
-        totalDone = habitDone + taskDone,
+        totalDone = totalDone,
         totalTarget = totalTarget,
         streak = streak,
         level = level,
@@ -1356,7 +1344,6 @@ private fun SelfContainedQuest(
         onRefresh = {
             tick++
             onRefresh()
-        },
-        onOpenTasks = onJump
+        }
     )
 }

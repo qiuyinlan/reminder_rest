@@ -268,27 +268,6 @@ public final class SettingsActivity extends Activity {
         gameSwitch.setOnCheckedChangeListener((button, checked) -> GameSettings.setEnabled(this, checked));
         gameCard.addView(gameSwitch);
 
-        LinearLayout goalCard = new LinearLayout(this);
-        goalCard.setGravity(Gravity.CENTER_VERTICAL);
-        goalCard.setPadding(dp(15), dp(15), dp(14), dp(15));
-        goalCard.setBackground(round(Color.WHITE, 17));
-        goalCard.setElevation(dp(1));
-        goalCard.setContentDescription("今日三件事：设置任务和微习惯的目标数量");
-        goalCard.setOnClickListener(v -> showDailyGoals());
-
-
-        LinearLayout goalCopy = new LinearLayout(this);
-        goalCopy.setOrientation(LinearLayout.VERTICAL);
-        goalCopy.addView(text("今日三件事", 16, INK, true));
-        TextView goalDetail = text("设置今天要完成几个任务、几个微习惯", 12, MUTED, false);
-        goalDetail.setPadding(0, dp(5), 0, 0);
-        goalCopy.addView(goalDetail);
-        goalCard.addView(goalCopy, new LinearLayout.LayoutParams(0, -2, 1));
-
-        TextView goalArrow = text("›", 25, GREEN, false);
-        goalArrow.setGravity(Gravity.CENTER);
-        goalCard.addView(goalArrow, new LinearLayout.LayoutParams(dp(24), dp(40)));
-
         LinearLayout settingCard = new LinearLayout(this);
         settingCard.setGravity(Gravity.CENTER_VERTICAL);
         settingCard.setPadding(dp(15), dp(15), dp(14), dp(15));
@@ -448,7 +427,7 @@ public final class SettingsActivity extends Activity {
 
         addSettingsGroup("提醒与权限", settingCard, lockCard, bubbleCard, permCard, diagnostics);
         addUsageSection();
-        addSettingsGroup("任务与记录", goalCard, gameCard, soundCard, reviewCard, waterCard);
+        addSettingsGroup("任务与记录", gameCard, soundCard, reviewCard, waterCard);
         addSettingsGroup("外观", appearanceCard, preview);
         addSettingsGroup("个人与应用", profileCard, membership, update, intro);
         addSettingsGroup("数据与备份", exportCard, importCard, crashCard);
@@ -787,89 +766,6 @@ public final class SettingsActivity extends Activity {
         shape.setCornerRadius(dp(radius));
         shape.setStroke(dp(1), UiPalette.BORDER);
         return shape;
-    }
-
-    private void showDailyGoals() {
-        final String[] sources = new String[3];
-        final int[] targets = new int[3];
-        for (int i = 0; i < 3; i++) {
-            sources[i] = DailyQuest.goalSource(this, i);
-            targets[i] = DailyQuest.goalTarget(this, i);
-        }
-
-        LinearLayout form = new LinearLayout(this);
-        form.setOrientation(LinearLayout.VERTICAL);
-        form.setPadding(dp(20), dp(4), dp(20), dp(4));
-
-        final TextView[] sourceChips = new TextView[3];
-        final TextView[] targetChips = new TextView[3];
-        for (int i = 0; i < 3; i++) {
-            final int index = i;
-            LinearLayout row = new LinearLayout(this);
-            row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setPadding(0, dp(9), 0, dp(9));
-
-            TextView label = text("第 " + (i + 1) + " 件", 14, INK, true);
-            row.addView(label, new LinearLayout.LayoutParams(0, -2, 1f));
-
-            final TextView sourceChip = text(goalSourceLabel(sources[i]), 12,
-                    UiPalette.ACCENT, true);
-            sourceChip.setGravity(Gravity.CENTER);
-            sourceChip.setPadding(dp(11), dp(6), dp(11), dp(6));
-            sourceChip.setBackground(round(MINT_PALE, 12));
-            sourceChip.setOnClickListener(v -> {
-                sources[index] = "habit".equals(sources[index]) ? "task" : "habit";
-                sourceChip.setText(goalSourceLabel(sources[index]));
-                targetChips[index].setText(goalTargetLabel(targets[index], sources[index]));
-            });
-            row.addView(sourceChip);
-            sourceChips[i] = sourceChip;
-
-            final TextView targetChip = text(goalTargetLabel(targets[i], sources[i]), 12,
-                    UiPalette.INK, true);
-            targetChip.setGravity(Gravity.CENTER);
-            targetChip.setPadding(dp(11), dp(6), dp(11), dp(6));
-            targetChip.setBackground(round(UiPalette.PALE, 12));
-            targetChip.setOnClickListener(v -> {
-                String[] labels = new String[20];
-                for (int n = 0; n < labels.length; n++) labels[n] = String.valueOf(n + 1) + " 个";
-                FormKit.options(this, "第 " + (index + 1) + " 件完成几个",
-                        labels, -1, picked -> {
-                            targets[index] = picked + 1;
-                            targetChip.setText(goalTargetLabel(targets[index], sources[index]));
-                        });
-            });
-            LinearLayout.LayoutParams targetParams = new LinearLayout.LayoutParams(-2, -2);
-            targetParams.leftMargin = dp(8);
-            row.addView(targetChip, targetParams);
-            targetChips[i] = targetChip;
-
-            form.addView(row, new LinearLayout.LayoutParams(-1, -2));
-        }
-
-        final AlertDialog dialog = new AlertDialog.Builder(this)
-                .setTitle("今日三件事")
-                .setView(form)
-                .setNegativeButton("取消", null)
-                .setPositiveButton("保存", null)
-                .create();
-        dialog.setOnShowListener(ignored ->
-                dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
-                    for (int i = 0; i < 3; i++) {
-                        DailyQuest.setGoal(this, i, sources[i], targets[i]);
-                    }
-                    dialog.dismiss();
-                    Toast.makeText(this, "今日目标已更新", Toast.LENGTH_SHORT).show();
-                }));
-        FormKit.showStyled(this, dialog);
-    }
-
-    private String goalSourceLabel(String source) {
-        return "habit".equals(source) ? "微习惯" : "任务";
-    }
-
-    private String goalTargetLabel(int target, String source) {
-        return target + ("habit".equals(source) ? " 个" : " 项");
     }
 
     private int dp(int value) {

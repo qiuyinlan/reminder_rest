@@ -13,8 +13,8 @@ import java.util.Locale;
  * 每日任务 + 冲刺模式 + 经验体系。
  *
  * 设计要点：
- * - 每天 3 个小任务，跨天自动归零（只重置当日状态，累计经验和双倍次数保留）
- * - 3 个全完成：+40 经验、+3 次双倍、解锁冲刺模式
+ * - 首页固定抽 3 条（默认 1 微习惯 + 2 任务），跨天自动归零（只重置当日状态，累计经验和双倍次数保留）
+ * - 当日所有微习惯 + 任务全部完成：+40 经验、+3 次双倍、解锁冲刺模式
  * - 冲刺模式 5 阶段（今日完成 4/7/10/14/19 次），逐级解锁，每阶段给经验和双倍
  * - 冲刺开启后每次学习消耗 1 次双倍，经验翻倍
  * - 连续学习每满 7 天发金宝箱；累计每满 10 次发铜宝箱
@@ -33,10 +33,6 @@ final class DailyQuest {
     private static final String K_DAY = "day";
     private static final String K_BONUS_CLAIMED = "bonus_claimed";
     private static final String K_SPRINT_STAGE = "sprint_stage";
-    private static final String[] K_GOAL_SRC = {"goal_src_0", "goal_src_1", "goal_src_2"};
-    private static final String[] K_GOAL_TARGET = {"goal_target_0", "goal_target_1", "goal_target_2"};
-    private static final String[] DEFAULT_GOAL_SRC = {"habit", "task", "task"};
-    private static final int[] DEFAULT_GOAL_TARGET = {2, 1, 2};
 
     /** 每次学习的基础经验 */
     static final int EXP_PER_ACTION = 10;
@@ -72,7 +68,10 @@ final class DailyQuest {
         }
     }
 
-    // ---------------- 每日三个任务 ----------------
+    // ---------------- 首页固定三条 + 全量完成判定 ----------------
+
+    /** 首页固定展示 3 条：第 1 条优先微习惯，后 2 条优先任务。 */
+    static final int HOME_SLOTS = 3;
 
     static final class Quest {
         final String key;
@@ -90,41 +89,25 @@ final class DailyQuest {
         }
     }
 
-    /** 今日三件事：默认还是习惯 2、任务 1、任务 2，但可以在设置里改来源和数量。 */
+    static String slotSource(int index) {
+        return index == 0 ? "habit" : "task";
+    }
+
+    /** 固定的 3 个展示槽位，不再由用户设置「几个微习惯 + 几个任务」的目标。 */
     static List<Quest> quests(Context context) {
         List<Quest> list = new ArrayList<>();
-        for (int i = 0; i < 3; i++) {
-            String source = goalSource(context, i);
-            int target = goalTarget(context, i);
-            boolean habit = "habit".equals(source);
-            // 别再写「完成 N 个微习惯 / N 项任务」那种字数式目标：
-            // 首页直接显示抽到的那条，这里的 title 只用于总结和统计。
-            String title = habit ? "微习惯 · " + target + " 个" : "任务 · " + target + " 项";
-            String icon = habit ? "📖" : (target <= 1 ? "📚" : "🃏");
-            list.add(new Quest("goal" + i, icon, title, source, target));
+        for (int i = 0; i < HOME_SLOTS; i++) {
+            boolean habit = "habit".equals(slotSource(i));
+            list.add(new Quest("goal" + i, habit ? "📖" : "📚",
+                    habit ? "微习惯" : "任务", habit ? "habit" : "task", 1));
         }
         return list;
     }
 
-    static String goalSource(Context context, int index) {
-        if (index < 0 || index > 2) return "task";
-        String value = prefs(context).getString(K_GOAL_SRC[index], DEFAULT_GOAL_SRC[index]);
-        return "habit".equals(value) ? "habit" : "task";
-    }
-
-    static int goalTarget(Context context, int index) {
-        if (index < 0 || index > 2) return 1;
-        return Math.max(1, Math.min(20, prefs(context).getInt(K_GOAL_TARGET[index],
-                DEFAULT_GOAL_TARGET[index])));
-    }
-
-    static void setGoal(Context context, int index, String source, int target) {
-        if (index < 0 || index > 2) return;
-        String value = "habit".equals(source) ? "habit" : "task";
-        prefs(context).edit()
-                .putString(K_GOAL_SRC[index], value)
-                .putInt(K_GOAL_TARGET[index], Math.max(1, Math.min(20, target)))
-                .apply();
+    /** 今日应做的微习惯：优先当天计划的，没有计划时取全部。 */
+    static List<Habits.Habit> todayHabits(Context context) {
+        List<Habits.Habit> scheduled = Habits.todayScheduled(context);
+        return scheduled.isEmpty() ? Habits.all(context) : scheduled;
     }
 
     /** 今日已完成的微习惯个数。 */
@@ -144,24 +127,33 @@ final class DailyQuest {
         return sum;
     }
 
-    static int questProgress(Context context, Quest quest) {
-        return "habit".equals(quest.source) ? habitCount(context) : taskCount(context);
+    /** 今日应做的总项数（微习惯 + 任务）。 */
+    static int todayTotal(Context context) {
+        return todayHabits(context).size() + Tasks.today(context).size();
     }
 
-    static boolean questDone(Context context, Quest quest) {
-        return questProgress(context, quest) >= quest.target;
-    }
-
-    static int doneQuestCount(Context context) {
+    /** 今日已完成项数（每项算 1，用于首页进度条与完成判定）。 */
+    static int todayCompleted(Context context) {
+        long dayStart = GameProgress.dayStart(System.currentTimeMillis());
         int done = 0;
-        for (Quest q : quests(context)) {
-            if (questDone(context, q)) done++;
+        for (Habits.Habit habit : todayHabits(context)) {
+            if (Habits.isCompletedToday(context, habit.id, dayStart)) done++;
+        }
+        for (ReminderSettings.Rule task : Tasks.today(context)) {
+            if (ReminderRecord.completedOn(context, ReminderSettings.MODULE_TASK,
+                    task.title, dayStart)) done++;
         }
         return done;
     }
 
+    /** 当日所有微习惯 + 所有任务全部完成，才出现今日完成标志。 */
+    static boolean allTodayDone(Context context) {
+        int total = todayTotal(context);
+        return total > 0 && todayCompleted(context) >= total;
+    }
+
     static boolean allQuestsDone(Context context) {
-        return doneQuestCount(context) >= quests(context).size();
+        return allTodayDone(context);
     }
 
     /** 今日总完成次数（任务 + 习惯），冲刺模式用它算阶段。 */

@@ -55,8 +55,9 @@ public class CompanionPresentationTest {
     @Test public void settingsGroupsKeepTheMainEntries() {
         try (org.robolectric.android.controller.ActivityController<? extends Activity> controller = Robolectric.buildActivity(SettingsActivity.class)) {
             View root = controller.create().get().findViewById(android.R.id.content);
+            // 「今日三件事」自设目标数量入口已废除，首页改为固定 3 条自动抽取
             for (String label : new String[]{"息屏提醒", "提醒权限检查", "任务与记录",
-                    "今日三件事", "会员与账号", "全部数据备份", "恢复全部数据"}) {
+                    "会员与账号", "全部数据备份", "恢复全部数据"}) {
                 assertNotNull(label, find(root, label::equals));
             }
         }
