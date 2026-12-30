@@ -1,7 +1,7 @@
 {
-    "versionCode": 333,
-    "versionName": "0.3.0-beta322",
-    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta322/rest-bean.apk",
-    "sha256": "6f30163891363835148a05376d881e025b37e8d0a52acc4f5db7d57d9aa43386",
-    "notes": "首页改为固定展示 3 条，废除自设目标数量，全量完成才出完成标志。"
+    "versionCode": 334,
+    "versionName": "0.3.0-beta323",
+    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta323/rest-bean.apk",
+    "sha256": "450a82dbcf747496f318637227f58fdfcf0f8146a46a617c894549c7d8d902f9",
+    "notes": "新增通知提醒方式与红/黑红包悬浮窗经验机制。"
 }
