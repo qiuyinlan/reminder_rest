@@ -1206,7 +1206,7 @@ public final class TaskActivity extends Activity {
         final boolean otherOn = showOtherDates();
         final boolean autoColors = TaskCategories.autoColors(this);
         String[] labels = {
-                LockScreenCardService.isEnabled(this) ? "锁屏任务卡 · 已开" : "锁屏任务卡 · 已关",
+                "提醒方式 · " + TaskReminderMode.label(this),
                 "预览锁屏任务卡",
                 overviewOn ? "总览提醒 · 已开" : "总览提醒 · 已关",
                 "总览提醒设置",
@@ -1217,7 +1217,7 @@ public final class TaskActivity extends Activity {
                 "复制今天任务情况",
                 "清空全部任务"};
         FormKit.options(this, null, labels, 9, which -> {
-            if (which == 0) toggleLockScreenCard();
+            if (which == 0) showReminderModeDialog();
             else if (which == 1) LockScreenCardService.preview(this);
             else if (which == 2) setOverviewEnabled(!overviewOn);
             else if (which == 3) showOverviewEditor();
@@ -1339,6 +1339,30 @@ public final class TaskActivity extends Activity {
                     "今日任务", sb.toString().trim()));
         }
         Toast.makeText(this, "已复制今天任务情况", Toast.LENGTH_SHORT).show();
+    }
+
+    /** 任务定时提醒方式二选一：锁屏任务卡 / 通知提醒（沿用原定时规则，只换呈现形式）。 */
+    private void showReminderModeDialog() {
+        String[] modes = {"锁屏任务卡 · 到点弹任务页", "通知提醒 · 随机问一条未完成任务"};
+        int current = TaskReminderMode.isNotification(this) ? 1 : 0;
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle("提醒方式")
+                .setSingleChoiceItems(modes, current, (d, which) -> {
+                    d.dismiss();
+                    if (which == 1) {
+                        TaskReminderMode.apply(this, TaskReminderMode.NOTIFICATION);
+                        Toast.makeText(this, "已改为通知提醒：到点随机抽一条未完成任务问你",
+                                Toast.LENGTH_LONG).show();
+                    } else {
+                        TaskReminderMode.apply(this, TaskReminderMode.LOCK_CARD);
+                        Toast.makeText(this, "已改为锁屏任务卡：到点弹任务页",
+                                Toast.LENGTH_LONG).show();
+                    }
+                    reload();
+                })
+                .setNegativeButton("取消", null)
+                .create();
+        FormKit.showStyled(this, dialog);
     }
 
     /** 锁屏任务卡开关：靠全屏通知拉起卡片页。 */
@@ -2389,6 +2413,26 @@ public final class TaskActivity extends Activity {
         form.setOrientation(LinearLayout.VERTICAL);
         form.setPadding(dp(18), dp(10), dp(18), dp(4));
 
+        form.addView(FormKit.editorLabel(this, "提醒方式", true));
+        final String[] chosenMode = {TaskReminderMode.get(this)};
+        LinearLayout modeRow = FormKit.segmentGroup(this);
+        String[] modeLabels = {"锁屏任务卡", "通知提醒"};
+        String[] modeValues = {TaskReminderMode.LOCK_CARD, TaskReminderMode.NOTIFICATION};
+        final TextView[] modeChips = new TextView[2];
+        for (int i = 0; i < 2; i++) {
+            final String value = modeValues[i];
+            TextView chip = FormKit.segmentOption(this, modeLabels[i], value.equals(chosenMode[0]));
+            chip.setOnClickListener(v -> {
+                chosenMode[0] = value;
+                for (int j = 0; j < 2; j++) {
+                    FormKit.setSegmentSelected(modeChips[j], modeValues[j].equals(chosenMode[0]));
+                }
+            });
+            modeChips[i] = chip;
+            modeRow.addView(chip, new LinearLayout.LayoutParams(0, dp(40), 1f));
+        }
+        form.addView(modeRow);
+
         LinearLayout timeRow = new LinearLayout(this);
         timeRow.setOrientation(LinearLayout.HORIZONTAL);
         final LinearLayout startField = FormKit.timeField(this, "开始", clockText(window[0]));
@@ -2468,6 +2512,7 @@ public final class TaskActivity extends Activity {
                     start, end, Math.max(60, picked * 60), 9999, true, true)
                     .withModule(ReminderSettings.MODULE_TASK_ALL);
             ReminderSettings.upsertRule(this, rule);
+            TaskReminderMode.apply(this, chosenMode[0]);
             dialog.dismiss();
             reload();
             Toast.makeText(this, "已保存 " + clockText(start) + "-" + clockText(end)
@@ -2478,6 +2523,7 @@ public final class TaskActivity extends Activity {
     }
 
     private void warnIfCannotPop() {
+        if (TaskReminderMode.isNotification(this)) return;
         if (android.os.Build.VERSION.SDK_INT < 23
                 || android.provider.Settings.canDrawOverlays(this)) return;
         new AlertDialog.Builder(this)

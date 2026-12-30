@@ -335,4 +335,12 @@ final class DailyQuest {
         }
         return rewards;
     }
+
+    /** 红包悬浮窗等外部激励直接加经验：不累计学习次数，不影响宝箱/冲刺门槛。 */
+    static int addExternalExp(Context context, int amount) {
+        if (amount == 0) return exp(context);
+        int next = Math.max(0, exp(context) + amount);
+        prefs(context).edit().putInt(K_EXP, next).apply();
+        return next;
+    }
 }

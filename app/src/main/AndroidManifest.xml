@@ -124,6 +124,7 @@
         <activity android:name=".MembershipActivity" android:exported="false" android:screenOrientation="portrait" />
         <activity android:name=".RecordsActivity" android:exported="false" android:screenOrientation="portrait" />
         <activity android:name=".ItemsActivity" android:exported="false" android:screenOrientation="portrait" />
+        <activity android:name=".RedPacketSettingsActivity" android:exported="false" android:screenOrientation="portrait" />
         <activity android:name=".CompanionLandingActivity" android:exported="false" android:screenOrientation="portrait" />
         <activity
             android:name=".CompanionActivity"
@@ -182,6 +183,14 @@
                 android:value="lock_screen_task_card" />
         </service>
         <service
+            android:name=".RedPacketBubbleService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="red_packet_overlay" />
+        </service>
+        <service
             android:name=".CompanionAudioService"
             android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
@@ -205,6 +214,11 @@
         <receiver android:name=".LockCardActionReceiver" android:exported="false">
             <intent-filter>
                 <action android:name="io.iftech.healthreminder.action.LOCK_CARD_TOGGLE" />
+            </intent-filter>
+        </receiver>
+        <receiver android:name=".TaskReminderActionReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="io.iftech.healthreminder.action.TASK_REMINDER_DONE" />
             </intent-filter>
         </receiver>
         <receiver android:name=".ScreenUnlockReceiver" android:enabled="true" android:exported="true">

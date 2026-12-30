@@ -18,9 +18,12 @@ public final class BootReceiver extends BroadcastReceiver {
         }
         AppWatchService.refreshSleep();
         ReminderScheduler.refreshSchedulesForClockChange(context);
-        // 开机/更新后把锁屏任务卡恢复起来（用户开过才会启动）
-        if (LockScreenCardService.isEnabled(context)) {
+        // 开机/更新后把锁屏任务卡恢复起来（用户开过、且没切到通知提醒时才启动）
+        if (LockScreenCardService.isEnabled(context) && !TaskReminderMode.isNotification(context)) {
             LockScreenCardService.start(context);
+        }
+        if (RedPacketStore.isEnabled(context)) {
+            RedPacketBubbleService.sync(context);
         }
     }
 }

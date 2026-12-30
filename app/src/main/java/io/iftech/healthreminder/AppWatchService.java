@@ -41,7 +41,12 @@ public final class AppWatchService extends AccessibilityService {
     };
     private final BroadcastReceiver screen = new BroadcastReceiver() {
         @Override public void onReceive(Context c, Intent i) {
-            if (Intent.ACTION_SCREEN_OFF.equals(i.getAction())) foreground = null;
+            if (Intent.ACTION_SCREEN_OFF.equals(i.getAction())) {
+                foreground = null;
+                RedPacketStore.onScreenOff(c, System.currentTimeMillis());
+            } else if (Intent.ACTION_SCREEN_ON.equals(i.getAction())) {
+                RedPacketStore.onScreenOn(c, System.currentTimeMillis());
+            }
             refreshSleep();
         }
     };
@@ -153,6 +158,10 @@ public final class AppWatchService extends AccessibilityService {
         foreground = packageName;
         foregroundGeneration++;
         refreshSleep();
+        if (RedPacketStore.isEnabled(this)) {
+            RedPacketStore.onForeground(this, packageName, System.currentTimeMillis());
+            RedPacketBubbleService.sync(this);
+        }
         if (SleepMode.blocking(this) || RestMode.blocking(this) || focus || !interactive()) {
             lastBlocked = null;
             return;

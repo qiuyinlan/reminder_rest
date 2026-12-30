@@ -425,7 +425,22 @@ public final class SettingsActivity extends Activity {
                 "通知、精确闹钟、全屏、悬浮窗、电池逐项检查",
                 () -> startActivity(new Intent(this, PermissionCheckActivity.class))));
 
-        addSettingsGroup("提醒与权限", settingCard, lockCard, bubbleCard, permCard, diagnostics);
+        LinearLayout redPacketCard = new LinearLayout(this);
+        redPacketCard.setGravity(Gravity.CENTER_VERTICAL);
+        redPacketCard.setPadding(dp(16), dp(12), dp(16), dp(12));
+        redPacketCard.setBackground(round(Color.WHITE, 14));
+        redPacketCard.setOnClickListener(v ->
+                startActivity(new Intent(this, RedPacketSettingsActivity.class)));
+        LinearLayout redPacketCopy = new LinearLayout(this);
+        redPacketCopy.setOrientation(LinearLayout.VERTICAL);
+        redPacketCopy.addView(text("红包悬浮窗", 15, INK, true));
+        redPacketCopy.addView(text(RedPacketStore.isEnabled(this)
+                ? "已开启 · 正向攒经验 / 负向扣余额"
+                : "正向红红包攒经验，负向黑红包扣余额", 12, MUTED, false));
+        redPacketCard.addView(redPacketCopy, new LinearLayout.LayoutParams(0, -2, 1));
+        redPacketCard.addView(text("›", 23, GREEN, false));
+
+        addSettingsGroup("提醒与权限", settingCard, lockCard, bubbleCard, redPacketCard, permCard, diagnostics);
         addUsageSection();
         addSettingsGroup("任务与记录", gameCard, soundCard, reviewCard, waterCard);
         addSettingsGroup("外观", appearanceCard, preview);
@@ -667,13 +682,14 @@ public final class SettingsActivity extends Activity {
     /** 锁屏任务卡的状态文案。 */
     private void updateLockScreenCardDetail() {
         if (lockScreenDetail == null) return;
+        String mode = "提醒方式：" + TaskReminderMode.label(this);
         if (!LockScreenCardService.isEnabled(this)) {
-            lockScreenDetail.setText("锁屏亮起时浮出今天的清单，长按预览");
+            lockScreenDetail.setText(mode + " · 锁屏亮起时浮出清单，长按预览");
             return;
         }
         String fullScreen = LockScreenCardService.canUseFullScreen(this) ? "全屏通知可用" : "缺全屏通知权限";
         String running = LockScreenCardService.RUNNING ? "服务运行中" : "服务未运行";
-        lockScreenDetail.setText("已开启 · " + running + " · " + fullScreen);
+        lockScreenDetail.setText(mode + " · " + running + " · " + fullScreen);
     }
 
     /** vivo / iQOO 的锁屏浮层还差一个厂商开关，开完提示用户去哪里点。 */
@@ -739,6 +755,7 @@ public final class SettingsActivity extends Activity {
             return;
         }
         LockCardNotification.cancel(this);
+        TaskReminderMode.set(this, TaskReminderMode.LOCK_CARD);
         LockScreenCardService.setEnabled(this, true);
         updateLockScreenCardDetail();
         showLockScreenGuide();

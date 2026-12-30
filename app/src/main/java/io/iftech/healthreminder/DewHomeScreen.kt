@@ -478,13 +478,21 @@ object HomeDraws {
     /** 某一行点「换」：排除其他行已占用的，再抽一条。 */
     @JvmStatic
     fun redraw(context: Context, index: Int) {
+        val snapshot = draw(context)
+        val current = snapshot[index]
         val used = HashSet<String>()
-        draw(context).forEachIndexed { i, item ->
+        snapshot.forEachIndexed { i, item ->
             if (i != index && item != null) used.add(keyOf(item))
         }
         val preferred = DailyQuest.slotSource(index)
+        // 「换一个」尽量换掉当前这条；只有实在没别的候选时才允许留在原地
+        val currentKey = current?.let { keyOf(it) }
+        if (currentKey != null) used.add(currentKey)
+        val fallbackUsed = if (currentKey != null) used - currentKey else used
         val next = drawOneExcluding(context, preferred, used)
             ?: drawOneExcluding(context, otherSource(preferred), used)
+            ?: drawOneExcluding(context, preferred, fallbackUsed)
+            ?: drawOneExcluding(context, otherSource(preferred), fallbackUsed)
             ?: return
         PickedStore.save(context, key(index), next)
         PickedStore.setHidden(context, key(index), false)
@@ -704,11 +712,11 @@ private object PickedStore {
     fun save(context: Context, key: String, item: DrawnItem) {
         prefs(context).edit()
             .putString(key, "${item.kind}|${item.id}|${item.title}")
-            .apply()
+            .commit()
     }
 
     fun clear(context: Context, key: String) {
-        prefs(context).edit().remove(key).apply()
+        prefs(context).edit().remove(key).commit()
     }
 
     /** 这一行今天被主人「隐藏」了没有。 */
@@ -716,7 +724,7 @@ private object PickedStore {
         prefs(context).getBoolean("hidden_" + key, false)
 
     fun setHidden(context: Context, key: String, hidden: Boolean) {
-        prefs(context).edit().putBoolean("hidden_" + key, hidden).apply()
+        prefs(context).edit().putBoolean("hidden_" + key, hidden).commit()
     }
 
     /** 首页「今日任务」抽到的那条任务 id，-1 表示没有。 */

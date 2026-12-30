@@ -226,6 +226,10 @@ public final class ReminderReceiver extends BroadcastReceiver {
             scheduleNextSafely(context, ruleId);
             return;
         }
+        if (currentRule.isTaskAllModule() && TaskReminderMode.isNotification(context)) {
+            postTaskPromptNotification(context);
+            return;
+        }
         // 闹钟里带的标题可能来自很早以前的规则（删除后 id 被回收/单次闹钟残留），
         // 以当前规则为准，避免弹出已经删掉的任务名。
         if (action != null && !action.equals(currentRule.title)) {
@@ -356,6 +360,52 @@ public final class ReminderReceiver extends BroadcastReceiver {
             Log.i(TAG, "notificationPosted channel=" + channelId + " fullScreen=true");
         } else {
             Log.w(TAG, "notificationSkipped permissionDenied");
+        }
+    }
+
+    /** 通知提醒模式：随机抽一条当日未完成任务，发普通状态栏通知，不弹锁屏全屏卡。 */
+    private static void postTaskPromptNotification(Context context) {
+        long dayStart = ReminderRecord.dayStart(System.currentTimeMillis());
+        TaskReminderPrompt.Pick pick = TaskReminderPrompt.randomPending(
+                context, dayStart, new java.util.Random());
+        if (pick == null) {
+            ReminderDebug.note(context, "通知提醒跳过：今天没有未完成任务");
+            Log.i(TAG, "task prompt skipped: no pending tasks");
+            return;
+        }
+        String body = TaskReminderPrompt.message(pick.title);
+        String channelId = "task_prompt_v1";
+        createNotificationChannel(context, channelId, "任务通知提醒", false, false, false, null);
+        Intent open = new Intent(context, TaskActivity.class)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        PendingIntent content = PendingIntent.getActivity(context, 7310, open,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        Intent doneIntent = new Intent(context, TaskReminderActionReceiver.class)
+                .setAction(TaskReminderActionReceiver.ACTION_DONE)
+                .putExtra("task_id", pick.taskId);
+        PendingIntent donePending = PendingIntent.getBroadcast(context, 7311 + Math.max(0, pick.taskId),
+                doneIntent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        androidx.core.app.NotificationCompat.Builder builder =
+                new NotificationCompat.Builder(context, channelId)
+                        .setSmallIcon(android.R.drawable.ic_dialog_info)
+                        .setColor(UiPalette.ACCENT)
+                        .setContentTitle("任务提醒")
+                        .setContentText(body)
+                        .setStyle(new NotificationCompat.BigTextStyle().bigText(body))
+                        .setPriority(NotificationCompat.PRIORITY_HIGH)
+                        .setCategory(NotificationCompat.CATEGORY_REMINDER)
+                        .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+                        .setAutoCancel(true)
+                        .setContentIntent(content)
+                        .addAction(android.R.drawable.checkbox_on_background, "完成了", donePending);
+        if (Build.VERSION.SDK_INT < 33 || context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
+                == PackageManager.PERMISSION_GRANTED) {
+            NotificationManagerCompat.from(context).notify(
+                    TaskReminderActionReceiver.NOTIFICATION_ID, builder.build());
+            ReminderDebug.note(context, "通知提醒 rule=task_all 发出：" + body);
+            Log.i(TAG, "task prompt posted: " + body);
+        } else {
+            Log.w(TAG, "task prompt skipped permissionDenied");
         }
     }
 

@@ -38,14 +38,21 @@ public final class AppPickerActivity extends Activity {
     private LinearLayout list;
     private TextView selectionCount;
     private int visibleSelectionCount;
-    private boolean blockMode;
+    /** 0 白名单 / 1 限制应用 / 2 正向软件 / 3 负向软件。 */
+    private int pickerMode;
 
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         UiPalette.applyWindow(getWindow());
-        blockMode = "block".equals(getIntent().getStringExtra("mode"));
-        selected.addAll(blockMode ? ReminderSettings.blockPackages(this) : ReminderSettings.whitelist(this));
+        String mode = getIntent().getStringExtra("mode");
+        pickerMode = "block".equals(mode) ? 1
+                : "positive".equals(mode) ? 2
+                : "negative".equals(mode) ? 3 : 0;
+        if (pickerMode == 1) selected.addAll(ReminderSettings.blockPackages(this));
+        else if (pickerMode == 2) selected.addAll(RedPacketStore.positive(this));
+        else if (pickerMode == 3) selected.addAll(RedPacketStore.negative(this));
+        else selected.addAll(ReminderSettings.whitelist(this));
         render();
     }
 
@@ -64,7 +71,7 @@ public final class AppPickerActivity extends Activity {
         back.setContentDescription("返回");
         back.setOnClickListener(v -> finish());
         header.addView(back, new LinearLayout.LayoutParams(dp(42), dp(42)));
-        TextView title = text(blockMode ? "限制应用" : "白名单应用", 23, INK, true);
+        TextView title = text(title(), 23, INK, true);
         title.setPadding(dp(12), 0, 0, 0);
         header.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
         root.addView(header);
@@ -78,7 +85,7 @@ public final class AppPickerActivity extends Activity {
         introParams.topMargin = dp(18);
         root.addView(intro, introParams);
 
-        TextView introIcon = text(blockMode ? "拦" : "免", 16, GREEN, true);
+        TextView introIcon = text(icon(), 16, pickerMode == 3 ? 0xff444444 : GREEN, true);
         introIcon.setGravity(Gravity.CENTER);
         introIcon.setBackground(round(Color.WHITE, 13));
         LinearLayout.LayoutParams introIconParams = new LinearLayout.LayoutParams(dp(42), dp(42));
@@ -87,11 +94,8 @@ public final class AppPickerActivity extends Activity {
 
         LinearLayout introCopy = new LinearLayout(this);
         introCopy.setOrientation(LinearLayout.VERTICAL);
-        introCopy.addView(text(blockMode ? "只在设定时段内拦截" : "所选应用始终放行", 15, INK, true));
-        TextView description = text(blockMode
-                        ? "白名单中的应用仍会始终放行。"
-                        : "所选应用不计入屏幕使用统计，也不会触发提醒。",
-                12, MUTED, false);
+        introCopy.addView(text(headline(), 15, INK, true));
+        TextView description = text(description(), 12, MUTED, false);
         description.setPadding(0, dp(4), 0, 0);
         introCopy.addView(description);
         intro.addView(introCopy, new LinearLayout.LayoutParams(0, -2, 1));
@@ -132,8 +136,38 @@ public final class AppPickerActivity extends Activity {
         root.addView(done, doneParams);
     }
 
+    private String title() {
+        if (pickerMode == 1) return "限制应用";
+        if (pickerMode == 2) return "正向软件";
+        if (pickerMode == 3) return "负向软件";
+        return "白名单应用";
+    }
+
+    private String icon() {
+        if (pickerMode == 1) return "拦";
+        if (pickerMode == 2) return "红";
+        if (pickerMode == 3) return "黑";
+        return "免";
+    }
+
+    private String headline() {
+        if (pickerMode == 1) return "只在设定时段内拦截";
+        if (pickerMode == 2) return "红色红包 · 正向积累经验";
+        if (pickerMode == 3) return "黑色红包 · 按时长扣减余额";
+        return "所选应用始终放行";
+    }
+
+    private String description() {
+        if (pickerMode == 1) return "白名单中的应用仍会始终放行。";
+        if (pickerMode == 2) return "点进这些软件，红包转满一圈发随机经验，金币洒出。";
+        if (pickerMode == 3) return "点进这些软件，红包变黑并按使用时长扣减红包余额（不低于 0）。";
+        return "所选应用不计入屏幕使用统计，也不会触发提醒。";
+    }
+
     private void saveAndClose() {
-        if (blockMode) {
+        if (pickerMode == 2) RedPacketStore.setPositive(this, selected);
+        else if (pickerMode == 3) RedPacketStore.setNegative(this, selected);
+        else if (pickerMode == 1) {
             ReminderSettings.prefs(this).edit()
                     .putStringSet("block_packages", new HashSet<>(selected))
                     .putBoolean("block_selection_configured", true)
@@ -168,7 +202,7 @@ public final class AppPickerActivity extends Activity {
         Collections.sort(apps, Comparator.comparing(
                 info -> info.loadLabel(pm).toString(), String.CASE_INSENSITIVE_ORDER));
 
-        if (blockMode && !hasSavedBlockSelection()) {
+        if (pickerMode == 1 && !hasSavedBlockSelection()) {
             for (ResolveInfo app : apps) selected.add(app.activityInfo.packageName);
         }
         visibleSelectionCount = 0;
