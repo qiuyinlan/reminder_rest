@@ -1,7 +1,7 @@
 {
-    "versionCode": 334,
-    "versionName": "0.3.0-beta323",
-    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta323/rest-bean.apk",
-    "sha256": "450a82dbcf747496f318637227f58fdfcf0f8146a46a617c894549c7d8d902f9",
-    "notes": "新增通知提醒方式与红/黑红包悬浮窗经验机制。"
+    "versionCode": 335,
+    "versionName": "0.3.0-beta324",
+    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta324/rest-bean.apk",
+    "sha256": "d82f4ca36e89989183b1f8d53db8a73b2150596b9b1d5606051d2da469c5e5ab",
+    "notes": "修复任务页多选与删除响应慢的问题。"
 }
