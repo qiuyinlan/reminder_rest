@@ -107,10 +107,12 @@ final class TaskDeleteUndo {
         }
 
         Batch batch = new Batch(ReminderSettings.MODULE_TASK, entries, now + UNDO_WINDOW_MS);
+        Set<Integer> toDelete = new HashSet<>();
         for (Entry entry : batch.entries) {
-            Subtasks.deleteForParent(context, entry.task.rule.id);
-            ReminderSettings.deleteRule(context, entry.task.rule.id);
+            toDelete.add(entry.task.rule.id);
+            for (SavedRule subtask : entry.subtasks) toDelete.add(subtask.rule.id);
         }
+        ReminderSettings.deleteRules(context, toDelete);
         return batch;
     }
 

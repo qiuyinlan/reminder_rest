@@ -25,6 +25,11 @@ final class ReminderRecord {
     /** 所属模块：body / task / card；旧记录没有这个字段时按 body 处理。 */
     final String module;
 
+    /** 同一份 records 字符串在一次渲染里会被查几十次，缓存解析结果避免主线程反复解析 JSON。 */
+    private static final Object ALL_CACHE_LOCK = new Object();
+    private static String allCacheRaw;
+    private static List<ReminderRecord> allCache;
+
     ReminderRecord(String id, String action, String kind, long startedAt, long endedAt, String reason) {
         this(id, action, kind, startedAt, endedAt, reason, ReminderSettings.MODULE_BODY);
     }
@@ -149,9 +154,14 @@ final class ReminderRecord {
         prefs(context).edit().putString("records", records.toString()).apply();
     }
 
-    static List<ReminderRecord> all(Context context) {        ArrayList<ReminderRecord> result = new ArrayList<>();
+    static List<ReminderRecord> all(Context context) {
+        String raw = prefs(context).getString("records", "[]");
+        synchronized (ALL_CACHE_LOCK) {
+            if (raw.equals(allCacheRaw) && allCache != null) return allCache;
+        }
+        ArrayList<ReminderRecord> result = new ArrayList<>();
         try {
-            JSONArray array = new JSONArray(prefs(context).getString("records", "[]"));
+            JSONArray array = new JSONArray(raw);
             for (int i = 0; i < array.length(); i++) {
                 JSONObject item = array.getJSONObject(i);
                 result.add(new ReminderRecord(item.getString("id"), item.getString("action"), item.getString("kind"),
@@ -159,6 +169,10 @@ final class ReminderRecord {
                         item.optString("module", ReminderSettings.MODULE_BODY)));
             }
         } catch (JSONException ignored) { }
+        synchronized (ALL_CACHE_LOCK) {
+            allCacheRaw = raw;
+            allCache = result;
+        }
         return result;
     }
 

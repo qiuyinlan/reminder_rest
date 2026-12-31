@@ -38,6 +38,11 @@ final class ReminderSettings {
     static final int ROUTINE_SLEEP_ID = 1000002;
     static final int ROUTINE_REST_ID = 1000003;
 
+    /** 一次页面渲染会多次读取同一份规则 JSON，按原始字符串缓存解码结果。 */
+    private static final Object RULES_CACHE_LOCK = new Object();
+    private static String rulesCacheRaw;
+    private static List<Rule> rulesCache;
+
     static final class Rule {
         final int id;
         final String title;
@@ -333,7 +338,17 @@ final class ReminderSettings {
     static List<Rule> rules(Context context) {
         String encoded = prefs(context).getString(RULES_KEY, null);
         if (encoded == null) return migrateRules(context);
-        return decodeRules(encoded);
+        synchronized (RULES_CACHE_LOCK) {
+            if (encoded.equals(rulesCacheRaw) && rulesCache != null) {
+                return new ArrayList<>(rulesCache);
+            }
+        }
+        List<Rule> decoded = decodeRules(encoded);
+        synchronized (RULES_CACHE_LOCK) {
+            rulesCacheRaw = encoded;
+            rulesCache = decoded;
+        }
+        return new ArrayList<>(decoded);
     }
 
     static List<Rule> routineRules(Context context) {
@@ -602,6 +617,19 @@ final class ReminderSettings {
         }
         if (changed) saveRules(context, all);
         return count;
+    }
+
+    /** 批量删除：一次读规则、一次写规则、一次重排闹钟，避免逐条删除造成主线程卡顿。 */
+    static void deleteRules(Context context, Set<Integer> ids) {
+        if (context == null || ids == null || ids.isEmpty()) return;
+        List<Rule> all = new ArrayList<>(rules(context));
+        boolean changed = false;
+        for (int i = all.size() - 1; i >= 0; i--) {
+            if (!ids.contains(all.get(i).id)) continue;
+            all.remove(i);
+            changed = true;
+        }
+        if (changed) saveRules(context, all);
     }
 
     static void deleteRule(Context context, int ruleId) {

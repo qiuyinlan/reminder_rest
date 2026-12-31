@@ -53,6 +53,9 @@ public final class TaskActivity extends Activity {
     /** 任务页多选：移动分类 / 移入宝箱 / 删除。 */
     private boolean selectMode;
     private final java.util.Set<Integer> selectedIds = new java.util.HashSet<>();
+    /** 每一行勾选框的局部刷新器：点选/全选只更新行状态，不再整页 reload。 */
+    private final java.util.Map<Integer, Runnable> selectionRowUpdaters = new java.util.HashMap<>();
+    private int selectableTaskCount;
     private LinearLayout selectionBar;
     private TextView selectionCount;
     private TextView selectAllView;
@@ -1089,31 +1092,35 @@ public final class TaskActivity extends Activity {
             card.addView(empty);
         }
         listContainer.addView(card);
+        selectableTaskCount = tasks.size();
         refreshSelectionBar();
     }
 
     private void toggleSelected(int id) {
-        if (selectedIds.contains(id)) selectedIds.remove(id);
-        else selectedIds.add(id);
-        reload();
+        boolean checked = !selectedIds.contains(id);
+        if (checked) selectedIds.add(id);
+        else selectedIds.remove(id);
+        Runnable updater = selectionRowUpdaters.get(id);
+        if (updater != null) updater.run();
+        refreshSelectionBar();
     }
 
     private void toggleSelectAll() {
         List<ReminderSettings.Rule> tasks = selectableTasks();
-        if (!tasks.isEmpty() && selectedIds.size() >= tasks.size()) {
-            selectedIds.clear();
-        } else {
-            selectedIds.clear();
+        boolean all = !tasks.isEmpty() && selectedIds.size() >= tasks.size();
+        selectedIds.clear();
+        if (!all) {
             for (ReminderSettings.Rule task : tasks) selectedIds.add(task.id);
         }
-        reload();
+        selectableTaskCount = tasks.size();
+        for (Runnable updater : selectionRowUpdaters.values()) updater.run();
+        refreshSelectionBar();
     }
 
     private void refreshSelectionBar() {
         if (selectionCount == null) return;
         selectionCount.setText(selectedIds.size() + " 条");
-        List<ReminderSettings.Rule> tasks = selectableTasks();
-        boolean all = !tasks.isEmpty() && selectedIds.size() >= tasks.size();
+        boolean all = selectableTaskCount > 0 && selectedIds.size() >= selectableTaskCount;
         if (selectAllView != null) selectAllView.setText(all ? "全不选" : "全选");
     }
 
@@ -1569,10 +1576,13 @@ public final class TaskActivity extends Activity {
         if (categoryFilter >= 0 && !catIds.contains(categoryFilter)) {
             categoryFilter = -2;
         }
+        selectionRowUpdaters.clear();
         if (selectMode) {
+            List<ReminderSettings.Rule> selectable = selectableTasks();
             java.util.Set<Integer> visibleIds = new java.util.HashSet<>();
-            for (ReminderSettings.Rule task : selectableTasks()) visibleIds.add(task.id);
+            for (ReminderSettings.Rule task : selectable) visibleIds.add(task.id);
             selectedIds.retainAll(visibleIds);
+            selectableTaskCount = selectable.size();
             refreshSelectionBar();
         }
         boolean filtering = categoryFilter >= 0 || categoryFilter == -3;
@@ -2568,6 +2578,22 @@ public final class TaskActivity extends Activity {
         return ids;
     }
 
+    /** 多选态下只更新单个勾选框外观，不触发整页重绘。 */
+    private void applySelectionBox(TextView box, boolean selected, int colorKind) {
+        if (colorKind >= 0) {
+            GradientDrawable circle = new GradientDrawable();
+            circle.setShape(GradientDrawable.OVAL);
+            circle.setColor(selected ? UiPalette.categoryInk(colorKind) : Color.TRANSPARENT);
+            circle.setStroke(dp(2), UiPalette.categoryInk(colorKind));
+            box.setBackground(circle);
+            box.setText(selected ? "✓" : "");
+            box.setTextColor(selected ? Color.WHITE : UiPalette.categoryInk(colorKind));
+        } else {
+            TaskRowKit.applyCircleCheck(this, box, selected);
+        }
+        box.setContentDescription(selected ? "取消选择" : "选择任务");
+    }
+
     private View buildRow(ReminderSettings.Rule task, long dayStart, final List<Integer> dragScope,
                           boolean showDivider, int colorKind) {
         boolean done = ReminderRecord.completedOn(this, module, task.title, dayStart);
@@ -2600,19 +2626,21 @@ public final class TaskActivity extends Activity {
         row.addView(box, TaskRowKit.checkParams(this));
 
         // 选了颜色的任务：勾选框和整行底色都换成那个颜色
-        if (task.color >= 0) {
-            int kind = UiPalette.colorKind(task.color, task.title);
+        int taskColorKind = task.color >= 0 ? UiPalette.colorKind(task.color, task.title) : -1;
+        if (taskColorKind >= 0) {
+            boolean ticked = selectMode ? selectedIds.contains(task.id) : done;
             GradientDrawable circle = new GradientDrawable();
             circle.setShape(GradientDrawable.OVAL);
             // 描边用深色类目色，填色也用深色，别跟卡片底色撞成一片
-            circle.setColor(done ? UiPalette.categoryInk(kind) : Color.TRANSPARENT);
-            circle.setStroke(dp(2), UiPalette.categoryInk(kind));
+            circle.setColor(ticked ? UiPalette.categoryInk(taskColorKind) : Color.TRANSPARENT);
+            circle.setStroke(dp(2), UiPalette.categoryInk(taskColorKind));
             box.setBackground(circle);
-            box.setTextColor(done ? Color.WHITE : UiPalette.categoryInk(kind));
+            box.setText(ticked ? "✓" : "");
+            box.setTextColor(ticked ? Color.WHITE : UiPalette.categoryInk(taskColorKind));
 
             GradientDrawable rowBg = new GradientDrawable();
             rowBg.setCornerRadius(dp(12));
-            rowBg.setColor(mixWithSurface(UiPalette.categoryFill(kind), 0.16f));
+            rowBg.setColor(mixWithSurface(UiPalette.categoryFill(taskColorKind), 0.16f));
             row.setBackground(rowBg);
         }
 
@@ -2668,6 +2696,10 @@ public final class TaskActivity extends Activity {
         }
 
         if (selectMode) {
+            final int boxColorKind = taskColorKind;
+            applySelectionBox(box, selectedIds.contains(task.id), boxColorKind);
+            selectionRowUpdaters.put(task.id, () ->
+                    applySelectionBox(box, selectedIds.contains(task.id), boxColorKind));
             final View.OnClickListener tapRow = v -> toggleSelected(task.id);
             wrapper.setOnClickListener(tapRow);
             // 标题被长按监听变成了可点击 View，会吃掉事件，必须自己也挂单击
