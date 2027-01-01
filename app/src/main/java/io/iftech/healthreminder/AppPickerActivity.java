@@ -10,9 +10,13 @@ import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
+import android.text.Editable;
+import android.text.InputType;
+import android.text.TextWatcher;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.CheckBox;
+import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -23,6 +27,7 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 
 public final class AppPickerActivity extends Activity {
@@ -31,13 +36,14 @@ public final class AppPickerActivity extends Activity {
     private int MINT_PALE = UiPalette.PALE;
     private int INK = UiPalette.INK;
     private int MUTED = UiPalette.MUTED;
-    private int PAPER = UiPalette.PAGE;
     private int LINE = UiPalette.BORDER;
 
     private final Set<String> selected = new HashSet<>();
+    private final ArrayList<ResolveInfo> allApps = new ArrayList<>();
     private LinearLayout list;
     private TextView selectionCount;
-    private int visibleSelectionCount;
+    private EditText searchInput;
+    private String query = "";
     /** 0 白名单 / 1 限制应用 / 2 正向软件 / 3 负向软件。 */
     private int pickerMode;
 
@@ -53,6 +59,7 @@ public final class AppPickerActivity extends Activity {
         else if (pickerMode == 2) selected.addAll(RedPacketStore.positive(this));
         else if (pickerMode == 3) selected.addAll(RedPacketStore.negative(this));
         else selected.addAll(ReminderSettings.whitelist(this));
+        loadApps();
         render();
     }
 
@@ -82,7 +89,7 @@ public final class AppPickerActivity extends Activity {
         intro.setBackground(round(MINT_LIGHT, 17));
         intro.setElevation(dp(1));
         LinearLayout.LayoutParams introParams = new LinearLayout.LayoutParams(-1, -2);
-        introParams.topMargin = dp(18);
+        introParams.topMargin = dp(16);
         root.addView(intro, introParams);
 
         TextView introIcon = text(icon(), 16, pickerMode == 3 ? 0xff444444 : GREEN, true);
@@ -103,7 +110,7 @@ public final class AppPickerActivity extends Activity {
         LinearLayout listHeader = new LinearLayout(this);
         listHeader.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout.LayoutParams listHeaderParams = new LinearLayout.LayoutParams(-1, -2);
-        listHeaderParams.topMargin = dp(21);
+        listHeaderParams.topMargin = dp(18);
         listHeaderParams.bottomMargin = dp(9);
         root.addView(listHeader, listHeaderParams);
         listHeader.addView(text("应用列表", 14, INK, true),
@@ -114,8 +121,45 @@ public final class AppPickerActivity extends Activity {
         selectionCount.setBackground(round(MINT_PALE, 12));
         listHeader.addView(selectionCount);
 
+        LinearLayout searchBox = new LinearLayout(this);
+        searchBox.setGravity(Gravity.CENTER_VERTICAL);
+        searchBox.setPadding(dp(12), dp(2), dp(4), dp(2));
+        searchBox.setBackground(round(Color.WHITE, 14));
+        LinearLayout.LayoutParams searchParams = new LinearLayout.LayoutParams(-1, dp(46));
+        searchParams.bottomMargin = dp(10);
+        root.addView(searchBox, searchParams);
+
+        TextView searchIcon = text("⌕", 20, MUTED, false);
+        searchIcon.setPadding(0, 0, dp(8), 0);
+        searchBox.addView(searchIcon);
+        searchInput = new EditText(this);
+        searchInput.setHint("搜索应用名称");
+        searchInput.setHintTextColor(MUTED);
+        searchInput.setTextColor(INK);
+        searchInput.setTextSize(14);
+        searchInput.setSingleLine(true);
+        searchInput.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        searchInput.setBackgroundColor(Color.TRANSPARENT);
+        searchInput.setPadding(0, dp(6), dp(6), dp(6));
+        searchBox.addView(searchInput, new LinearLayout.LayoutParams(0, -2, 1));
+        TextView clear = text("×", 20, MUTED, false);
+        clear.setGravity(Gravity.CENTER);
+        clear.setPadding(dp(10), 0, dp(10), 0);
+        clear.setContentDescription("清空搜索");
+        clear.setOnClickListener(v -> searchInput.setText(""));
+        searchBox.addView(clear);
+        searchInput.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) { }
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) { }
+            @Override public void afterTextChanged(Editable s) {
+                query = s == null ? "" : s.toString().trim().toLowerCase(Locale.ROOT);
+                clear.setVisibility(query.isEmpty() ? View.INVISIBLE : View.VISIBLE);
+                renderList();
+            }
+        });
+        clear.setVisibility(View.INVISIBLE);
+
         ScrollView listScroll = new ScrollView(this);
-        listScroll.setFillViewport(true);
         listScroll.setClipToPadding(false);
         list = new LinearLayout(this);
         list.setOrientation(LinearLayout.VERTICAL);
@@ -124,7 +168,7 @@ public final class AppPickerActivity extends Activity {
         list.setElevation(dp(1));
         listScroll.addView(list, new ScrollView.LayoutParams(-1, -2));
         root.addView(listScroll, new LinearLayout.LayoutParams(-1, 0, 1));
-        addApps();
+        renderList();
 
         TextView done = text("完成", 15, Color.WHITE, true);
         done.setGravity(Gravity.CENTER);
@@ -134,6 +178,110 @@ public final class AppPickerActivity extends Activity {
         LinearLayout.LayoutParams doneParams = new LinearLayout.LayoutParams(-1, dp(50));
         doneParams.topMargin = dp(12);
         root.addView(done, doneParams);
+    }
+
+    private void loadApps() {
+        Intent launcher = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
+        PackageManager pm = getPackageManager();
+        List<ResolveInfo> results = pm.queryIntentActivities(launcher, 0);
+        HashSet<String> seen = new HashSet<>();
+        for (ResolveInfo info : results) {
+            String pkg = info.activityInfo.packageName;
+            if (!pkg.equals(getPackageName()) && seen.add(pkg)) allApps.add(info);
+        }
+        // Some Android builds hide launcher activities from queryIntentActivities;
+        // use installed user applications as a visible fallback.
+        if (allApps.isEmpty()) {
+            for (ApplicationInfo info : pm.getInstalledApplications(PackageManager.GET_META_DATA)) {
+                if (info.packageName.equals(getPackageName()) || (info.flags & ApplicationInfo.FLAG_SYSTEM) != 0) continue;
+                Intent launch = pm.getLaunchIntentForPackage(info.packageName);
+                if (launch == null || !seen.add(info.packageName)) continue;
+                ResolveInfo resolved = pm.resolveActivity(launch, 0);
+                if (resolved != null) allApps.add(resolved);
+            }
+        }
+        Collections.sort(allApps, Comparator.comparing(
+                info -> info.loadLabel(pm).toString(), String.CASE_INSENSITIVE_ORDER));
+
+        if (pickerMode == 1 && !hasSavedBlockSelection()) {
+            for (ResolveInfo app : allApps) selected.add(app.activityInfo.packageName);
+        }
+    }
+
+    private void renderList() {
+        if (list == null) return;
+        list.removeAllViews();
+        PackageManager pm = getPackageManager();
+        ArrayList<ResolveInfo> filtered = new ArrayList<>();
+        for (ResolveInfo app : allApps) {
+            if (query.isEmpty()) {
+                filtered.add(app);
+                continue;
+            }
+            String label = app.loadLabel(pm).toString().toLowerCase(Locale.ROOT);
+            String pkg = app.activityInfo.packageName.toLowerCase(Locale.ROOT);
+            if (label.contains(query) || pkg.contains(query)) filtered.add(app);
+        }
+        updateSelectionCount();
+
+        if (filtered.isEmpty()) {
+            TextView empty = text(query.isEmpty() ? "没有找到可启动的应用" : "没有匹配的应用",
+                    14, MUTED, false);
+            empty.setGravity(Gravity.CENTER);
+            list.addView(empty, new LinearLayout.LayoutParams(-1, dp(120)));
+            return;
+        }
+
+        for (int index = 0; index < filtered.size(); index++) {
+            ResolveInfo app = filtered.get(index);
+            String pkg = app.activityInfo.packageName;
+            String appName = app.loadLabel(pm).toString();
+            LinearLayout row = new LinearLayout(this);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setMinimumHeight(dp(60));
+            row.setPadding(dp(8), dp(7), dp(8), dp(7));
+
+            ImageView icon = new ImageView(this);
+            icon.setImageDrawable(app.loadIcon(pm));
+            row.addView(icon, new LinearLayout.LayoutParams(dp(38), dp(38)));
+
+            TextView name = text(appName, 14, INK, true);
+            name.setPadding(dp(10), 0, dp(4), 0);
+            row.addView(name, new LinearLayout.LayoutParams(0, -2, 1));
+
+            CheckBox check = new CheckBox(this);
+            check.setButtonTintList(new ColorStateList(
+                    new int[][]{new int[]{android.R.attr.state_checked}, new int[]{}},
+                    new int[]{GREEN, UiPalette.DISABLED}));
+            check.setChecked(selected.contains(pkg));
+            check.setOnCheckedChangeListener((button, value) -> {
+                if (value) selected.add(pkg);
+                else selected.remove(pkg);
+                row.setContentDescription(appName + (value ? "，已选择" : "，未选择"));
+                updateSelectionCount();
+            });
+            row.addView(check);
+            row.setContentDescription(appName + (check.isChecked() ? "，已选择" : "，未选择"));
+            row.setOnClickListener(v -> check.setChecked(!check.isChecked()));
+            list.addView(row, new LinearLayout.LayoutParams(-1, -2));
+
+            if (index < filtered.size() - 1) {
+                View divider = new View(this);
+                divider.setBackgroundColor(LINE);
+                LinearLayout.LayoutParams dividerParams = new LinearLayout.LayoutParams(-1, dp(1));
+                dividerParams.leftMargin = dp(46);
+                list.addView(divider, dividerParams);
+            }
+        }
+    }
+
+    private void updateSelectionCount() {
+        if (selectionCount != null) selectionCount.setText("已选 " + selected.size() + " 个");
+    }
+
+    private boolean hasSavedBlockSelection() {
+        android.content.SharedPreferences prefs = ReminderSettings.prefs(this);
+        return prefs.getBoolean("block_selection_configured", false) || prefs.contains("block_packages");
     }
 
     private String title() {
@@ -176,100 +324,6 @@ public final class AppPickerActivity extends Activity {
             ReminderSettings.saveWhitelist(this, selected);
         }
         finish();
-    }
-
-    private void addApps() {
-        Intent launcher = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
-        PackageManager pm = getPackageManager();
-        List<ResolveInfo> results = pm.queryIntentActivities(launcher, 0);
-        ArrayList<ResolveInfo> apps = new ArrayList<>();
-        HashSet<String> seen = new HashSet<>();
-        for (ResolveInfo info : results) {
-            String pkg = info.activityInfo.packageName;
-            if (!pkg.equals(getPackageName()) && seen.add(pkg)) apps.add(info);
-        }
-        // Some Android builds hide launcher activities from queryIntentActivities;
-        // use installed user applications as a visible fallback.
-        if (apps.isEmpty()) {
-            for (ApplicationInfo info : pm.getInstalledApplications(PackageManager.GET_META_DATA)) {
-                if (info.packageName.equals(getPackageName()) || (info.flags & ApplicationInfo.FLAG_SYSTEM) != 0) continue;
-                Intent launch = pm.getLaunchIntentForPackage(info.packageName);
-                if (launch == null || !seen.add(info.packageName)) continue;
-                ResolveInfo resolved = pm.resolveActivity(launch, 0);
-                if (resolved != null) apps.add(resolved);
-            }
-        }
-        Collections.sort(apps, Comparator.comparing(
-                info -> info.loadLabel(pm).toString(), String.CASE_INSENSITIVE_ORDER));
-
-        if (pickerMode == 1 && !hasSavedBlockSelection()) {
-            for (ResolveInfo app : apps) selected.add(app.activityInfo.packageName);
-        }
-        visibleSelectionCount = 0;
-        for (ResolveInfo app : apps) {
-            if (selected.contains(app.activityInfo.packageName)) visibleSelectionCount++;
-        }
-        updateSelectionCount();
-
-        if (apps.isEmpty()) {
-            TextView empty = text("没有找到可启动的应用", 14, MUTED, false);
-            empty.setGravity(Gravity.CENTER);
-            list.addView(empty, new LinearLayout.LayoutParams(-1, dp(120)));
-            return;
-        }
-
-        for (ResolveInfo app : apps) {
-            String pkg = app.activityInfo.packageName;
-            String appName = app.loadLabel(pm).toString();
-            LinearLayout row = new LinearLayout(this);
-            row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setMinimumHeight(dp(60));
-            row.setPadding(dp(8), dp(7), dp(8), dp(7));
-
-            ImageView icon = new ImageView(this);
-            icon.setImageDrawable(app.loadIcon(pm));
-            row.addView(icon, new LinearLayout.LayoutParams(dp(38), dp(38)));
-
-            TextView name = text(appName, 14, INK, true);
-            name.setPadding(dp(10), 0, dp(4), 0);
-            row.addView(name, new LinearLayout.LayoutParams(0, -2, 1));
-
-            CheckBox check = new CheckBox(this);
-            check.setButtonTintList(new ColorStateList(
-                    new int[][]{new int[]{android.R.attr.state_checked}, new int[]{}},
-                    new int[]{GREEN, UiPalette.DISABLED}));
-            check.setChecked(selected.contains(pkg));
-            check.setOnCheckedChangeListener((button, value) -> {
-                if (value) {
-                    selected.add(pkg);
-                    visibleSelectionCount++;
-                } else {
-                    selected.remove(pkg);
-                    visibleSelectionCount--;
-                }
-                row.setContentDescription(appName + (value ? "，已选择" : "，未选择"));
-                updateSelectionCount();
-            });
-            row.addView(check);
-            row.setContentDescription(appName + (check.isChecked() ? "，已选择" : "，未选择"));
-            row.setOnClickListener(v -> check.setChecked(!check.isChecked()));
-            list.addView(row, new LinearLayout.LayoutParams(-1, -2));
-
-            View divider = new View(this);
-            divider.setBackgroundColor(LINE);
-            LinearLayout.LayoutParams dividerParams = new LinearLayout.LayoutParams(-1, dp(1));
-            dividerParams.leftMargin = dp(46);
-            list.addView(divider, dividerParams);
-        }
-    }
-
-    private void updateSelectionCount() {
-        if (selectionCount != null) selectionCount.setText("已选 " + visibleSelectionCount + " 个");
-    }
-
-    private boolean hasSavedBlockSelection() {
-        android.content.SharedPreferences prefs = ReminderSettings.prefs(this);
-        return prefs.getBoolean("block_selection_configured", false) || prefs.contains("block_packages");
     }
 
     private TextView text(String value, int size, int color, boolean bold) {

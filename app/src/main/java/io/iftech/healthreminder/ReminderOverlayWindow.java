@@ -118,7 +118,7 @@ final class ReminderOverlayWindow {
         root.addView(plea, new LinearLayout.LayoutParams(-1, -2));
         root.addView(new View(context), new LinearLayout.LayoutParams(1, 0, 1));
 
-        Button start = button(context, primaryLabel, accentColor, Color.WHITE);
+        Button start = button(context, primaryLabel, accentColor, contrastText(accentColor));
         LinearLayout.LayoutParams startParams = new LinearLayout.LayoutParams(dp(context, 280), dp(context, 58));
         startParams.bottomMargin = dp(context, 8);
         root.addView(start, startParams);
@@ -206,6 +206,15 @@ final class ReminderOverlayWindow {
         button.setPadding(dp(context, 12), 0, dp(context, 12), 0);
         button.setBackground(round(context, backgroundColor, 18));
         return button;
+    }
+
+    /** 亮色按钮底用深字，避免白字配亮绿/亮黄按钮看不清。 */
+    private static int contrastText(int background) {
+        int r = (background >> 16) & 0xff;
+        int g = (background >> 8) & 0xff;
+        int b = background & 0xff;
+        float luminance = (0.299f * r + 0.587f * g + 0.114f * b) / 255f;
+        return luminance > 0.62f ? UiPalette.INK : Color.WHITE;
     }
 
     private static GradientDrawable round(Context context, int color, int radius) {

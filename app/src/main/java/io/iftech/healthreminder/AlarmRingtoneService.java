@@ -214,7 +214,7 @@ public final class AlarmRingtoneService extends Service {
         PendingIntent content = PendingIntent.getActivity(this, 4201, open,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         return new NotificationCompat.Builder(this, CHANNEL_ID)
-                .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+                .setSmallIcon(R.drawable.ic_stat_bean)
                 .setColor(UiPalette.ACCENT)
                 .setContentTitle("健康提醒正在响铃")
                 .setContentText("打开提醒页面可停止铃声")

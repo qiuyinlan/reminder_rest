@@ -46,11 +46,18 @@ public final class AppWatchService extends AccessibilityService {
                 RedPacketStore.onScreenOff(c, System.currentTimeMillis());
             } else if (Intent.ACTION_SCREEN_ON.equals(i.getAction())) {
                 RedPacketStore.onScreenOn(c, System.currentTimeMillis());
+                if (RedPacketStore.isEnabled(c)) RedPacketBubbleService.sync(c);
             }
             refreshSleep();
         }
     };
     static boolean connected() { return instance != null; }
+
+    /** 无障碍认定的前台包名，红包悬浮窗以此为准，避免与 UsageStats 轮询互相覆盖。 */
+    static String foregroundPackage() {
+        AppWatchService service = instance;
+        return service == null ? null : service.foreground;
+    }
 
     static void focusActivityVisible() {
         AppWatchService service = instance;
@@ -153,8 +160,12 @@ public final class AppWatchService extends AccessibilityService {
                 || !event.getClassName().toString().startsWith(getPackageName() + "."))) return;
         ActivityTimeStore.Span timer = ActivityTimeStore.running(this);
         boolean focus = (timer != null && timer.focus != null) || CompanionAudioService.blocking(this);
-        // Heads-up notifications, popup windows and the accessibility overlay are not app switches.
-        if (focus && !isActivityWindow(packageName, event.getClassName())) return;
+        // Heads-up notifications, popup windows, IME and system overlays are not app switches.
+        // 下拉通知栏、系统弹窗等若被当成切 App，会把红包悬浮窗误隐藏，切回页面又冒出来。
+        boolean realWindow = event.getClassName() == null
+                || isActivityWindow(packageName, event.getClassName());
+        if (!realWindow && (focus || essential.contains(packageName)
+                || packageName.toLowerCase(java.util.Locale.ROOT).contains("inputmethod"))) return;
         foreground = packageName;
         foregroundGeneration++;
         refreshSleep();

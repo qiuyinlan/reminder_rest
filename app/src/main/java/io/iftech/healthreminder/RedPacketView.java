@@ -52,7 +52,6 @@ final class RedPacketView extends View {
     private int kind;
     private float progress;
     private int balance;
-    private int totalExp;
     private String celebrateText;
     private float celebrateAlpha;
     private float celebrateY;
@@ -60,7 +59,8 @@ final class RedPacketView extends View {
     RedPacketView(Context context) {
         super(context);
         ringBg.setStyle(Paint.Style.STROKE);
-        ringBg.setColor(0x44FFFFFF);
+        // 半透明深灰底圈：浅色 App 上也能看清进度圈轮廓
+        ringBg.setColor(0x44000000);
         ringFg.setStyle(Paint.Style.STROKE);
         ringFg.setStrokeCap(Paint.Cap.ROUND);
         text.setTextAlign(Paint.Align.CENTER);
@@ -68,11 +68,10 @@ final class RedPacketView extends View {
         coin.setColor(GOLD);
     }
 
-    void update(int kind, float progress, int balance, int totalExp) {
+    void update(int kind, float progress, int balance) {
         this.kind = kind;
         this.progress = Math.max(0f, Math.min(1f, progress));
         this.balance = balance;
-        this.totalExp = totalExp;
         invalidate();
     }
 
@@ -120,6 +119,12 @@ final class RedPacketView extends View {
 
         float pw = w * 0.62f;
         float ph = h * 0.62f;
+        // 细白描边：深色 App 上红包也不会和背景粘成一片
+        float border = Math.max(1.5f, w * 0.018f);
+        packet.setColor(0xCCFFFFFF);
+        canvas.drawRoundRect(cx - pw / 2f - border, cy - ph / 2f - border,
+                cx + pw / 2f + border, cy + ph / 2f + border,
+                w * 0.10f, w * 0.10f, packet);
         packet.setColor(kind < 0 ? BLACK : RED);
         canvas.drawRoundRect(cx - pw / 2f, cy - ph / 2f, cx + pw / 2f, cy + ph / 2f,
                 w * 0.09f, w * 0.09f, packet);
@@ -134,9 +139,9 @@ final class RedPacketView extends View {
 
         text.setColor(Color.WHITE);
         text.setTextSize(Math.max(10f, w * 0.115f));
-        canvas.drawText(kind < 0 ? "扣除" : "红包", cx, cy + h * 0.15f, text);
-        text.setTextSize(Math.max(9f, w * 0.095f));
-        canvas.drawText("余 " + balance + " · 经 " + totalExp, cx, cy + h * 0.275f, text);
+        canvas.drawText(kind < 0 ? "扣除" : "红包", cx, cy + h * 0.14f, text);
+        text.setTextSize(Math.max(9f, w * 0.10f));
+        canvas.drawText("余 " + balance, cx, cy + h * 0.275f, text);
 
         for (Coin c : coins) {
             int a = Math.round(c.alpha * 255);

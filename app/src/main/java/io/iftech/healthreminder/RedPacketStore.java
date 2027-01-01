@@ -23,6 +23,7 @@ final class RedPacketStore {
     static final String KEY_POSITIVE = "positive_packages";
     static final String KEY_NEGATIVE = "negative_packages";
     static final String KEY_LAP_MINUTES = "lap_minutes";
+    static final String KEY_LAP_SECONDS = "lap_seconds";
     static final String KEY_REWARD_MIN = "reward_min";
     static final String KEY_REWARD_MAX = "reward_max";
     static final String KEY_PENALTY = "penalty";
@@ -36,6 +37,9 @@ final class RedPacketStore {
     static final String KEY_PAUSED_AT = "paused_at";
 
     static final int DEFAULT_LAP_MINUTES = 5;
+    static final int DEFAULT_LAP_SECONDS = DEFAULT_LAP_MINUTES * 60;
+    static final int MIN_LAP_SECONDS = 1;
+    static final int MAX_LAP_SECONDS = 3600;
     static final int DEFAULT_REWARD_MIN = 3;
     static final int DEFAULT_REWARD_MAX = 8;
     static final int DEFAULT_PENALTY = 2;
@@ -110,7 +114,28 @@ final class RedPacketStore {
     }
 
     static void setLapMinutes(Context context, int minutes) {
-        prefs(context).edit().putInt(KEY_LAP_MINUTES, Math.max(1, Math.min(60, minutes))).apply();
+        int safe = Math.max(1, Math.min(60, minutes));
+        prefs(context).edit()
+                .putInt(KEY_LAP_MINUTES, safe)
+                .putInt(KEY_LAP_SECONDS, Math.min(MAX_LAP_SECONDS, safe * 60)).apply();
+    }
+
+    /** 一圈时长（秒），可以精细到几秒；旧版本只有分钟配置时自动换算。 */
+    static int lapSeconds(Context context) {
+        SharedPreferences p = prefs(context);
+        if (p.contains(KEY_LAP_SECONDS)) {
+            return Math.max(MIN_LAP_SECONDS,
+                    Math.min(MAX_LAP_SECONDS, p.getInt(KEY_LAP_SECONDS, DEFAULT_LAP_SECONDS)));
+        }
+        return Math.max(MIN_LAP_SECONDS,
+                Math.min(MAX_LAP_SECONDS, lapMinutes(context) * 60));
+    }
+
+    static void setLapSeconds(Context context, int seconds) {
+        int safe = Math.max(MIN_LAP_SECONDS, Math.min(MAX_LAP_SECONDS, seconds));
+        prefs(context).edit()
+                .putInt(KEY_LAP_SECONDS, safe)
+                .putInt(KEY_LAP_MINUTES, Math.max(1, (safe + 59) / 60)).apply();
     }
 
     static int rewardMin(Context context) {
@@ -227,7 +252,7 @@ final class RedPacketStore {
         if (kind == 0 || start <= 0L || p.contains(KEY_PAUSED_AT)) {
             return new Tick(kind, 0f, 0L, 0, false, balance(context), DailyQuest.exp(context));
         }
-        long lapMs = lapMinutes(context) * 60_000L;
+        long lapMs = lapSeconds(context) * 1000L;
         long elapsed = Math.max(0L, now - start);
         if (elapsed < lapMs) {
             return new Tick(kind, Math.min(1f, elapsed / (float) lapMs),

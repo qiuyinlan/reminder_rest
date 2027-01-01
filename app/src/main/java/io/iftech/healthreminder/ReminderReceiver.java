@@ -335,7 +335,7 @@ public final class ReminderReceiver extends BroadcastReceiver {
         String title = ReminderActivity.titleFor(action);
         String message = ReminderSettings.reminderMessage(context, ruleId, action);
         androidx.core.app.NotificationCompat.Builder builder = new NotificationCompat.Builder(context, channelId)
-                .setSmallIcon(android.R.drawable.ic_dialog_info)
+                .setSmallIcon(R.drawable.ic_stat_bean)
                 .setColor(UiPalette.ACCENT)
                 .setContentTitle("健康提醒 · " + title)
                 .setContentText(message)
@@ -388,7 +388,7 @@ public final class ReminderReceiver extends BroadcastReceiver {
                 doneIntent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         androidx.core.app.NotificationCompat.Builder builder =
                 new NotificationCompat.Builder(context, channelId)
-                        .setSmallIcon(android.R.drawable.ic_dialog_info)
+                        .setSmallIcon(R.drawable.ic_stat_bean)
                         .setColor(UiPalette.ACCENT)
                         .setContentTitle("任务提醒")
                         .setContentText(body)

@@ -2846,7 +2846,7 @@ public final class FocusBubbleService extends Service {
                 : new Notification.Builder(this);
         builder.setContentTitle("现在 · 悬浮条")
                 .setContentText("点一下回到「现在」页")
-                .setSmallIcon(android.R.drawable.ic_menu_compass)
+                .setSmallIcon(R.drawable.ic_stat_bean)
                 .setOngoing(true)
                 .setContentIntent(pending);
         return builder.build();

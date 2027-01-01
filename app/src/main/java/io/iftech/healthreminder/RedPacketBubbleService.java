@@ -49,14 +49,18 @@ public final class RedPacketBubbleService extends Service {
     private final Runnable ticker = new Runnable() {
         @Override public void run() {
             long now = System.currentTimeMillis();
-            String pkg = RedPacketStore.foregroundViaUsageStats(RedPacketBubbleService.this, now);
+            // 无障碍在线时以窗口事件为准；UsageStats 只作无无障碍时的兜底，
+            // 否则两套来源会互相覆盖，导致悬浮窗在应用内切换时忽隐忽现。
+            String pkg = AppWatchService.connected()
+                    ? AppWatchService.foregroundPackage()
+                    : RedPacketStore.foregroundViaUsageStats(RedPacketBubbleService.this, now);
             if (pkg != null) RedPacketStore.onForeground(RedPacketBubbleService.this, pkg, now);
             RedPacketStore.Tick tick = RedPacketStore.tick(RedPacketBubbleService.this, now, random);
             if (tick.kind == 0) {
                 hideView();
             } else {
                 showView();
-                view.update(tick.kind, tick.progress, tick.balance, tick.totalExp);
+                view.update(tick.kind, tick.progress, tick.balance);
                 if (tick.lapCompleted && view.getVisibility() == View.VISIBLE) {
                     view.celebrate(tick.delta);
                 }
@@ -108,7 +112,6 @@ public final class RedPacketBubbleService extends Service {
         filter.addAction(Intent.ACTION_SCREEN_ON);
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(screen, filter, Context.RECEIVER_NOT_EXPORTED);
         else registerReceiver(screen, filter);
-        showView();
         handler.post(ticker);
     }
 
@@ -123,7 +126,7 @@ public final class RedPacketBubbleService extends Service {
 
     @Override public void onDestroy() {
         handler.removeCallbacks(ticker);
-        hideView();
+        destroyView();
         try { unregisterReceiver(screen); } catch (IllegalArgumentException ignored) { }
         running = null;
         super.onDestroy();
@@ -158,6 +161,11 @@ public final class RedPacketBubbleService extends Service {
     }
 
     private void hideView() {
+        // 仅隐藏不移除窗口：频繁 addView/removeView 会在切页时抖动甚至偶发添加失败。
+        if (view != null && view.getVisibility() != View.GONE) view.setVisibility(View.GONE);
+    }
+
+    private void destroyView() {
         if (view == null) return;
         try {
             if (view.getParent() != null) windowManager.removeView(view);
@@ -217,7 +225,7 @@ public final class RedPacketBubbleService extends Service {
         PendingIntent pending = PendingIntent.getActivity(this, 0, open,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         return new NotificationCompat.Builder(this, CHANNEL)
-                .setSmallIcon(android.R.drawable.ic_menu_gallery)
+                .setSmallIcon(R.drawable.ic_stat_bean)
                 .setContentTitle("红包悬浮窗已开启")
                 .setContentText("正向软件转圈攒经验，负向软件变黑扣余额")
                 .setPriority(NotificationCompat.PRIORITY_MIN)

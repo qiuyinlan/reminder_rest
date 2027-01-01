@@ -103,4 +103,40 @@ public class RedPacketStoreTest {
         RedPacketStore.onForeground(context, "com.other.app", BASE + 330_000L);
         assertEquals(0, RedPacketStore.currentKind(context));
     }
+
+    @Test public void lapCanBeSetToSecondsAndLegacyMinutesStillWork() {
+        Context context = RuntimeEnvironment.getApplication();
+        RedPacketStore.setEnabled(context, false);
+        RedPacketStore.setLapSeconds(context, 7);
+        RedPacketStore.setPositive(context, Collections.singleton("com.good.app"));
+        RedPacketStore.setEnabled(context, true);
+        assertEquals(7, RedPacketStore.lapSeconds(context));
+
+        assertEquals(1, RedPacketStore.onForeground(context, "com.good.app", BASE));
+        RedPacketStore.Tick early = RedPacketStore.tick(context, BASE + 3_000L, new Random(1));
+        assertFalse(early.lapCompleted);
+        assertEquals(3L, early.elapsedSeconds);
+        RedPacketStore.Tick done = RedPacketStore.tick(context, BASE + 8_000L, new Random(1));
+        assertTrue(done.lapCompleted);
+
+        // 旧版本只存了分钟：应自动换算成秒
+        context.getSharedPreferences(RedPacketStore.PREFS, Context.MODE_PRIVATE)
+                .edit().remove(RedPacketStore.KEY_LAP_SECONDS)
+                .putInt(RedPacketStore.KEY_LAP_MINUTES, 2).apply();
+        assertEquals(120, RedPacketStore.lapSeconds(context));
+    }
+
+    @Test public void sameAppWindowSwitchKeepsLapProgress() {
+        Context context = RuntimeEnvironment.getApplication();
+        RedPacketStore.setEnabled(context, false);
+        RedPacketStore.setLapSeconds(context, 30);
+        RedPacketStore.setPositive(context, Collections.singleton("com.good.app"));
+        RedPacketStore.setEnabled(context, true);
+        assertEquals(1, RedPacketStore.onForeground(context, "com.good.app", BASE));
+        // 同一 App 内的页面切换事件不应把计时起点重置
+        assertEquals(1, RedPacketStore.onForeground(context, "com.good.app", BASE + 10_000L));
+        RedPacketStore.Tick tick = RedPacketStore.tick(context, BASE + 12_000L, new Random(1));
+        assertEquals(12L, tick.elapsedSeconds);
+        assertEquals(0.4f, tick.progress, 0.001f);
+    }
 }

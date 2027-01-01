@@ -1,0 +1,5 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <!-- 状态栏小图标：纯白单色剪影，避免系统着色后在浅色状态栏里全白看不见 -->
+    <path android:fillColor="#FFFFFF" android:pathData="M12,2C9.2,6.8 5.5,10.5 5.5,15a6.5,6.5 0,0 0,13 0C18.5,10.5 14.8,6.8 12,2z" />
+</vector>

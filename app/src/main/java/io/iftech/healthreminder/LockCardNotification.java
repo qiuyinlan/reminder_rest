@@ -110,7 +110,7 @@ final class LockCardNotification {
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
 
         NotificationCompat.Builder builder = new NotificationCompat.Builder(context, CHANNEL_ID)
-                .setSmallIcon(android.R.drawable.ic_menu_agenda)
+                .setSmallIcon(R.drawable.ic_stat_bean)
                 .setContentTitle(title)
                 .setContentText("锁屏上展开可以直接勾选")
                 .setCustomContentView(collapsed)

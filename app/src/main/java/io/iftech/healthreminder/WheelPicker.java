@@ -29,6 +29,8 @@ import java.util.Locale;
 final class WheelPicker {
     interface OnSeconds { void onPicked(int secondsOfDay); }
 
+    interface OnDuration { void onPicked(int seconds); }
+
     interface OnDate { void onPicked(Calendar value); }
 
     interface OnMonth { void onPicked(Calendar value); }
@@ -156,6 +158,66 @@ final class WheelPicker {
                 int total = hours.getValue() * 3600 + minutes.getValue() * 60
                         + (seconds == null ? 0 : seconds.getValue());
                 onPicked.onPicked(total);
+                dialog.dismiss();
+            });
+            styleDialog(context, dialog);
+        });
+        return dialog;
+    }
+
+    // ---------------------------------------------------------------- 选时长
+
+    /** 「分 : 秒」滚轮弹窗，可精确设置到几秒（如红包一圈时长）。 */
+    static AlertDialog duration(Context context, String title, int maxSeconds,
+                                int initialSeconds, final OnDuration onPicked) {
+        int limit = Math.max(1, maxSeconds);
+        int safe = Math.max(1, Math.min(limit, initialSeconds));
+        final NumberPicker minutes = wheel(context, 0, limit / 60, safe / 60, true);
+        final NumberPicker seconds = wheel(context, 0, 59, safe % 60, true);
+
+        LinearLayout card = new LinearLayout(context);
+        card.setOrientation(LinearLayout.HORIZONTAL);
+        card.setGravity(Gravity.CENTER);
+        card.setPadding(dp(context, 6), dp(context, 10), dp(context, 6), dp(context, 10));
+        card.setBackground(round(context, UiPalette.PALE, 16));
+        addColumn(context, card, minutes, "分");
+        addColumn(context, card, seconds, "秒");
+
+        final TextView preview = new TextView(context);
+        preview.setGravity(Gravity.CENTER);
+        preview.setTextSize(22);
+        preview.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        preview.setTextColor(UiPalette.COUNTDOWN_INK);
+        LinearLayout.LayoutParams previewParams = new LinearLayout.LayoutParams(-1, -2);
+        previewParams.bottomMargin = dp(context, 10);
+        previewParams.topMargin = dp(context, 4);
+
+        LinearLayout content = new LinearLayout(context);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(context, 16), dp(context, 8), dp(context, 16), dp(context, 4));
+        content.addView(preview, previewParams);
+        content.addView(card, new LinearLayout.LayoutParams(-1, -2));
+
+        final Runnable refresh = () -> {
+            int total = minutes.getValue() * 60 + seconds.getValue();
+            preview.setText(String.format(Locale.ROOT, "%02d 分 %02d 秒  ·  共 %d 秒",
+                    minutes.getValue(), seconds.getValue(), Math.max(1, Math.min(limit, total))));
+        };
+        NumberPicker.OnValueChangeListener changed = (picker, oldValue, newValue) -> refresh.run();
+        minutes.setOnValueChangedListener(changed);
+        seconds.setOnValueChangedListener(changed);
+        refresh.run();
+
+        AlertDialog dialog = new AlertDialog.Builder(context)
+                .setTitle(title)
+                .setView(content)
+                .setNegativeButton("取消", null)
+                .setPositiveButton("确定", null)
+                .create();
+        dialog.setOnShowListener(ignored -> {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+                int total = minutes.getValue() * 60 + seconds.getValue();
+                onPicked.onPicked(Math.max(1, Math.min(limit, total)));
                 dialog.dismiss();
             });
             styleDialog(context, dialog);

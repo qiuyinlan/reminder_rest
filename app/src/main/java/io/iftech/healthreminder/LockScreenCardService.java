@@ -239,7 +239,7 @@ public final class LockScreenCardService extends Service {
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         boolean fullScreen = android.os.Build.VERSION.SDK_INT < 34 || manager.canUseFullScreenIntent();
         NotificationCompat.Builder builder = new NotificationCompat.Builder(this, CHANNEL_LAUNCH)
-                .setSmallIcon(android.R.drawable.ic_menu_agenda)
+                .setSmallIcon(R.drawable.ic_stat_bean)
                 .setContentTitle("今天的任务")
                 .setContentText("点开直接勾选")
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
@@ -306,7 +306,7 @@ public final class LockScreenCardService extends Service {
         PendingIntent pending = PendingIntent.getActivity(this, 0, open,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         return new NotificationCompat.Builder(this, CHANNEL_IDLE)
-                .setSmallIcon(android.R.drawable.ic_menu_agenda)
+                .setSmallIcon(R.drawable.ic_stat_bean)
                 .setContentTitle("锁屏任务卡已开启")
                 .setContentText("锁屏亮起时显示今天的任务")
                 .setPriority(NotificationCompat.PRIORITY_MIN)

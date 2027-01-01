@@ -27,8 +27,9 @@ public final class RedPacketSettingsActivity extends Activity {
     private TextView negativeCount;
     private TextView summary;
     private TextView lapLabel;
+    private TextView lapValue;
     private TextView rewardLabel;
-    private EditText lapInput;
+    private int lapSeconds;
     private EditText minInput;
     private EditText maxInput;
     private EditText penaltyInput;
@@ -68,17 +69,26 @@ public final class RedPacketSettingsActivity extends Activity {
         root.addView(header);
 
         ScrollView scroll = new ScrollView(this);
-        scroll.setFillViewport(true);
         LinearLayout body = new LinearLayout(this);
         body.setOrientation(LinearLayout.VERTICAL);
         scroll.addView(body, new ScrollView.LayoutParams(-1, -2));
         root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
 
         LinearLayout toggle = card();
+        toggle.setGravity(Gravity.CENTER_VERTICAL);
+        View packetBadge = new View(this);
+        GradientDrawable badgeShape = new GradientDrawable();
+        badgeShape.setCornerRadius(dp(8));
+        badgeShape.setColors(new int[]{0xffe64340, 0xff2b2b2b},
+                new float[]{0f, 0.5f});
+        badgeShape.setOrientation(GradientDrawable.Orientation.TL_BR);
+        packetBadge.setBackground(badgeShape);
+        toggle.addView(packetBadge, new LinearLayout.LayoutParams(dp(34), dp(34)));
         LinearLayout toggleCopy = new LinearLayout(this);
         toggleCopy.setOrientation(LinearLayout.VERTICAL);
+        toggleCopy.setPadding(dp(11), 0, 0, 0);
         toggleCopy.addView(text("开启红包悬浮窗", 16, UiPalette.INK, true));
-        toggleCopy.addView(text("按前台软件显示红/黑红包，转满一圈洒金币发经验",
+        toggleCopy.addView(text("正向红红包攒经验 · 负向黑红包扣余额",
                 12, UiPalette.MUTED, false));
         toggle.addView(toggleCopy, new LinearLayout.LayoutParams(0, -2, 1f));
         switchView = text("", 13, UiPalette.ACCENT, true);
@@ -98,23 +108,24 @@ public final class RedPacketSettingsActivity extends Activity {
         body.addView(sectionLabel("一圈规则"), sectionParams());
         LinearLayout rules = card();
         rules.setOrientation(LinearLayout.VERTICAL);
-        lapLabel = text("一圈时长（分钟）", 13, UiPalette.MUTED, true);
+        lapLabel = text("一圈时长（可精确到秒）", 13, UiPalette.MUTED, true);
         rules.addView(lapLabel);
-        lapInput = numberInput(String.valueOf(RedPacketStore.lapMinutes(this)));
-        rules.addView(lapInput, inputParams());
-        LinearLayout lapChips = new LinearLayout(this);
-        lapChips.setOrientation(LinearLayout.HORIZONTAL);
-        for (int minute : new int[]{3, 5, 10, 15}) {
-            TextView chip = text(minute + " 分", 12, UiPalette.INK, false);
-            chip.setGravity(Gravity.CENTER);
-            chip.setPadding(dp(10), dp(7), dp(10), dp(7));
-            chip.setBackground(round(UiPalette.PALE, 10));
-            chip.setOnClickListener(v -> lapInput.setText(String.valueOf(minute)));
-            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, dp(34), 1f);
-            p.rightMargin = dp(5);
-            lapChips.addView(chip, p);
-        }
-        rules.addView(lapChips, inputParams());
+        lapSeconds = RedPacketStore.lapSeconds(this);
+        LinearLayout lapRow = new LinearLayout(this);
+        lapRow.setGravity(Gravity.CENTER_VERTICAL);
+        lapRow.setPadding(dp(12), dp(10), dp(12), dp(10));
+        lapRow.setBackground(round(UiPalette.PALE, 12));
+        lapValue = text("", 16, UiPalette.INK, true);
+        lapRow.addView(lapValue, new LinearLayout.LayoutParams(0, -2, 1f));
+        TextView lapEdit = text("滚轮设置 ›", 12, UiPalette.ACCENT, true);
+        lapRow.addView(lapEdit);
+        lapRow.setOnClickListener(v -> WheelPicker.duration(this, "一圈转多久",
+                RedPacketStore.MAX_LAP_SECONDS, lapSeconds, picked -> {
+                    lapSeconds = picked;
+                    refreshLapLabel();
+                }).show());
+        rules.addView(lapRow, inputParams());
+        refreshLapLabel();
 
         rewardLabel = text("正向每圈随机经验（最小 ~ 最大）", 13, UiPalette.MUTED, true);
         rules.addView(rewardLabel, labelParams());
@@ -197,14 +208,13 @@ public final class RedPacketSettingsActivity extends Activity {
             boolean on = RedPacketStore.isEnabled(this);
             switchView.setText(on ? "已开启" : "已关闭");
             switchView.setTextColor(on ? Color.WHITE : UiPalette.ACCENT);
-            switchView.setBackground(round(on ? UiPalette.ACCENT : UiPalette.PALE, 12));
+            switchView.setBackground(on ? solid(0xff2f8c63, 12) : round(UiPalette.PALE, 12));
         }
         if (positiveCount != null) positiveCount.setText("已选 " + RedPacketStore.positive(this).size() + " 个");
         if (negativeCount != null) negativeCount.setText("已选 " + RedPacketStore.negative(this).size() + " 个");
         if (summary != null) {
             summary.setText("今日正向完成 " + RedPacketStore.lapsToday(this) + " 圈 · 今日获得 "
-                    + RedPacketStore.expToday(this) + " 经验\n红包余额 " + RedPacketStore.balance(this)
-                    + " · 当前等级经验 " + DailyQuest.exp(this));
+                    + RedPacketStore.expToday(this) + " 经验\n红包余额 " + RedPacketStore.balance(this));
         }
     }
 
@@ -245,21 +255,28 @@ public final class RedPacketSettingsActivity extends Activity {
         refreshSummary();
     }
 
+    private void refreshLapLabel() {
+        if (lapValue == null) return;
+        int m = lapSeconds / 60;
+        int s = lapSeconds % 60;
+        lapValue.setText(m > 0
+                ? String.format(java.util.Locale.ROOT, "%d 分 %02d 秒 · %d 秒", m, s, lapSeconds)
+                : String.format(java.util.Locale.ROOT, "%d 秒", lapSeconds));
+    }
+
     private void saveRules() {
-        int lap = parseInt(lapInput, RedPacketStore.DEFAULT_LAP_MINUTES);
         int min = parseInt(minInput, RedPacketStore.DEFAULT_REWARD_MIN);
         int max = parseInt(maxInput, RedPacketStore.DEFAULT_REWARD_MAX);
         int penalty = parseInt(penaltyInput, RedPacketStore.DEFAULT_PENALTY);
-        RedPacketStore.setLapMinutes(this, lap);
+        RedPacketStore.setLapSeconds(this, lapSeconds);
         RedPacketStore.setRewardRange(this, min, max);
         RedPacketStore.setPenalty(this, penalty);
-        lapInput.setText(String.valueOf(RedPacketStore.lapMinutes(this)));
         minInput.setText(String.valueOf(RedPacketStore.rewardMin(this)));
         maxInput.setText(String.valueOf(RedPacketStore.rewardMax(this)));
         penaltyInput.setText(String.valueOf(RedPacketStore.penalty(this)));
         RedPacketBubbleService.sync(this);
-        Toast.makeText(this, "已保存：一圈 " + RedPacketStore.lapMinutes(this)
-                + " 分钟 · 正向 +" + RedPacketStore.rewardMin(this) + "~" + RedPacketStore.rewardMax(this)
+        Toast.makeText(this, "已保存：一圈 " + RedPacketStore.lapSeconds(this)
+                + " 秒 · 正向 +" + RedPacketStore.rewardMin(this) + "~" + RedPacketStore.rewardMax(this)
                 + " · 负向 -" + RedPacketStore.penalty(this), Toast.LENGTH_LONG).show();
     }
 
@@ -335,6 +352,13 @@ public final class RedPacketSettingsActivity extends Activity {
         shape.setColor(UiPalette.surface(color));
         shape.setCornerRadius(dp(radius));
         shape.setStroke(dp(1), UiPalette.BORDER);
+        return shape;
+    }
+
+    private GradientDrawable solid(int color, int radius) {
+        GradientDrawable shape = new GradientDrawable();
+        shape.setColor(color);
+        shape.setCornerRadius(dp(radius));
         return shape;
     }
 
