@@ -1,7 +1,7 @@
 {
-    "versionCode": 336,
-    "versionName": "0.3.0-beta325",
-    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta325/rest-bean.apk",
-    "sha256": "326e5a7e2339a197d07a14babfe7db2f36ce5fcd5a6463716b3ff935b3f6126d",
-    "notes": "红包悬浮窗体验与可见性修复。"
+    "versionCode": 337,
+    "versionName": "0.3.0-beta326",
+    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta326/rest-bean.apk",
+    "sha256": "9aee7d7b1d2ba67695c3656129bca50bf1c7074cff6a5e9abb4383a391cbdcbc",
+    "notes": "首页今日任务与宝箱彻底分开。"
 }
