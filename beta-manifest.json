@@ -1,7 +1,7 @@
 {
-    "versionCode": 335,
-    "versionName": "0.3.0-beta324",
-    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta324/rest-bean.apk",
-    "sha256": "d82f4ca36e89989183b1f8d53db8a73b2150596b9b1d5606051d2da469c5e5ab",
-    "notes": "修复任务页多选与删除响应慢的问题。"
+    "versionCode": 336,
+    "versionName": "0.3.0-beta325",
+    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta325/rest-bean.apk",
+    "sha256": "326e5a7e2339a197d07a14babfe7db2f36ce5fcd5a6463716b3ff935b3f6126d",
+    "notes": "红包悬浮窗体验与可见性修复。"
 }
