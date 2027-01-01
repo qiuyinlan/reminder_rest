@@ -11,7 +11,17 @@ final class Tasks {
     private Tasks() { }
 
     static List<ReminderSettings.Rule> all(Context context) {
-        return ReminderSettings.moduleRules(context, ReminderSettings.MODULE_TASK);
+        List<ReminderSettings.Rule> rules = ReminderSettings.moduleRules(context,
+                ReminderSettings.MODULE_TASK);
+        // 宝箱 /「刚想到的」背后会生成 module=task 的规则用来挂子任务，
+        // 但它们是独立的收件箱，不算今日任务，不能进首页抽取或今日完成统计。
+        List<Integer> ideaIds = FocusStore.ideaRuleIds(context);
+        if (ideaIds.isEmpty()) return rules;
+        List<ReminderSettings.Rule> result = new ArrayList<>();
+        for (ReminderSettings.Rule rule : rules) {
+            if (!ideaIds.contains(rule.id)) result.add(rule);
+        }
+        return result;
     }
 
     /** 今天该出现在清单里的任务。 */

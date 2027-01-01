@@ -30,7 +30,8 @@ public final class HomeQuestTest {
     @Before public void setUp() {
         app = RuntimeEnvironment.getApplication();
         for (String name : new String[]{"habit_settings", "reminder_settings", "daily_quest",
-                "home_pick", "health_records", "task_notes", "game_settings"}) {
+                "home_pick", "health_records", "task_notes", "game_settings",
+                "box_store", "focus_state"}) {
             app.getSharedPreferences(name, Context.MODE_PRIVATE).edit().clear().commit();
         }
         dayStart = ReminderRecord.dayStart(System.currentTimeMillis());
@@ -149,5 +150,39 @@ public final class HomeQuestTest {
         assertFalse("勾小任务不自动算完成大任务",
                 ReminderRecord.completedOn(app, ReminderSettings.MODULE_TASK, "整理资料", dayStart));
         assertEquals("主项未完成仍留在首页", task.id, HomeDraws.draw(app).get(0).getId());
+    }
+
+    @Test public void boardItemsAreExcludedFromTodayDrawsAndTotals() {
+        BoardStore.Item b1 = BoardStore.addText(app, BoardStore.TYPE_TASK, "以后看的文章");
+        BoardStore.Item b2 = BoardStore.addText(app, BoardStore.TYPE_TASK, "攒着的书单");
+        int ideaRule1 = FocusStore.ruleIdForBoardItem(app, b1.id);
+        int ideaRule2 = FocusStore.ruleIdForBoardItem(app, b2.id);
+        assertTrue("宝箱任务背后确实生成了任务规则", ideaRule1 > 0 && ideaRule2 > 0);
+        assertEquals(ReminderSettings.MODULE_TASK,
+                ReminderSettings.ruleById(app, ideaRule1).module);
+
+        ReminderSettings.Rule real = FocusStore.createTaskRule(app, "今天要做的正事");
+        assertEquals(1, Tasks.today(app).size());
+        assertEquals(real.id, Tasks.today(app).get(0).id);
+        assertEquals("宝箱任务不计入今日总项数", 1, DailyQuest.todayTotal(app));
+
+        List<DrawnItem> draws = HomeDraws.draw(app);
+        assertEquals(3, draws.size());
+        assertEquals("首页只抽到正式任务", real.id, draws.get(0).getId());
+        assertNull("宝箱任务不占首页槽位", draws.get(1));
+        assertNull("宝箱任务不占首页槽位", draws.get(2));
+    }
+
+    @Test public void staleBoardItemSavedInHomePickIsReplacedByRealTask() {
+        BoardStore.Item board = BoardStore.addText(app, BoardStore.TYPE_TASK, "以后再看");
+        int ideaRuleId = FocusStore.ruleIdForBoardItem(app, board.id);
+        ReminderSettings.Rule real = FocusStore.createTaskRule(app, "今日任务");
+
+        app.getSharedPreferences("home_pick", Context.MODE_PRIVATE).edit()
+                .putString("goal0", "1|" + ideaRuleId + "|以后再看").commit();
+
+        List<DrawnItem> draws = HomeDraws.draw(app);
+        assertEquals("升级前抽到的宝箱任务会被替换掉", real.id, draws.get(0).getId());
+        assertFalse(contains(draws, new DrawnItem(1, ideaRuleId, "以后再看")));
     }
 }

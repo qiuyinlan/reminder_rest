@@ -455,7 +455,7 @@ object HomeDraws {
         for (i in 0 until SLOT_COUNT) {
             val preferred = DailyQuest.slotSource(i)
             val saved = if (PickedStore.isHidden(context, key(i))) null
-                else resolveDrawn(context, preferred, PickedStore.load(context, key(i)))
+                else resolveDrawn(context, PickedStore.load(context, key(i)))
             val item = if (saved != null && keyOf(saved) !in used) {
                 saved
             } else {
@@ -513,16 +513,16 @@ object HomeDraws {
     private fun keyOf(item: DrawnItem): String = item.kind.toString() + ":" + item.id
 
     /** 把存下来的那条对回最新数据；已删掉或今天已完成就返回 null，触发补抽。 */
-    private fun resolveDrawn(context: Context, preferred: String, picked: DrawnItem?): DrawnItem? {
+    private fun resolveDrawn(context: Context, picked: DrawnItem?): DrawnItem? {
         val item = picked ?: return null
         val dayStart = GameProgress.dayStart(System.currentTimeMillis())
-        return if (preferred == "habit") {
-            if (item.kind != KIND_HABIT) return null
+        return if (item.kind == KIND_HABIT) {
             val habit = Habits.all(context).firstOrNull { it.id == item.id } ?: return null
             if (Habits.isCompletedToday(context, habit.id, dayStart)) return null
             DrawnItem(KIND_HABIT, habit.id, habit.title)
         } else {
             if (item.kind != KIND_TASK) return null
+            if (FocusStore.isIdeaRule(context, item.id)) return null
             val task = ReminderSettings.ruleById(context, item.id) ?: return null
             if (ReminderRecord.completedOn(context, ReminderSettings.MODULE_TASK,
                             task.title, dayStart)) return null
