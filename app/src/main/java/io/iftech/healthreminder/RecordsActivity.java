@@ -1320,23 +1320,29 @@ public final class RecordsActivity extends Activity {
                 }));
     }
 
-    /** 事项面板：多选事项、编辑名字与颜色、新建事项。 */
+    /** 事项面板：点一下事项即选中并返回，也可编辑名字与颜色、新建事项。 */
     private void showItemPicker(List<String> selected, Runnable changed) {
         LinearLayout list = column();
         LinearLayout box = dialogBox();
+        final AlertDialog[] picker = new AlertDialog[1];
+        Runnable close = () -> { if (picker[0] != null) picker[0].dismiss(); };
         TextView add = button("＋ 新建事项", "新建事项",
-                () -> addCatalogItem(selected, () -> { renderItemList(list, selected, changed); changed.run(); }));
+                () -> addCatalogItem(selected, () -> {
+                    renderItemList(list, selected, changed, close);
+                    changed.run();
+                }));
         box.addView(add);
         box.addView(list, new LinearLayout.LayoutParams(-1, -2));
-        renderItemList(list, selected, changed);
+        renderItemList(list, selected, changed, close);
         ScrollView scroll = new ScrollView(this);
         scroll.addView(box);
-        FormKit.showStyled(this, new AlertDialog.Builder(this).setTitle("事项")
-                .setView(scroll).setNegativeButton("取消", null)
-                .setPositiveButton("完成", null).create());
+        picker[0] = new AlertDialog.Builder(this).setTitle("事项")
+                .setView(scroll).setNegativeButton("关闭", null).create();
+        FormKit.showStyled(this, picker[0]);
     }
 
-    private void renderItemList(LinearLayout list, List<String> selected, Runnable changed) {
+    private void renderItemList(LinearLayout list, List<String> selected, Runnable changed,
+                                Runnable onPicked) {
         list.removeAllViews();
         List<ActivityCatalog.Item> all = ActivityCatalog.all(this);
         if (all.isEmpty()) {
@@ -1363,17 +1369,22 @@ public final class RecordsActivity extends Activity {
             nameParams.leftMargin = dp(10);
             line.addView(name, nameParams);
             TextView edit = button("编辑", "编辑 " + item.title,
-                    () -> editCatalogItem(item, () -> { renderItemList(list, selected, changed); changed.run(); }));
+                    () -> editCatalogItem(item, () -> {
+                        renderItemList(list, selected, changed, onPicked);
+                        changed.run();
+                    }));
             edit.setTextSize(13);
             line.addView(edit);
-            Runnable toggle = () -> {
-                if (selected.contains(item.title)) selected.remove(item.title);
-                else selected.add(item.title);
-                renderItemList(list, selected, changed);
+            // 点事项直接选中并关闭面板；再点同一个已选事项则取消选中。
+            Runnable pick = () -> {
+                boolean wasPicked = selected.contains(item.title);
+                selected.clear();
+                if (!wasPicked) selected.add(item.title);
                 changed.run();
+                if (onPicked != null) onPicked.run();
             };
-            line.setOnClickListener(v -> toggle.run());
-            name.setOnClickListener(v -> toggle.run());
+            line.setOnClickListener(v -> pick.run());
+            name.setOnClickListener(v -> pick.run());
             LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
             if (i > 0) params.topMargin = dp(2);
             list.addView(line, params);

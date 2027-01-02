@@ -17,6 +17,7 @@ import org.robolectric.shadows.ShadowAlertDialog;
 import java.util.Calendar;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.assertNull;
@@ -246,7 +247,7 @@ public class RecordsLayoutTest {
         }
     }
 
-    @Test public void itemPickerHasNoPresetsAndSupportsMultiSelectAndEdit() {
+    @Test public void itemPickerPicksImmediatelyAndSupportsEdit() {
         try (ActivityController<RecordsActivity> controller = Robolectric.buildActivity(RecordsActivity.class)) {
             RecordsActivity activity = controller.create().get();
             ActivityCatalog.add(activity, "我的事项A", UiPalette.CAT_WATER);
@@ -265,14 +266,27 @@ public class RecordsLayoutTest {
             assertNotNull(find(listView, "我的事项B"));
             assertNull(find(listView, "主动学习"));
             assertNull(find(listView, "刷视频赚钱"));
-
-            find(listView, "我的事项A").performClick();
-            find(listView, "我的事项B").performClick();
-            assertEquals("我的事项A、我的事项B", find(box, "我的事项A、我的事项B").getText().toString());
+            assertNull(find(listView, "完成"));
             assertNull(findCheck(listView));
 
+            // 点一下事项即选中并关闭面板，无需再点「完成」
+            find(listView, "我的事项A").performClick();
+            assertFalse(picker.isShowing());
+            assertEquals("我的事项A", find(box, "我的事项A").getText().toString());
+
+            // 点另一个事项会替换选中；再次点已选事项则取消
+            find(box, "我的事项A").performClick();
+            AlertDialog picker2 = ShadowAlertDialog.getLatestAlertDialog();
+            assertNull(findCheck(picker2.getWindow().getDecorView()));
+            find(picker2.getWindow().getDecorView(), "我的事项B").performClick();
+            assertFalse(picker2.isShowing());
+            assertEquals("我的事项B", find(box, "我的事项B").getText().toString());
+
             // 编辑事项：改名并带出当前颜色
-            find(listView, "编辑").performClick();
+            find(box, "我的事项B").performClick();
+            AlertDialog picker3 = ShadowAlertDialog.getLatestAlertDialog();
+            View listView3 = picker3.getWindow().getDecorView();
+            find(listView3, "编辑").performClick();
             AlertDialog editor = ShadowAlertDialog.getLatestAlertDialog();
             assertNotNull(find(editor.getWindow().getDecorView(), "编辑事项"));
             assertNotNull(findHint(editor.getWindow().getDecorView(), "事项名称"));
@@ -282,7 +296,7 @@ public class RecordsLayoutTest {
                     "颜色 · " + ItemColorPicker.describe(UiPalette.CAT_WATER)));
             findHint(editor.getWindow().getDecorView(), "事项名称").setText("改过的事项A");
             editor.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
-            assertNotNull(find(picker.getWindow().getDecorView(), "改过的事项A"));
+            assertNotNull(find(picker3.getWindow().getDecorView(), "改过的事项A"));
         }
     }
 
