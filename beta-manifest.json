@@ -1,7 +1,7 @@
 {
-    "versionCode": 347,
-    "versionName": "0.3.0-beta336",
-    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta336/rest-bean.apk",
-    "sha256": "6a851cbef1229fcf5402ec360754f4fd0f6d010f7309a98ab90ecde5a78c9fcd",
-    "notes": "在「事项 → 作息」里把睡眠启用，提示成功了，但首页作息条目还是显示「已暂停」，到点也不会提醒。"
+    "versionCode": 348,
+    "versionName": "0.3.0-beta337",
+    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta337/rest-bean.apk",
+    "sha256": "550a839bf3a175ec632defeb0ffecfc7d38d805ae03d264c3b3658aaaa7ae0f9",
+    "notes": "点进少用应用先弹出："
 }
