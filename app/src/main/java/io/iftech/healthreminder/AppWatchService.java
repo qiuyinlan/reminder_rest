@@ -218,11 +218,11 @@ public final class AppWatchService extends AccessibilityService {
         ActivityTimeStore.Span timer = ActivityTimeStore.running(this);
         boolean focus = (timer != null && timer.focus != null) || CompanionAudioService.blocking(this);
         // Heads-up notifications, popup windows, IME and system overlays are not app switches.
-        // 下拉通知栏、系统弹窗等若被当成切 App，会把倒计时悬浮窗误隐藏，切回页面又冒出来。
+        // 只有真正的 Activity 窗口才算切换前台：通知面板、系统弹窗、输入法、应用内的
+        // 弹层/选择器都不更新前台包名，否则倒计时悬浮窗会被误隐藏、会话被误结束。
         boolean realWindow = event.getClassName() == null
                 || isActivityWindow(packageName, event.getClassName());
-        if (!realWindow && (focus || essential.contains(packageName)
-                || packageName.toLowerCase(java.util.Locale.ROOT).contains("inputmethod"))) return;
+        if (!realWindow) return;
         foreground = packageName;
         foregroundGeneration++;
         boolean ours = packageName.equals(getPackageName());
