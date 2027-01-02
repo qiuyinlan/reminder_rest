@@ -22,7 +22,6 @@ public final class AppWatchService extends AccessibilityService {
     private static AppWatchService instance;
     private String lastBlocked;
     private String pendingLimitReason;
-    private String lockedPkg;
     private String lastGate;
     private long lastGateAt;
     private String foreground;
@@ -71,16 +70,6 @@ public final class AppWatchService extends AccessibilityService {
         service.foregroundGeneration++;
         refreshSleep();
     }
-    /** 在霸屏页点「逛」后立刻显示全屏锁定；无障碍未开时仅靠 store 的下次拦截生效。 */
-    static void showAppLimitNow(String pkg, String reason) {
-        AppWatchService service = instance;
-        if (service == null || pkg == null) return;
-        service.foreground = pkg;
-        service.lockedPkg = pkg;
-        service.pendingLimitReason = reason;
-        service.updateSleep();
-    }
-
     /** 用户正在豆芽自己的「应用管控 / 软件日志」页调整上限：暂时让出霸屏，离开后立刻恢复。 */
     static void controlScreenVisible(boolean visible) {
         AppWatchService service = instance;
@@ -97,30 +86,14 @@ public final class AppWatchService extends AccessibilityService {
         service.lastGateAt = System.currentTimeMillis();
     }
 
+    /** 只有前台正处在被锁的少用应用里才算「应用锁生效」；切到别的应用不锁手机。 */
     private boolean isAppLimitActive(long now) {
         if (!AppControlStore.isEnabled(this)) return false;
-        if (lockedPkg != null && AppControlStore.isLocked(this, lockedPkg, now)) return true;
-        if (AppControlStore.activeLockedPackage(this, now) != null) return true;
         return foreground != null
+                && !foreground.equals(getPackageName())
                 && AppControlStore.limited(this).contains(foreground)
                 && (AppControlStore.isLocked(this, foreground, now)
                     || AppControlStore.isExceeded(this, foreground, now));
-    }
-
-    /** 锁定期间即使切到桌面、通知栏或系统弹窗也持续霸屏，不闪回底层应用。 */
-    private void showPersistedAppLimit(long now) {
-        String pkg = lockedPkg;
-        if (pkg != null && !AppControlStore.isLocked(this, pkg, now)) lockedPkg = null;
-        if (lockedPkg == null) {
-            pkg = AppControlStore.activeLockedPackage(this, now);
-            lockedPkg = pkg;
-        }
-        if (pkg == null || !AppControlStore.isEnabled(this)) {
-            sleepWindow.hide();
-            return;
-        }
-        long until = AppControlStore.lockUntil(this, pkg, now);
-        sleepWindow.showAppLimit(pkg, "已超出今日上限或点了「逛」，先歇会儿", until, now);
     }
 
     static void refreshSleep() {
@@ -190,11 +163,7 @@ public final class AppWatchService extends AccessibilityService {
         }
         if (!interactive() || foreground == null || essential.contains(foreground)
                 || ReminderSettings.whitelist(this).contains(foreground)) {
-            long now = System.currentTimeMillis();
-            if (isAppLimitActive(now)) {
-                showPersistedAppLimit(now);
-                return;
-            }
+            // 前台是桌面 / 系统界面 / 其他非锁定应用：不霸屏，只锁被超限的那个应用。
             sleepWindow.hide();
             return;
         }
@@ -212,7 +181,6 @@ public final class AppWatchService extends AccessibilityService {
                 String reason = pendingLimitReason;
                 pendingLimitReason = null;
                 if (reason == null || reason.isEmpty()) reason = "已超出今日上限，先歇会儿";
-                lockedPkg = foreground;
                 long until = AppControlStore.lockUntil(this, foreground, now);
                 if (until <= now) until = AppControlStore.tomorrowStart(now);
                 sleepWindow.showAppLimit(foreground, reason, until, now);
@@ -232,7 +200,6 @@ public final class AppWatchService extends AccessibilityService {
             }
         }
         if (RestMode.blocking(this)) sleepWindow.showRest(RestMode.endAt(this), RestMode.title(this));
-        else if (isAppLimitActive(System.currentTimeMillis())) showPersistedAppLimit(System.currentTimeMillis());
         else sleepWindow.hide();
     }
     @Override public void onAccessibilityEvent(AccessibilityEvent event) {
@@ -343,7 +310,6 @@ public final class AppWatchService extends AccessibilityService {
     @Override public void onDestroy() { cleanup(); super.onDestroy(); }
     private void cleanup() {
         if (instance == this) instance = null;
-        lockedPkg = null;
         handler.removeCallbacksAndMessages(null);
         if (sleepWindow != null) sleepWindow.hide();
         try { unregisterReceiver(screen); } catch (IllegalArgumentException ignored) { }

@@ -251,8 +251,8 @@ public final class AppControlGateActivity extends Activity {
     private void chooseShop() {
         preset = AppControlStore.PRESET_SHOP;
         long now = System.currentTimeMillis();
+        // 只锁这个应用的入口 30 分钟：回桌面后手机正常使用，再点进该应用才会被霸屏拦下。
         AppControlStore.lockFor(this, pkg, AppControlStore.SHOPPING_LOCK_MS, now);
-        AppWatchService.showAppLimitNow(pkg, "点了「逛」，先歇 30 分钟");
         Toast.makeText(this, "「" + AppControlStore.labelFor(this, pkg)
                 + "」已锁上 30 分钟，想逛的时候先歇一会儿", Toast.LENGTH_LONG).show();
         goHome();
