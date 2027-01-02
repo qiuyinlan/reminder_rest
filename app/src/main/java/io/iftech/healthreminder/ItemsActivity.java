@@ -363,6 +363,9 @@ public final class ItemsActivity extends Activity {
         toggle.setContentDescription("休息霸屏");
         toggle.setOnCheckedChangeListener((b, checked) -> {
             ReminderSettings.saveRestRule(this, rule.withEnabled(checked));
+            if (checked && ReminderSettings.ensureMasterEnabled(this)) {
+                Toast.makeText(this, "休息已开启，提醒总开关也一并打开了", Toast.LENGTH_LONG).show();
+            }
             renderItems();
         });
         card.addView(toggle);
@@ -429,6 +432,10 @@ public final class ItemsActivity extends Activity {
                 if (updated.get(i).id == rule.id) updated.set(i, updated.get(i).withEnabled(checked));
             }
             ReminderSettings.saveRoutineRules(this, updated);
+            if (checked && ReminderSettings.ensureMasterEnabled(this)) {
+                Toast.makeText(this, "已开启「" + rule.title + "」，提醒总开关也一并打开了",
+                        Toast.LENGTH_LONG).show();
+            }
             renderItems();
         });
         card.addView(toggle);
@@ -450,12 +457,17 @@ public final class ItemsActivity extends Activity {
         FormKit.options(activity, rule.title, actions, -1, which -> {
             switch (which) {
                 case 0:
+                    boolean turningOn = !rule.enabled;
                     ArrayList<ReminderSettings.Rule> rules =
                             new ArrayList<>(ReminderSettings.routineRules(activity));
                     for (int i = 0; i < rules.size(); i++) {
                         if (rules.get(i).id == rule.id) rules.set(i, rule.withEnabled(!rule.enabled));
                     }
                     ReminderSettings.saveRoutineRules(activity, rules);
+                    if (turningOn && ReminderSettings.ensureMasterEnabled(activity)) {
+                        Toast.makeText(activity, "已开启「" + rule.title + "」，提醒总开关也一并打开了",
+                                Toast.LENGTH_LONG).show();
+                    }
                     refresh.run();
                     break;
                 case 1: pickRoutineTime(activity, rule, refresh); break;

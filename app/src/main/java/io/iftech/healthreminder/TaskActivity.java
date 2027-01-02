@@ -2457,6 +2457,9 @@ public final class TaskActivity extends Activity {
             rule = existing.withEnabled(enabled);
         }
         ReminderSettings.upsertRule(this, rule);
+        if (enabled && ReminderSettings.ensureMasterEnabled(this)) {
+            Toast.makeText(this, "任务总览已开启，提醒总开关也一并打开了", Toast.LENGTH_LONG).show();
+        }
         reload();
     }
 

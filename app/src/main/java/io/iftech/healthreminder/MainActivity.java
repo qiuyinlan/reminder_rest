@@ -391,8 +391,10 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
                 @Override public void run() {
                     if (!countdown.isAttachedToWindow()) return;
                     long now = System.currentTimeMillis();
-                    if (!ReminderSettings.enabled(MainActivity.this)
-                            || !ReminderSettings.active(MainActivity.this, rule)) {
+                    if (!ReminderSettings.enabled(MainActivity.this)) {
+                        countdown.setText("提醒总开关已关闭");
+                        countdown.setTextColor(MUTED);
+                    } else if (!ReminderSettings.active(MainActivity.this, rule)) {
                         countdown.setText("已暂停");
                         countdown.setTextColor(MUTED);
                     } else {
@@ -479,8 +481,10 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
                     if (!countdown.isAttachedToWindow()) return;
                     long now = System.currentTimeMillis();
                     boolean taskSingle = SingleReminder.taskEnabled(MainActivity.this, rule.id);
-                    if (!ReminderSettings.enabled(MainActivity.this)
-                            || !ReminderSettings.active(MainActivity.this, rule)) {
+                    if (!ReminderSettings.enabled(MainActivity.this)) {
+                        countdown.setText("提醒总开关已关闭");
+                        countdown.setTextColor(MUTED);
+                    } else if (!ReminderSettings.active(MainActivity.this, rule)) {
                         countdown.setText("已暂停");
                         countdown.setTextColor(MUTED);
                     } else if (taskSingle && SingleReminder.taskDoneToday(MainActivity.this, rule)) {

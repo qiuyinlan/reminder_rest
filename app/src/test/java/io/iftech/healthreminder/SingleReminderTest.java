@@ -15,6 +15,7 @@ import org.robolectric.RobolectricTestRunner;
 import org.robolectric.RuntimeEnvironment;
 import org.robolectric.annotation.Config;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 
 @RunWith(RobolectricTestRunner.class)
@@ -154,5 +155,53 @@ public final class SingleReminderTest {
         assertEquals(-1, SingleReminder.intervalSecondsFromMinutes(""));
         assertEquals(-1, SingleReminder.intervalSecondsFromMinutes("abc"));
         assertEquals(-1, SingleReminder.intervalSecondsFromMinutes("1441"));
+    }
+
+    @Test public void enablingRoutineTurnsOnMasterSwitch() {
+        assertFalse(ReminderSettings.enabled(app));
+        ReminderSettings.Rule sleep = null;
+        for (ReminderSettings.Rule rule : ReminderSettings.routineRules(app)) {
+            if (rule.id == ReminderSettings.ROUTINE_SLEEP_ID) sleep = rule;
+        }
+        assertNotNull(sleep);
+        assertTrue(sleep.enabled);
+
+        // 先把睡眠暂停，模拟用户先关后开
+        ArrayList<ReminderSettings.Rule> rules =
+                new ArrayList<>(ReminderSettings.routineRules(app));
+        for (int i = 0; i < rules.size(); i++) {
+            if (rules.get(i).id == ReminderSettings.ROUTINE_SLEEP_ID) {
+                rules.set(i, rules.get(i).withEnabled(false));
+            }
+        }
+        ReminderSettings.saveRoutineRules(app, rules);
+        ReminderSettings.Rule paused = null;
+        for (ReminderSettings.Rule rule : ReminderSettings.routineRules(app)) {
+            if (rule.id == ReminderSettings.ROUTINE_SLEEP_ID) paused = rule;
+        }
+        assertNotNull(paused);
+        assertFalse(paused.enabled);
+        assertFalse(ReminderSettings.active(app, paused));
+
+        // 重新启用：规则开回来，总开关仍关闭时应被自动打开，首页不再显示已暂停
+        rules = new ArrayList<>(ReminderSettings.routineRules(app));
+        for (int i = 0; i < rules.size(); i++) {
+            if (rules.get(i).id == ReminderSettings.ROUTINE_SLEEP_ID) {
+                rules.set(i, rules.get(i).withEnabled(true));
+            }
+        }
+        ReminderSettings.saveRoutineRules(app, rules);
+        assertTrue(ReminderSettings.ensureMasterEnabled(app));
+        assertTrue(ReminderSettings.enabled(app));
+        ReminderSettings.Rule reenabled = null;
+        for (ReminderSettings.Rule rule : ReminderSettings.routineRules(app)) {
+            if (rule.id == ReminderSettings.ROUTINE_SLEEP_ID) reenabled = rule;
+        }
+        assertNotNull(reenabled);
+        assertTrue(reenabled.enabled);
+        assertTrue(ReminderSettings.active(app, reenabled));
+
+        // 总开关已开时再启用别的提醒，不重复动作
+        assertFalse(ReminderSettings.ensureMasterEnabled(app));
     }
 }

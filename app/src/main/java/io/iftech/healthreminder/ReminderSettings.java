@@ -771,6 +771,13 @@ final class ReminderSettings {
         ReminderScheduler.update(context);
     }
 
+    /** 单独启用某条提醒时同步打开总开关；返回是否帮忙打开了（用于提示）。 */
+    static boolean ensureMasterEnabled(Context context) {
+        if (enabled(context)) return false;
+        setEnabled(context, true);
+        return true;
+    }
+
     static String nextType(Context context) {
         List<Rule> rules = scheduledRules(context);
         for (Rule rule : rules) if (rule.enabled) return rule.title;
