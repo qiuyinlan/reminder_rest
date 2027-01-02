@@ -1,7 +1,7 @@
 {
-    "versionCode": 342,
-    "versionName": "0.3.0-beta331",
-    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta331/rest-bean.apk",
-    "sha256": "7a1752dbe0467e68778697736eede161e6ceb92720e2ff22c15d63759f9b6dfb",
-    "notes": "底部导航新增独立「管控」页，「应用管控」与「软件日志」不再放在轻松陪伴 / 专注陪伴里。"
+    "versionCode": 343,
+    "versionName": "0.3.0-beta332",
+    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta332/rest-bean.apk",
+    "sha256": "30e96f3d32f3f9c19b80eb3fdf3b9b7338cffd90103c77a0bae37692fcdef207",
+    "notes": "修复调高次数 / 时长上限后仍被超限锁住：保存新上限时重新校验今日用量，回到限额内立即解除超限锁；点「逛」产生的 30 分钟冷静期不受影响。"
 }
