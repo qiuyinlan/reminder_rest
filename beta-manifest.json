@@ -1,7 +1,7 @@
 {
-    "versionCode": 348,
-    "versionName": "0.3.0-beta337",
-    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta337/rest-bean.apk",
-    "sha256": "550a839bf3a175ec632defeb0ffecfc7d38d805ae03d264c3b3658aaaa7ae0f9",
-    "notes": "点进少用应用先弹出："
+    "versionCode": 349,
+    "versionName": "0.3.0-beta338",
+    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta338/rest-bean.apk",
+    "sha256": "c3a645a22359ca93ede491221434a9e93136ce48781ea22e8a69ed8e225d0c3d",
+    "notes": "「不是/返回，我的时间属于我」改为**绿色显眼按钮**（亮底深字）。"
 }
