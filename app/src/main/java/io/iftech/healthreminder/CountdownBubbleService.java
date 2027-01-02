@@ -131,6 +131,11 @@ public final class CountdownBubbleService extends Service {
     }
 
     private void showView() {
+        // 系统手势/省电策略可能把悬浮窗从窗口管理器里摘掉：摘掉后重建，避免彻底消失。
+        if (view != null && view.getParent() == null) {
+            view = null;
+            timeLabel = null;
+        }
         if (view == null && windowManager != null) {
             LinearLayout bubble = new LinearLayout(this);
             bubble.setOrientation(LinearLayout.VERTICAL);
