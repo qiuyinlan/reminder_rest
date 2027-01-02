@@ -1,7 +1,7 @@
 {
-    "versionCode": 339,
-    "versionName": "0.3.0-beta328",
-    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta328/rest-bean.apk",
-    "sha256": "864be437371ce616cda4a64831ee46a1cec2967ee890888a53b41b078b73ab2f",
-    "notes": "底部导航「陪伴」改名「专注」，专注页内可直接进入应用管控设置与软件使用日志。"
+    "versionCode": 340,
+    "versionName": "0.3.0-beta329",
+    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta329/rest-bean.apk",
+    "sha256": "04f5f9729b80553ad23288f7a719d34c39cbff9178b3575bd57d3cfc9f98bcb1",
+    "notes": "记录页补录 / 编辑时，「选择事项」面板改为点一下事项即选中并返回，不再需要额外点「完成」。"
 }
