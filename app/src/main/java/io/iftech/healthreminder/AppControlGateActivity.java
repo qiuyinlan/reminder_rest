@@ -17,7 +17,7 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
-/** 少用应用的打开门槛：深色强制霸屏，显示今日次数/时长、填用途、选本次时长后才放行；「逛」直接锁 30 分钟。 */
+/** 少用应用的打开门槛：先确认「你真的要打开吗」并展示今日次数/时长，确认后填用途、选本次时长才放行。 */
 public final class AppControlGateActivity extends Activity {
     public static final String EXTRA_PACKAGE = "gate_package";
 
@@ -31,6 +31,7 @@ public final class AppControlGateActivity extends Activity {
 
     private String pkg;
     private String preset = "";
+    private boolean confirmed;
     private EditText intentInput;
     private TextView plannedLabel;
     private NumberPicker minutesWheel;
@@ -52,6 +53,8 @@ public final class AppControlGateActivity extends Activity {
         String next = intent.getStringExtra(EXTRA_PACKAGE);
         if (next != null && !next.equals(pkg)) {
             pkg = next;
+            preset = "";
+            confirmed = false;
             render();
         }
     }
@@ -62,29 +65,30 @@ public final class AppControlGateActivity extends Activity {
     }
 
     private void render() {
-        long now = System.currentTimeMillis();
+        if (confirmed) renderPlan(); else renderConfirm();
+    }
+
+    /** 第一步：先问用户是否真的要打开，附今日次数和时长；「不是」直接回桌面。 */
+    private void renderConfirm() {
         AppControlStore.Quota quota = AppControlStore.quota(this, pkg);
         String appName = AppControlStore.labelFor(this, pkg);
-        int opens = AppControlStore.todayCount(this, pkg, now);
-        long used = AppControlStore.todayUsedMillis(this, pkg, now);
+        int opens = AppControlStore.todayCount(this, pkg, System.currentTimeMillis());
+        long used = AppControlStore.todayUsedMillis(this, pkg, System.currentTimeMillis());
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
+        root.setGravity(Gravity.CENTER);
         root.setBackgroundColor(BG);
-        root.setPadding(dp(22), dp(26), dp(22), dp(22));
+        root.setPadding(dp(24), dp(26), dp(24), dp(26));
         setContentView(root);
 
-        TextView star = text("✦", 38, LIME, false);
-        star.setGravity(Gravity.CENTER);
-        root.addView(star);
-
-        TextView title = text("打开之后，你准备做什么？", 23, WHITE, true);
+        TextView title = text("你真的要打开吗？", 26, WHITE, true);
         title.setGravity(Gravity.CENTER);
-        title.setPadding(0, dp(8), 0, dp(4));
         root.addView(title);
 
-        TextView appLabel = text("即将打开「" + appName + "」", 12, DIM, false);
+        TextView appLabel = text("「" + appName + "」", 14, DIM, false);
         appLabel.setGravity(Gravity.CENTER);
+        appLabel.setPadding(0, dp(10), 0, 0);
         root.addView(appLabel);
 
         TextView stats = text("今天已经打开 " + opens + "/" + quota.opens + " 次\n今日已使用 "
@@ -92,8 +96,51 @@ public final class AppControlGateActivity extends Activity {
                 20, GREEN, true);
         stats.setGravity(Gravity.CENTER);
         stats.setLineSpacing(dp(4), 1.15f);
-        stats.setPadding(0, dp(24), 0, dp(18));
+        stats.setPadding(0, dp(22), 0, 0);
         root.addView(stats);
+
+        TextView yes = text("是", 16, BG, true);
+        yes.setGravity(Gravity.CENTER);
+        yes.setMinHeight(dp(52));
+        yes.setContentDescription("是");
+        yes.setBackground(darkRound(LIME, 26));
+        FormKit.pressFeedback(yes, 14);
+        yes.setOnClickListener(v -> {
+            confirmed = true;
+            render();
+        });
+        root.addView(yes, new LinearLayout.LayoutParams(-1, -2) {
+            { topMargin = dp(30); }
+        });
+
+        TextView no = text("不是，我的时间属于我", 14, WHITE, false);
+        no.setGravity(Gravity.CENTER);
+        no.setMinHeight(dp(52));
+        no.setContentDescription("不是，我的时间属于我");
+        no.setBackground(darkRound(CARD, 26));
+        FormKit.pressFeedback(no, 14);
+        no.setOnClickListener(v -> goHome());
+        root.addView(no, new LinearLayout.LayoutParams(-1, -2) {
+            { topMargin = dp(10); }
+        });
+    }
+
+    /** 第二步：填用途、选时长，然后「进入应用」。 */
+    private void renderPlan() {
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(BG);
+        root.setPadding(dp(22), dp(26), dp(22), dp(22));
+        setContentView(root);
+
+        TextView title = text("打开之后，你准备做什么？", 23, WHITE, true);
+        title.setGravity(Gravity.CENTER);
+        title.setPadding(0, dp(8), 0, dp(4));
+        root.addView(title);
+
+        TextView appLabel = text("即将打开「" + AppControlStore.labelFor(this, pkg) + "」", 12, DIM, false);
+        appLabel.setGravity(Gravity.CENTER);
+        root.addView(appLabel);
 
         ScrollView scroll = new ScrollView(this);
         LinearLayout body = new LinearLayout(this);
@@ -153,9 +200,10 @@ public final class AppControlGateActivity extends Activity {
         timeCard.addView(shortcuts, inputParams());
         body.addView(timeCard, cardParams());
 
-        TextView enter = text("点亮星星，进入应用", 16, BG, true);
+        TextView enter = text("进入应用", 16, BG, true);
         enter.setGravity(Gravity.CENTER);
         enter.setMinHeight(dp(52));
+        enter.setContentDescription("进入应用");
         enter.setBackground(darkRound(LIME, 26));
         FormKit.pressFeedback(enter, 14);
         enter.setOnClickListener(v -> enterApp());
@@ -163,12 +211,17 @@ public final class AppControlGateActivity extends Activity {
             { topMargin = dp(12); }
         });
 
-        TextView home = text("先回桌面", 14, WHITE, false);
+        TextView home = text("返回，我的时间属于我", 14, WHITE, true);
         home.setGravity(Gravity.CENTER);
-        home.setMinHeight(dp(48));
-        home.setPadding(0, dp(10), 0, dp(2));
+        home.setMinHeight(dp(52));
+        home.setContentDescription("返回，我的时间属于我");
+        home.setBackground(darkRound(CARD, 26));
+        home.setPadding(0, dp(6), 0, dp(6));
+        FormKit.pressFeedback(home, 14);
         home.setOnClickListener(v -> goHome());
-        root.addView(home);
+        root.addView(home, new LinearLayout.LayoutParams(-1, -2) {
+            { topMargin = dp(10); }
+        });
     }
 
     /** 深色滚轮：用深色主题创建 NumberPicker，再把选中数字、滚动数字和分隔线全部显式调亮。 */

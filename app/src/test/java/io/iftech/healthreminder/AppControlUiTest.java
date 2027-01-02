@@ -81,8 +81,21 @@ public final class AppControlUiTest {
             AppControlGateActivity activity = controller.get();
             Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
             View root = activity.findViewById(android.R.id.content);
-            assertNotNull("打开次数应带总次数",
+
+            // 第一步：确认页——「你真的要打开吗？」+ 今日次数/时长 + 两个选项
+            assertNotNull("第一步先确认是否真的要打开",
+                    findText(root, "你真的要打开吗？"));
+            assertNotNull("确认页应带总次数",
                     findText(root, "今天已经打开 0/5 次\n今日已使用 0/30 min"));
+            assertNotNull(findDesc(root, "是"));
+            assertNotNull(findDesc(root, "不是，我的时间属于我"));
+            assertNull("填写用途是第二步，确认页不应出现", findText(root, "这次打开要干啥？"));
+
+            // 点「是」进入第二步：填用途、选时长
+            findDesc(root, "是").performClick();
+            Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+            root = activity.findViewById(android.R.id.content);
+            assertNotNull("第二步要填写用途", findText(root, "这次打开要干啥？"));
             NumberPicker wheel = findWheel(root);
             assertNotNull(wheel);
             EditText displayed = findEditText(wheel);
@@ -90,6 +103,9 @@ public final class AppControlUiTest {
             assertTrue("深色滚轮数字必须是亮色，不能是黑色",
                     displayed.getCurrentTextColor() == Color.WHITE
                             || (displayed.getCurrentTextColor() & 0x00FFFFFF) > 0x808080);
+            assertNotNull(findDesc(root, "进入应用"));
+            assertNull("不再使用「点亮星星」的说法", findText(root, "点亮星星，进入应用"));
+            assertNotNull(findDesc(root, "返回，我的时间属于我"));
         }
     }
 
