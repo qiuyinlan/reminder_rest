@@ -72,6 +72,7 @@ public final class AppControlSettingsActivity extends Activity {
         root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
 
         LinearLayout toggle = card();
+        toggle.setOrientation(LinearLayout.HORIZONTAL);
         toggle.setGravity(Gravity.CENTER_VERTICAL);
         View badge = new View(this);
         GradientDrawable dot = new GradientDrawable();

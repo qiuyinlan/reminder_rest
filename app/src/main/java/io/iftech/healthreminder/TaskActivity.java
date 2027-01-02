@@ -1821,11 +1821,18 @@ public final class TaskActivity extends Activity {
         section.setPadding(0, dp(6), 0, dp(6));
 
         int completed = Habits.countCompletedToday(this, dayStart);
-        List<Habits.Habit> todayHabits = Habits.todayScheduled(this);
-        int total = Habits.todayAvailable(this).size();
+        List<Habits.Habit> todayHabits = Habits.todayAvailable(this);
+        int total = todayHabits.size();
 
-        View habitHeader = buildSectionHeader("微习惯", completed + "/" + total,
-                habitExpanded ? "⌃" : "⌄", null);
+        LinearLayout habitHeader = (LinearLayout) buildSectionHeader("微习惯",
+                completed + "/" + total, habitExpanded ? "⌃" : "⌄", null);
+        // 数字右边的小锁：锁起来的习惯只在「习惯的锁」里查看
+        View lockEntry = buildHeaderLockIcon(Habits.lockedHabits(this).size());
+        LinearLayout.LayoutParams lockParams = new LinearLayout.LayoutParams(dp(24), dp(24));
+        lockParams.leftMargin = dp(8);
+        habitHeader.addView(lockEntry, 2, lockParams);
+        lockEntry.setOnClickListener(v ->
+                startActivity(new Intent(this, HabitLockActivity.class)));
         habitHeader.setOnClickListener(v -> {
             habitExpanded = !habitExpanded;
             reload();
@@ -2007,28 +2014,22 @@ public final class TaskActivity extends Activity {
         final boolean countType = habit.isCountType();
         final int count = countType ? Habits.countToday(this, habit.id, dayStart) : (done ? 1 : 0);
         final int habitKind = habit.color >= 0 ? habit.color : -1;
-        final boolean lockedOut = habit.locked && !Habits.isUnlockedToday(this, habit.id);
         GradientDrawable cbShape = new GradientDrawable();
         cbShape.setShape(GradientDrawable.OVAL);
         cbShape.setColor(done
                 ? (habitKind >= 0 ? UiPalette.categoryInk(habitKind) : UiPalette.ACCENT)
                 : Color.TRANSPARENT);
-        if (!done) cbShape.setStroke(dp(2), lockedOut ? UiPalette.DISABLED
-                : (habitKind >= 0 ? UiPalette.categoryInk(habitKind) : UiPalette.DISABLED));
+        if (!done) cbShape.setStroke(dp(2), habitKind >= 0
+                ? UiPalette.categoryInk(habitKind) : UiPalette.DISABLED);
         TextView cb = text(done ? "✓" : "", 12, done ? Color.WHITE
                 : (habitKind >= 0 ? UiPalette.categoryInk(habitKind) : UiPalette.DISABLED), true);
         cb.setGravity(Gravity.CENTER);
         cb.setBackground(cbShape);
-        cb.setContentDescription(lockedOut ? "待解锁，点开锁挑选"
-                : (countType ? "打卡一次，当前 " + count + "/" + habit.effectiveTarget()
-                : (done ? "取消已完成" : "标记已完成")));
+        cb.setContentDescription(countType ? "打卡一次，当前 " + count + "/" + habit.effectiveTarget()
+                : (done ? "取消已完成" : "标记已完成"));
         LinearLayout.LayoutParams cbParams = new LinearLayout.LayoutParams(dp(24), dp(24));
         row.addView(cb, cbParams);
         cb.setOnClickListener(v -> {
-            if (lockedOut) {
-                onHabitLockClick(habit);
-                return;
-            }
             if (countType) {
                 boolean wasDone = done;
                 Habits.checkIn(this, habit.id, dayStart, 1);
@@ -2059,7 +2060,7 @@ public final class TaskActivity extends Activity {
 
         // 标题
         TextView title = text(habit.title, 15,
-                done || lockedOut ? UiPalette.MUTED : UiPalette.INK, false);
+                done ? UiPalette.MUTED : UiPalette.INK, false);
         title.setMaxLines(1);
         title.setEllipsize(TextUtils.TruncateAt.END);
         if (done) title.setPaintFlags(title.getPaintFlags() | android.graphics.Paint.STRIKE_THRU_TEXT_FLAG);
@@ -2136,12 +2137,6 @@ public final class TaskActivity extends Activity {
             }
         }
 
-        // 行尾小锁：控制「待解锁 / 开放」，并把锁里的习惯挑进今日待完成
-        View lockIcon = buildHabitLockIcon(habit);
-        lockIcon.setOnClickListener(v -> onHabitLockClick(habit));
-        LinearLayout.LayoutParams lockParams = new LinearLayout.LayoutParams(dp(30), dp(30));
-        row.addView(lockIcon, lockParams);
-
         // 行尾「⋯」：和其他分类头一样，点开就能改颜色 / 编辑 / 删除
         TextView more = text("⋯", 18, UiPalette.MUTED, true);
         more.setGravity(Gravity.CENTER);
@@ -2172,12 +2167,10 @@ public final class TaskActivity extends Activity {
         return wrapper;
     }
 
-    /** 行尾小锁：待解锁=闭合，今日已开放=开锁，普通=浅色空心（点一下锁进待解锁）。 */
-    private View buildHabitLockIcon(Habits.Habit habit) {
-        final boolean unlockedToday = habit.locked && Habits.isUnlockedToday(this, habit.id);
-        final boolean locked = habit.locked && !unlockedToday;
-        final int color = locked ? UiPalette.WARN
-                : (unlockedToday ? UiPalette.ACCENT : UiPalette.DISABLED);
+    /** 微习惯分组头数字右边的小锁：点进去管理「习惯的锁」。 */
+    private View buildHeaderLockIcon(int lockedCount) {
+        final boolean hasLocked = lockedCount > 0;
+        final int color = hasLocked ? UiPalette.WARN : UiPalette.DISABLED;
         android.view.View icon = new android.view.View(this) {
             @Override protected void onDraw(Canvas canvas) {
                 float w = getWidth();
@@ -2185,90 +2178,29 @@ public final class TaskActivity extends Activity {
                 if (w <= 0 || h <= 0) return;
                 float cx = w / 2f;
                 float bodyW = w * 0.50f;
-                float bodyH = h * 0.38f;
-                float top = h * 0.48f;
+                float bodyH = h * 0.36f;
+                float top = h * 0.50f;
                 Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
                 paint.setColor(color);
-                paint.setStyle(locked || unlockedToday ? Paint.Style.FILL : Paint.Style.STROKE);
+                paint.setStyle(hasLocked ? Paint.Style.FILL : Paint.Style.STROKE);
                 paint.setStrokeWidth(dp(1.5f));
                 float left = cx - bodyW / 2f;
                 float r = dp(2);
                 canvas.drawRoundRect(left, top, left + bodyW, top + bodyH, r, r, paint);
                 paint.setStyle(Paint.Style.FILL);
-                paint.setColor(locked || unlockedToday ? Color.WHITE : color);
+                paint.setColor(hasLocked ? Color.WHITE : color);
                 canvas.drawCircle(cx, top + bodyH * 0.5f, Math.max(1f, dp(1.4f)), paint);
                 Paint shackle = new Paint(Paint.ANTI_ALIAS_FLAG);
                 shackle.setColor(color);
                 shackle.setStyle(Paint.Style.STROKE);
                 shackle.setStrokeWidth(dp(1.7f));
-                float arcLeft = cx - bodyW * 0.30f;
-                float arcRight = cx + bodyW * (unlockedToday ? 0.14f : 0.30f);
-                float arcTop = h * 0.20f + (unlockedToday ? -h * 0.06f : 0f);
-                canvas.drawArc(arcLeft, arcTop, arcRight, top + h * 0.12f,
-                        unlockedToday ? 190f : 180f, unlockedToday ? 150f : 180f,
-                        false, shackle);
+                canvas.drawArc(cx - bodyW * 0.30f, h * 0.18f,
+                        cx + bodyW * 0.30f, top + h * 0.12f,
+                        180f, 180f, false, shackle);
             }
         };
-        icon.setContentDescription(locked ? "待解锁" : (unlockedToday ? "今日已开放" : "锁起来"));
+        icon.setContentDescription("习惯的锁" + (hasLocked ? "，锁里 " + lockedCount + " 个" : ""));
         return icon;
-    }
-
-    /** 点小锁：未锁定的放进待解锁；已锁定的打开锁挑选弹窗。 */
-    private void onHabitLockClick(Habits.Habit habit) {
-        if (!habit.locked) {
-            FormKit.showStyled(this, new AlertDialog.Builder(this)
-                    .setTitle("放进待解锁？")
-                    .setMessage("「" + habit.title + "」会从首页隐藏；完成今天全部必做微习惯后，"
-                            + "才能从锁里挑一个出来放到今日待完成。")
-                    .setNegativeButton("取消", null)
-                    .setPositiveButton("锁起来", (d, w) -> {
-                        Habits.setLocked(this, habit.id, true);
-                        reload();
-                    }).create());
-            return;
-        }
-        showHabitUnlockPicker(habit);
-    }
-
-    /** 从锁里挑一个微习惯，当日开放到首页与今日待完成；次日自动回到锁里。 */
-    private void showHabitUnlockPicker(Habits.Habit clicked) {
-        if (Habits.isUnlockedToday(this, clicked.id)) {
-            FormKit.showStyled(this, new AlertDialog.Builder(this)
-                    .setTitle("「" + clicked.title + "」今日已开放")
-                    .setMessage("要取消今天的解锁、重新放回锁里吗？")
-                    .setNegativeButton("保留", null)
-                    .setPositiveButton("放回锁里", (d, w) -> {
-                        Habits.relockToday(this, clicked.id);
-                        reload();
-                    }).create());
-            return;
-        }
-        long dayStart = ReminderRecord.dayStart(System.currentTimeMillis());
-        if (!Habits.allRequiredDoneToday(this, dayStart)) {
-            Toast.makeText(this, "先完成今天的必做微习惯，才能从锁里挑一个", Toast.LENGTH_SHORT).show();
-            return;
-        }
-        if (Habits.unlockedCountToday(this) >= Habits.MAX_UNLOCKS_PER_DAY) {
-            Toast.makeText(this, "今天已经从锁里挑过一次，明天再来", Toast.LENGTH_SHORT).show();
-            return;
-        }
-        List<Habits.Habit> locked = Habits.lockedHabits(this);
-        if (locked.isEmpty()) return;
-        String[] labels = new String[locked.size()];
-        for (int i = 0; i < locked.size(); i++) {
-            labels[i] = locked.get(i).title
-                    + (Habits.isUnlockedToday(this, locked.get(i).id) ? " · 今日已开放" : "");
-        }
-        FormKit.options(this, "从锁里挑一个", labels, -1, which -> {
-            Habits.Habit picked = locked.get(which);
-            if (Habits.isUnlockedToday(this, picked.id)) {
-                Habits.relockToday(this, picked.id);
-            } else if (Habits.unlockForToday(this, picked.id)) {
-                Toast.makeText(this, "「" + picked.title + "」已加入今日待完成",
-                        Toast.LENGTH_SHORT).show();
-            }
-            reload();
-        });
     }
 
     /** 微习惯这一栏的长按菜单：新建习惯 / 统一换颜色（和其他分类一致）。 */
@@ -2323,13 +2255,6 @@ public final class TaskActivity extends Activity {
     }
 
     private void showHabitActions(Habits.Habit habit, long dayStart, boolean done) {
-        if (habit.locked && !Habits.isUnlockedToday(this, habit.id)) {
-            FormKit.options(this, habit.title, new String[]{"从锁里挑一个", "删除微习惯"}, 1, which -> {
-                if (which == 0) onHabitLockClick(habit);
-                else confirmDeleteHabit(habit);
-            });
-            return;
-        }
         int parentId = Habits.parentId(habit.id);
         boolean doing = TaskProgress.isInProgress(this, parentId, dayStart);
         FormKit.options(this, habit.title, new String[]{"▶ 计时",

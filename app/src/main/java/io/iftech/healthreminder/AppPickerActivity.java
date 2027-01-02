@@ -8,6 +8,7 @@ import android.content.pm.ApplicationInfo;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.Typeface;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.text.Editable;
@@ -25,9 +26,11 @@ import android.widget.TextView;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 
 public final class AppPickerActivity extends Activity {
@@ -38,12 +41,30 @@ public final class AppPickerActivity extends Activity {
     private int MUTED = UiPalette.MUTED;
     private int LINE = UiPalette.BORDER;
 
+    private static final class AppEntry {
+        final String pkg;
+        final ResolveInfo info;
+        final String label;
+        final Drawable.ConstantState icon;
+        AppEntry(String pkg, ResolveInfo info, String label, Drawable.ConstantState icon) {
+            this.pkg = pkg;
+            this.info = info;
+            this.label = label;
+            this.icon = icon;
+        }
+    }
+
+    /** 应用名与图标只向系统查一次并跨页面复用，减少重复 IPC。 */
+    private static final Map<String, String> LABEL_CACHE = new HashMap<>();
+    private static final Map<String, Drawable.ConstantState> ICON_CACHE = new HashMap<>();
+
     private final Set<String> selected = new HashSet<>();
-    private final ArrayList<ResolveInfo> allApps = new ArrayList<>();
+    private final ArrayList<AppEntry> allApps = new ArrayList<>();
     private LinearLayout list;
     private TextView selectionCount;
     private EditText searchInput;
     private String query = "";
+    private boolean loading = true;
     /** 0 白名单 / 1 限制应用 / 2 想多用 / 4 想少用（旧 3 兼容映射到少用）。 */
     private int pickerMode;
 
@@ -59,8 +80,8 @@ public final class AppPickerActivity extends Activity {
         else if (pickerMode == 2) selected.addAll(AppControlStore.positive(this));
         else if (pickerMode == 4) selected.addAll(AppControlStore.limited(this));
         else selected.addAll(ReminderSettings.whitelist(this));
-        loadApps();
         render();
+        loadAppsAsync();
     }
 
     private void render() {
@@ -118,7 +139,7 @@ public final class AppPickerActivity extends Activity {
         TextView selectAll = text("全选", 11, GREEN, true);
         selectAll.setPadding(dp(8), dp(5), dp(8), dp(5));
         selectAll.setOnClickListener(v -> {
-            for (ResolveInfo app : allApps) selected.add(app.activityInfo.packageName);
+            for (AppEntry app : allApps) selected.add(app.pkg);
             renderList();
         });
         listHeader.addView(selectAll);
@@ -194,46 +215,105 @@ public final class AppPickerActivity extends Activity {
         root.addView(done, doneParams);
     }
 
-    private void loadApps() {
+    /** 先渲染页面显示「加载中」，再后台读应用列表，避免点击后卡在上一页。 */
+    private void loadAppsAsync() {
+        loading = true;
+        renderList();
+        new Thread(() -> {
+            List<AppEntry> entries = fetchApps();
+            runOnUiThread(() -> {
+                if (isFinishing()) return;
+                allApps.clear();
+                allApps.addAll(entries);
+                loading = false;
+                if (pickerMode == 1 && !hasSavedBlockSelection()) {
+                    for (AppEntry app : allApps) selected.add(app.pkg);
+                }
+                renderList();
+            });
+        }, "app-picker-loader").start();
+    }
+
+    private List<AppEntry> fetchApps() {
         Intent launcher = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
         PackageManager pm = getPackageManager();
         List<ResolveInfo> results = pm.queryIntentActivities(launcher, 0);
         HashSet<String> seen = new HashSet<>();
+        ArrayList<ResolveInfo> resolved = new ArrayList<>();
         for (ResolveInfo info : results) {
             String pkg = info.activityInfo.packageName;
-            if (!pkg.equals(getPackageName()) && seen.add(pkg)) allApps.add(info);
+            if (!pkg.equals(getPackageName()) && seen.add(pkg)) resolved.add(info);
         }
         // Some Android builds hide launcher activities from queryIntentActivities;
         // use installed user applications as a visible fallback.
-        if (allApps.isEmpty()) {
+        if (resolved.isEmpty()) {
             for (ApplicationInfo info : pm.getInstalledApplications(PackageManager.GET_META_DATA)) {
-                if (info.packageName.equals(getPackageName()) || (info.flags & ApplicationInfo.FLAG_SYSTEM) != 0) continue;
+                if (info.packageName.equals(getPackageName())
+                        || (info.flags & ApplicationInfo.FLAG_SYSTEM) != 0) continue;
                 Intent launch = pm.getLaunchIntentForPackage(info.packageName);
                 if (launch == null || !seen.add(info.packageName)) continue;
-                ResolveInfo resolved = pm.resolveActivity(launch, 0);
-                if (resolved != null) allApps.add(resolved);
+                ResolveInfo found = pm.resolveActivity(launch, 0);
+                if (found != null) resolved.add(found);
             }
         }
-        Collections.sort(allApps, Comparator.comparing(
-                info -> info.loadLabel(pm).toString(), String.CASE_INSENSITIVE_ORDER));
-
-        if (pickerMode == 1 && !hasSavedBlockSelection()) {
-            for (ResolveInfo app : allApps) selected.add(app.activityInfo.packageName);
+        ArrayList<AppEntry> entries = new ArrayList<>(resolved.size());
+        for (ResolveInfo info : resolved) {
+            String pkg = info.activityInfo.packageName;
+            String label = labelOf(pm, info, pkg);
+            Drawable.ConstantState icon = iconOf(pm, info, pkg);
+            entries.add(new AppEntry(pkg, info, label, icon));
         }
+        Collections.sort(entries, Comparator.comparing(
+                entry -> entry.label, String.CASE_INSENSITIVE_ORDER));
+        return entries;
+    }
+
+    private static String labelOf(PackageManager pm, ResolveInfo info, String pkg) {
+        String cached = LABEL_CACHE.get(pkg);
+        if (cached != null) return cached;
+        String label = pkg;
+        try {
+            CharSequence value = info.loadLabel(pm);
+            if (value != null && value.toString().trim().length() > 0) {
+                label = value.toString().trim();
+            }
+        } catch (RuntimeException ignored) { }
+        LABEL_CACHE.put(pkg, label);
+        return label;
+    }
+
+    private static Drawable.ConstantState iconOf(PackageManager pm, ResolveInfo info, String pkg) {
+        Drawable.ConstantState cached = ICON_CACHE.get(pkg);
+        if (cached != null) return cached;
+        try {
+            Drawable drawable = info.loadIcon(pm);
+            if (drawable != null && drawable.getConstantState() != null) {
+                cached = drawable.getConstantState();
+                ICON_CACHE.put(pkg, cached);
+                return cached;
+            }
+        } catch (RuntimeException ignored) { }
+        return null;
     }
 
     private void renderList() {
         if (list == null) return;
         list.removeAllViews();
-        PackageManager pm = getPackageManager();
-        ArrayList<ResolveInfo> filtered = new ArrayList<>();
-        for (ResolveInfo app : allApps) {
+        if (loading) {
+            TextView waiting = text("正在读取应用列表，请稍候…", 14, MUTED, false);
+            waiting.setGravity(Gravity.CENTER);
+            list.addView(waiting, new LinearLayout.LayoutParams(-1, dp(140)));
+            updateSelectionCount();
+            return;
+        }
+        ArrayList<AppEntry> filtered = new ArrayList<>();
+        for (AppEntry app : allApps) {
             if (query.isEmpty()) {
                 filtered.add(app);
                 continue;
             }
-            String label = app.loadLabel(pm).toString().toLowerCase(Locale.ROOT);
-            String pkg = app.activityInfo.packageName.toLowerCase(Locale.ROOT);
+            String label = app.label.toLowerCase(Locale.ROOT);
+            String pkg = app.pkg.toLowerCase(Locale.ROOT);
             if (label.contains(query) || pkg.contains(query)) filtered.add(app);
         }
         updateSelectionCount();
@@ -247,16 +327,16 @@ public final class AppPickerActivity extends Activity {
         }
 
         for (int index = 0; index < filtered.size(); index++) {
-            ResolveInfo app = filtered.get(index);
-            String pkg = app.activityInfo.packageName;
-            String appName = app.loadLabel(pm).toString();
+            AppEntry app = filtered.get(index);
+            String pkg = app.pkg;
+            String appName = app.label;
             LinearLayout row = new LinearLayout(this);
             row.setGravity(Gravity.CENTER_VERTICAL);
             row.setMinimumHeight(dp(60));
             row.setPadding(dp(8), dp(7), dp(8), dp(7));
 
             ImageView icon = new ImageView(this);
-            icon.setImageDrawable(app.loadIcon(pm));
+            icon.setImageDrawable(app.icon == null ? null : app.icon.newDrawable());
             row.addView(icon, new LinearLayout.LayoutParams(dp(38), dp(38)));
 
             TextView name = text(appName, 14, INK, true);

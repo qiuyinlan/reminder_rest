@@ -415,14 +415,23 @@ final class AppControlStore {
         return result;
     }
 
+    /** 包名→应用名缓存：避免排序、汇总时反复向 PackageManager 查询。 */
+    private static final Map<String, String> LABEL_CACHE = new HashMap<>();
+
     static String labelFor(Context context, String pkg) {
         if (pkg == null || pkg.isEmpty()) return "";
+        String cached = LABEL_CACHE.get(pkg);
+        if (cached != null) return cached;
+        String label = pkg;
         try {
             PackageManager pm = context.getPackageManager();
-            CharSequence label = pm.getApplicationInfo(pkg, 0).loadLabel(pm);
-            if (label != null && label.toString().trim().length() > 0) return label.toString().trim();
+            CharSequence value = pm.getApplicationInfo(pkg, 0).loadLabel(pm);
+            if (value != null && value.toString().trim().length() > 0) {
+                label = value.toString().trim();
+            }
         } catch (Exception ignored) { }
-        return pkg;
+        LABEL_CACHE.put(pkg, label);
+        return label;
     }
 
     /** 今日按应用汇总一行文本。 */

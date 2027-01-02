@@ -50,6 +50,10 @@
             android:exported="false"
             android:screenOrientation="portrait" />
         <activity
+            android:name=".HabitLockActivity"
+            android:exported="false"
+            android:screenOrientation="portrait" />
+        <activity
             android:name=".LockScreenTaskActivity"
             android:exported="false"
             android:showWhenLocked="true"
