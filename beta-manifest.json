@@ -1,7 +1,7 @@
 {
-    "versionCode": 340,
-    "versionName": "0.3.0-beta329",
-    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta329/rest-bean.apk",
-    "sha256": "04f5f9729b80553ad23288f7a719d34c39cbff9178b3575bd57d3cfc9f98bcb1",
-    "notes": "记录页补录 / 编辑时，「选择事项」面板改为点一下事项即选中并返回，不再需要额外点「完成」。"
+    "versionCode": 341,
+    "versionName": "0.3.0-beta330",
+    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta330/rest-bean.apk",
+    "sha256": "17022ffdc31634d0ab36a5a7d39a25fbdf44562e6d86bc93e788f6f222238ee7",
+    "notes": "微习惯的「锁」改到任务页「微习惯」分组数字右侧：点小锁进入锁页，可新建并锁上习惯或从已有微习惯挑进来锁住；锁定习惯不再显示在任务页，只在锁里查看。"
 }
