@@ -44,7 +44,7 @@ public final class AppPickerActivity extends Activity {
     private TextView selectionCount;
     private EditText searchInput;
     private String query = "";
-    /** 0 白名单 / 1 限制应用 / 2 正向软件 / 3 负向软件。 */
+    /** 0 白名单 / 1 限制应用 / 2 想多用 / 4 想少用（旧 3 兼容映射到少用）。 */
     private int pickerMode;
 
     @Override
@@ -54,10 +54,10 @@ public final class AppPickerActivity extends Activity {
         String mode = getIntent().getStringExtra("mode");
         pickerMode = "block".equals(mode) ? 1
                 : "positive".equals(mode) ? 2
-                : "negative".equals(mode) ? 3 : 0;
+                : ("limited".equals(mode) || "negative".equals(mode)) ? 4 : 0;
         if (pickerMode == 1) selected.addAll(ReminderSettings.blockPackages(this));
-        else if (pickerMode == 2) selected.addAll(RedPacketStore.positive(this));
-        else if (pickerMode == 3) selected.addAll(RedPacketStore.negative(this));
+        else if (pickerMode == 2) selected.addAll(AppControlStore.positive(this));
+        else if (pickerMode == 4) selected.addAll(AppControlStore.limited(this));
         else selected.addAll(ReminderSettings.whitelist(this));
         loadApps();
         render();
@@ -92,7 +92,7 @@ public final class AppPickerActivity extends Activity {
         introParams.topMargin = dp(16);
         root.addView(intro, introParams);
 
-        TextView introIcon = text(icon(), 16, pickerMode == 3 ? 0xff444444 : GREEN, true);
+        TextView introIcon = text(icon(), 16, pickerMode == 4 ? 0xff444444 : GREEN, true);
         introIcon.setGravity(Gravity.CENTER);
         introIcon.setBackground(round(Color.WHITE, 13));
         LinearLayout.LayoutParams introIconParams = new LinearLayout.LayoutParams(dp(42), dp(42));
@@ -113,8 +113,22 @@ public final class AppPickerActivity extends Activity {
         listHeaderParams.topMargin = dp(18);
         listHeaderParams.bottomMargin = dp(9);
         root.addView(listHeader, listHeaderParams);
-        listHeader.addView(text("应用列表", 14, INK, true),
+        listHeader.addView(text("应用列表 · 点一下打钩", 14, INK, true),
                 new LinearLayout.LayoutParams(0, -2, 1));
+        TextView selectAll = text("全选", 11, GREEN, true);
+        selectAll.setPadding(dp(8), dp(5), dp(8), dp(5));
+        selectAll.setOnClickListener(v -> {
+            for (ResolveInfo app : allApps) selected.add(app.activityInfo.packageName);
+            renderList();
+        });
+        listHeader.addView(selectAll);
+        TextView clearAll = text("清空", 11, MUTED, true);
+        clearAll.setPadding(dp(8), dp(5), dp(2), dp(5));
+        clearAll.setOnClickListener(v -> {
+            selected.clear();
+            renderList();
+        });
+        listHeader.addView(clearAll);
         selectionCount = text("已选 0 个", 11, GREEN, true);
         selectionCount.setGravity(Gravity.CENTER);
         selectionCount.setPadding(dp(10), dp(6), dp(10), dp(6));
@@ -286,35 +300,35 @@ public final class AppPickerActivity extends Activity {
 
     private String title() {
         if (pickerMode == 1) return "限制应用";
-        if (pickerMode == 2) return "正向软件";
-        if (pickerMode == 3) return "负向软件";
+        if (pickerMode == 2) return "想多用的应用";
+        if (pickerMode == 4) return "想少用的应用";
         return "白名单应用";
     }
 
     private String icon() {
         if (pickerMode == 1) return "拦";
-        if (pickerMode == 2) return "红";
-        if (pickerMode == 3) return "黑";
+        if (pickerMode == 2) return "多";
+        if (pickerMode == 4) return "少";
         return "免";
     }
 
     private String headline() {
         if (pickerMode == 1) return "只在设定时段内拦截";
-        if (pickerMode == 2) return "红色红包 · 正向积累经验";
-        if (pickerMode == 3) return "黑色红包 · 按时长扣减余额";
+        if (pickerMode == 2) return "想多用 · 不弹门槛、无倒计时";
+        if (pickerMode == 4) return "想少用 · 打开前先定用途与时长";
         return "所选应用始终放行";
     }
 
     private String description() {
         if (pickerMode == 1) return "白名单中的应用仍会始终放行。";
-        if (pickerMode == 2) return "点进这些软件，红包转满一圈发随机经验，金币洒出。";
-        if (pickerMode == 3) return "点进这些软件，红包变黑并按使用时长扣减红包余额（不低于 0）。";
+        if (pickerMode == 2) return "这些应用不会弹霸屏页，也不会显示倒计时悬浮窗。";
+        if (pickerMode == 4) return "每次打开会先显示今日次数与用时，填用途、选时长后才放行；超过上限直接霸屏锁上。";
         return "所选应用不计入屏幕使用统计，也不会触发提醒。";
     }
 
     private void saveAndClose() {
-        if (pickerMode == 2) RedPacketStore.setPositive(this, selected);
-        else if (pickerMode == 3) RedPacketStore.setNegative(this, selected);
+        if (pickerMode == 2) AppControlStore.setPositive(this, selected);
+        else if (pickerMode == 4) AppControlStore.setLimited(this, selected);
         else if (pickerMode == 1) {
             ReminderSettings.prefs(this).edit()
                     .putStringSet("block_packages", new HashSet<>(selected))

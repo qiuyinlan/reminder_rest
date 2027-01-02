@@ -125,6 +125,16 @@
         <activity android:name=".RecordsActivity" android:exported="false" android:screenOrientation="portrait" />
         <activity android:name=".ItemsActivity" android:exported="false" android:screenOrientation="portrait" />
         <activity android:name=".RedPacketSettingsActivity" android:exported="false" android:screenOrientation="portrait" />
+        <activity android:name=".AppControlSettingsActivity" android:exported="false" android:screenOrientation="portrait" />
+        <activity android:name=".AppControlGateActivity" android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTop"
+            android:screenOrientation="portrait"
+            android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".AppControlReviewActivity" android:exported="false"
+            android:screenOrientation="portrait"
+            android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".AppUsageLogActivity" android:exported="false" android:screenOrientation="portrait" />
         <activity android:name=".CompanionLandingActivity" android:exported="false" android:screenOrientation="portrait" />
         <activity
             android:name=".CompanionActivity"
@@ -189,6 +199,14 @@
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="red_packet_overlay" />
+        </service>
+        <service
+            android:name=".CountdownBubbleService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="app_countdown_overlay" />
         </service>
         <service
             android:name=".CompanionAudioService"

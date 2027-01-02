@@ -1,0 +1,319 @@
+package io.iftech.healthreminder;
+
+import android.app.Activity;
+import android.content.Intent;
+import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.os.Bundle;
+import android.text.InputType;
+import android.view.Gravity;
+import android.view.View;
+import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.widget.NumberPicker;
+import android.widget.ScrollView;
+import android.widget.TextView;
+import android.widget.Toast;
+
+/** 少用应用的打开门槛：深色强制霸屏，显示今日次数/时长、填用途、选本次时长后才放行；「逛」直接锁 30 分钟。 */
+public final class AppControlGateActivity extends Activity {
+    public static final String EXTRA_PACKAGE = "gate_package";
+
+    private static final int BG = 0xff08110c;
+    private static final int CARD = 0xff12221a;
+    private static final int LIME = 0xffd4ff7a;
+    private static final int GREEN = 0xffb7e894;
+    private static final int WHITE = 0xfff5faf5;
+    private static final int DIM = 0xff90a99a;
+    private static final int LINE = 0xff2b4638;
+
+    private String pkg;
+    private String preset = "";
+    private EditText intentInput;
+    private TextView plannedLabel;
+    private NumberPicker minutesWheel;
+
+    @Override protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        UiPalette.applyWindow(getWindow());
+        pkg = getIntent().getStringExtra(EXTRA_PACKAGE);
+        if (pkg == null || pkg.isEmpty() || !AppControlStore.limited(this).contains(pkg)) {
+            finish();
+            return;
+        }
+        render();
+    }
+
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        String next = intent.getStringExtra(EXTRA_PACKAGE);
+        if (next != null && !next.equals(pkg)) {
+            pkg = next;
+            render();
+        }
+    }
+
+    /** 返回键不能跳过门槛，只能回桌面。 */
+    @Override public void onBackPressed() {
+        goHome();
+    }
+
+    private void render() {
+        long now = System.currentTimeMillis();
+        AppControlStore.Quota quota = AppControlStore.quota(this, pkg);
+        String appName = AppControlStore.labelFor(this, pkg);
+        int opens = AppControlStore.todayCount(this, pkg, now);
+        long used = AppControlStore.todayUsedMillis(this, pkg, now);
+
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(BG);
+        root.setPadding(dp(22), dp(26), dp(22), dp(22));
+        setContentView(root);
+
+        TextView star = text("✦", 38, LIME, false);
+        star.setGravity(Gravity.CENTER);
+        root.addView(star);
+
+        TextView title = text("打开之后，你准备做什么？", 23, WHITE, true);
+        title.setGravity(Gravity.CENTER);
+        title.setPadding(0, dp(8), 0, dp(4));
+        root.addView(title);
+
+        TextView appLabel = text("即将打开「" + appName + "」", 12, DIM, false);
+        appLabel.setGravity(Gravity.CENTER);
+        root.addView(appLabel);
+
+        TextView stats = text("今天已经打开 " + opens + " 次\n今日已使用 "
+                + AppControlStore.formatMinutes(used) + "/" + quota.minutes + " 分钟",
+                20, GREEN, true);
+        stats.setGravity(Gravity.CENTER);
+        stats.setLineSpacing(dp(4), 1.15f);
+        stats.setPadding(0, dp(24), 0, dp(18));
+        root.addView(stats);
+
+        ScrollView scroll = new ScrollView(this);
+        LinearLayout body = new LinearLayout(this);
+        body.setOrientation(LinearLayout.VERTICAL);
+        scroll.addView(body, new ScrollView.LayoutParams(-1, -2));
+        root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
+
+        LinearLayout purposeCard = darkCard();
+        purposeCard.addView(text("这次打开要干啥？", 14, WHITE, true));
+        intentInput = new EditText(this);
+        intentInput.setHint("写一句具体用途，比如「查一个快递」");
+        intentInput.setTextSize(14);
+        intentInput.setTextColor(WHITE);
+        intentInput.setHintTextColor(DIM);
+        intentInput.setSingleLine(true);
+        intentInput.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        intentInput.setPadding(dp(12), dp(10), dp(12), dp(10));
+        intentInput.setBackground(darkRound(0xff0d1a14, 12));
+        purposeCard.addView(intentInput, inputParams());
+
+        LinearLayout presets = new LinearLayout(this);
+        presets.setPadding(0, dp(10), 0, 0);
+        presets.addView(presetChip("逛", LIME, v -> chooseShop()));
+        presets.addView(presetChip("学", GREEN, v -> choosePreset("学", 25)));
+        presets.addView(presetChip("任务", GREEN, v -> choosePreset("任务", 15)));
+        purposeCard.addView(presets, inputParams());
+        TextView presetNote = text("点「逛」直接把这个应用锁上 30 分钟，不进入。", 11, DIM, false);
+        presetNote.setPadding(0, dp(8), 0, 0);
+        purposeCard.addView(presetNote);
+        body.addView(purposeCard, cardParams());
+
+        LinearLayout timeCard = darkCard();
+        timeCard.addView(text("选一个时间轴，这次打算用多久", 14, WHITE, true));
+        plannedLabel = text("10 分钟", 24, LIME, true);
+        plannedLabel.setGravity(Gravity.CENTER);
+        plannedLabel.setPadding(0, dp(6), 0, dp(2));
+        timeCard.addView(plannedLabel);
+        minutesWheel = WheelPicker.wheel(this, 1, AppControlStore.MAX_PLAN_MINUTES, 10, true);
+        minutesWheel.setWrapSelectorWheel(false);
+        styleDarkWheel(minutesWheel);
+        minutesWheel.setOnValueChangedListener((picker, oldVal, newVal) -> refreshPlanned());
+        timeCard.addView(minutesWheel, new LinearLayout.LayoutParams(-1, dp(130)));
+
+        LinearLayout shortcuts = new LinearLayout(this);
+        shortcuts.setGravity(Gravity.CENTER);
+        for (int value : new int[]{5, 10, 15, 25, 30}) {
+            TextView chip = text(value + " 分", 12, GREEN, true);
+            chip.setGravity(Gravity.CENTER);
+            chip.setPadding(dp(12), dp(6), dp(12), dp(6));
+            chip.setBackground(darkRound(CARD, 10));
+            final int picked = value;
+            chip.setOnClickListener(v -> minutesWheel.setValue(Math.min(
+                    AppControlStore.MAX_PLAN_MINUTES, picked)));
+            shortcuts.addView(chip);
+        }
+        timeCard.addView(shortcuts, inputParams());
+        body.addView(timeCard, cardParams());
+
+        TextView enter = text("点亮星星，进入应用", 16, BG, true);
+        enter.setGravity(Gravity.CENTER);
+        enter.setMinHeight(dp(52));
+        enter.setBackground(darkRound(LIME, 26));
+        FormKit.pressFeedback(enter, 14);
+        enter.setOnClickListener(v -> enterApp());
+        root.addView(enter, new LinearLayout.LayoutParams(-1, -2) {
+            { topMargin = dp(12); }
+        });
+
+        TextView home = text("先回桌面", 14, WHITE, false);
+        home.setGravity(Gravity.CENTER);
+        home.setMinHeight(dp(48));
+        home.setPadding(0, dp(10), 0, dp(2));
+        home.setOnClickListener(v -> goHome());
+        root.addView(home);
+    }
+
+    private void styleDarkWheel(NumberPicker picker) {
+        for (int i = 0; i < picker.getChildCount(); i++) {
+            View child = picker.getChildAt(i);
+            if (child instanceof EditText) {
+                ((EditText) child).setTextColor(WHITE);
+                ((EditText) child).setBackgroundColor(Color.TRANSPARENT);
+            }
+        }
+        try {
+            java.lang.reflect.Field field = NumberPicker.class.getDeclaredField("mSelectorWheelPaint");
+            field.setAccessible(true);
+            Object paint = field.get(picker);
+            if (paint instanceof Paint) ((Paint) paint).setColor(GREEN);
+        } catch (Exception ignored) { }
+    }
+
+    private TextView presetChip(String label, int color, View.OnClickListener onClick) {
+        TextView chip = text(label, 14, color, true);
+        chip.setGravity(Gravity.CENTER);
+        chip.setPadding(dp(18), dp(9), dp(18), dp(9));
+        chip.setBackground(darkRound(CARD, 12));
+        chip.setContentDescription(label);
+        FormKit.pressFeedback(chip, 10);
+        chip.setOnClickListener(v -> {
+            onClick.onClick(v);
+            refreshPresetChips();
+        });
+        chip.setTag(label);
+        return chip;
+    }
+
+    private void refreshPresetChips() {
+        Object parent = intentInput == null ? null : intentInput.getParent();
+        if (!(parent instanceof LinearLayout)) return;
+        View presets = ((LinearLayout) parent).getChildAt(2);
+        if (!(presets instanceof LinearLayout)) return;
+        LinearLayout row = (LinearLayout) presets;
+        for (int i = 0; i < row.getChildCount(); i++) {
+            View child = row.getChildAt(i);
+            if (child instanceof TextView) {
+                boolean selected = preset.equals(child.getTag());
+                child.setBackground(darkRound(selected ? 0xff244532 : CARD, 12));
+            }
+        }
+    }
+
+    private void choosePreset(String chosen, int minutes) {
+        preset = chosen;
+        minutesWheel.setValue(Math.min(AppControlStore.MAX_PLAN_MINUTES, minutes));
+        refreshPlanned();
+    }
+
+    private void chooseShop() {
+        preset = AppControlStore.PRESET_SHOP;
+        long now = System.currentTimeMillis();
+        AppControlStore.lockFor(this, pkg, AppControlStore.SHOPPING_LOCK_MS, now);
+        Toast.makeText(this, "「" + AppControlStore.labelFor(this, pkg)
+                + "」已锁上 30 分钟，想逛的时候先歇一会儿", Toast.LENGTH_LONG).show();
+        goHome();
+    }
+
+    private void refreshPlanned() {
+        if (plannedLabel != null && minutesWheel != null) {
+            plannedLabel.setText(minutesWheel.getValue() + " 分钟");
+        }
+    }
+
+    private void enterApp() {
+        String intent = intentInput.getText().toString().trim();
+        if (intent.isEmpty()) {
+            intentInput.setError("先写下这次打开要干啥");
+            Toast.makeText(this, "先写下这次打开要干啥", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        long now = System.currentTimeMillis();
+        int minutes = minutesWheel.getValue();
+        if (!AppControlStore.startSession(this, pkg, intent, preset, minutes, now)) {
+            Toast.makeText(this, "今天已达上限或已锁上，暂时不能打开", Toast.LENGTH_LONG).show();
+            goHome();
+            return;
+        }
+        CountdownBubbleService.sync(this);
+        Intent launch = getPackageManager().getLaunchIntentForPackage(pkg);
+        if (launch != null) {
+            try {
+                launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
+                startActivity(launch);
+            } catch (RuntimeException ignored) {
+                Toast.makeText(this, "无法打开「" + AppControlStore.labelFor(this, pkg) + "」",
+                        Toast.LENGTH_SHORT).show();
+            }
+        } else {
+            Toast.makeText(this, "找不到「" + AppControlStore.labelFor(this, pkg) + "」的启动入口",
+                    Toast.LENGTH_SHORT).show();
+        }
+        finish();
+    }
+
+    private void goHome() {
+        try {
+            startActivity(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        } catch (RuntimeException ignored) { }
+        finish();
+    }
+
+    private LinearLayout darkCard() {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(16), dp(14), dp(16), dp(14));
+        card.setBackground(darkRound(CARD, 18));
+        return card;
+    }
+
+    private GradientDrawable darkRound(int color, int radius) {
+        GradientDrawable shape = new GradientDrawable();
+        shape.setColor(color);
+        shape.setCornerRadius(dp(radius));
+        shape.setStroke(dp(1), LINE);
+        return shape;
+    }
+
+    private LinearLayout.LayoutParams cardParams() {
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
+        p.topMargin = dp(12);
+        return p;
+    }
+
+    private LinearLayout.LayoutParams inputParams() {
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
+        p.topMargin = dp(10);
+        return p;
+    }
+
+    private TextView text(String value, int size, int color, boolean bold) {
+        TextView view = new TextView(this);
+        view.setText(value);
+        view.setTextSize(size);
+        view.setTextColor(color);
+        if (bold) view.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        return view;
+    }
+
+    private int dp(float value) {
+        return Math.round(value * getResources().getDisplayMetrics().density);
+    }
+}

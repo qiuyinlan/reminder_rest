@@ -22,6 +22,7 @@ final class SleepBlockWindow {
     private TextView detailLabel;
     private Class<? extends Activity> focusDestination;
     private long retryFocusAfter;
+    private boolean appLimit;
 
     SleepBlockWindow(Context context) {
         this.context = context;
@@ -53,13 +54,39 @@ final class SleepBlockWindow {
         show("专注进行中", task, remaining, destination, reopen);
     }
 
+    /** 应用管控超限 /「逛」锁 30 分钟：全屏霸屏，不能进入目标应用。 */
+    void showAppLimit(String pkg, String reason, long lockUntil, long now) {
+        if (lockUntil <= now) {
+            hide();
+            return;
+        }
+        String name = AppControlStore.labelFor(context, pkg);
+        String titleText = "「" + name + "」已锁上";
+        String detail = (reason == null || reason.isEmpty() ? "" : reason + "\n")
+                + AppControlStore.todaySummary(context, now);
+        long left = lockUntil - now;
+        String remaining = left >= 24 * 60 * 60 * 1000L
+                ? "锁到明天"
+                : "还剩 " + AppControlStore.clock(left);
+        show(titleText, detail, remaining, null, null, true);
+    }
+
+    boolean showingAppLimit() { return appLimit && view != null; }
+
     private void show(String titleText, long end) {
-        show(titleText, "", android.text.format.DateFormat.format("HH:mm", end) + " 自动结束", null, null);
+        show(titleText, "", android.text.format.DateFormat.format("HH:mm", end) + " 自动结束",
+                null, null, false);
     }
 
     private void show(String titleText, String detail, String remaining,
                       Class<? extends Activity> destination, Runnable reopen) {
-        if (focusDestination != destination) hide();
+        show(titleText, detail, remaining, destination, reopen, false);
+    }
+
+    private void show(String titleText, String detail, String remaining,
+                      Class<? extends Activity> destination, Runnable reopen, boolean limit) {
+        if (limit || appLimit || focusDestination != destination) hide();
+        appLimit = limit;
         if (view != null) {
             titleLabel.setText(titleText);
             if (detailLabel != null) detailLabel.setText(detail);
@@ -73,26 +100,27 @@ final class SleepBlockWindow {
         int padding = Math.round(24 * context.getResources().getDisplayMetrics().density);
         root.setPadding(padding, padding, padding, padding);
         boolean focus = destination != null;
-        if (focus) root.setBackground(UiPalette.page());
+        boolean themed = focus || !detail.isEmpty();
+        if (themed) root.setBackground(UiPalette.page());
         else root.setBackgroundColor(ReminderArtworkCatalog.scenePageColor("sleep_scene"));
         TextView title = new TextView(context);
         titleLabel = title;
         title.setText(titleText);
         title.setTextSize(26);
-        title.setTextColor(focus ? UiPalette.INK : ReminderArtworkCatalog.sceneTextColor("sleep_scene"));
+        title.setTextColor(themed ? UiPalette.INK : ReminderArtworkCatalog.sceneTextColor("sleep_scene"));
         title.setGravity(Gravity.CENTER);
         root.addView(title);
-        if (focus) {
-            detailLabel = FormKit.text(context, detail, 16, UiPalette.MUTED, false);
+        if (!detail.isEmpty()) {
+            detailLabel = FormKit.text(context, detail, 15, UiPalette.MUTED, false);
             detailLabel.setGravity(Gravity.CENTER);
-            detailLabel.setPadding(0, FormKit.dp(context, 10), 0, 0);
+            detailLabel.setPadding(0, FormKit.dp(context, 12), 0, 0);
             root.addView(detailLabel);
         }
         TextView until = new TextView(context);
         untilLabel = until;
         until.setText(remaining);
-        until.setTextSize(focus ? 22 : 14);
-        until.setTextColor(focus ? UiPalette.ACCENT : ReminderArtworkCatalog.sceneMutedColor("sleep_scene"));
+        until.setTextSize(themed ? 22 : 14);
+        until.setTextColor(themed ? UiPalette.ACCENT : ReminderArtworkCatalog.sceneMutedColor("sleep_scene"));
         until.setPadding(0, padding, 0, 0);
         root.addView(until);
         if (focus) {
@@ -109,7 +137,7 @@ final class SleepBlockWindow {
         WindowManager.LayoutParams params = new WindowManager.LayoutParams(-1, -1,
                 WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.OPAQUE);
-        params.setTitle(focus ? "FocusBlock" : "SleepBlock");
+        params.setTitle(appLimit ? "AppLimitBlock" : focus ? "FocusBlock" : "SleepBlock");
         try {
             manager.addView(root, params);
             view = root;
@@ -133,5 +161,6 @@ final class SleepBlockWindow {
         untilLabel = null;
         detailLabel = null;
         focusDestination = null;
+        appLimit = false;
     }
 }

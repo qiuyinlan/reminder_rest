@@ -21,6 +21,9 @@ import java.util.Set;
 public final class AppWatchService extends AccessibilityService {
     private static AppWatchService instance;
     private String lastBlocked;
+    private String pendingLimitReason;
+    private String lastGate;
+    private long lastGateAt;
     private String foreground;
     private long foregroundGeneration;
     private SleepBlockWindow sleepWindow;
@@ -31,8 +34,14 @@ public final class AppWatchService extends AccessibilityService {
             updateSleep();
             // No wakelock or wakeup alarm: callbacks simply pause when the device sleeps.
             ActivityTimeStore.Span timer = ActivityTimeStore.running(AppWatchService.this);
+            boolean appLimit = AppControlStore.isEnabled(AppWatchService.this)
+                    && foreground != null
+                    && (AppControlStore.isLocked(AppWatchService.this, foreground,
+                            System.currentTimeMillis())
+                        || AppControlStore.activeSession(AppWatchService.this) != null);
             if (interactive() && (SleepMode.active(AppWatchService.this)
                     || RestMode.active(AppWatchService.this)
+                    || appLimit
                     || (timer != null && timer.focus != null)
                     || CompanionAudioService.blocking(AppWatchService.this))) {
                 handler.postDelayed(this, 1000);
@@ -43,10 +52,8 @@ public final class AppWatchService extends AccessibilityService {
         @Override public void onReceive(Context c, Intent i) {
             if (Intent.ACTION_SCREEN_OFF.equals(i.getAction())) {
                 foreground = null;
-                RedPacketStore.onScreenOff(c, System.currentTimeMillis());
             } else if (Intent.ACTION_SCREEN_ON.equals(i.getAction())) {
-                RedPacketStore.onScreenOn(c, System.currentTimeMillis());
-                if (RedPacketStore.isEnabled(c)) RedPacketBubbleService.sync(c);
+                if (AppControlStore.isEnabled(c)) CountdownBubbleService.sync(c);
             }
             refreshSleep();
         }
@@ -66,6 +73,15 @@ public final class AppWatchService extends AccessibilityService {
         service.foregroundGeneration++;
         refreshSleep();
     }
+    /** 在霸屏页点「逛」后立刻显示全屏锁定；无障碍未开时仅靠 store 的下次拦截生效。 */
+    static void showAppLimitNow(String pkg, String reason) {
+        AppWatchService service = instance;
+        if (service == null || pkg == null) return;
+        service.foreground = pkg;
+        service.pendingLimitReason = reason;
+        service.updateSleep();
+    }
+
     static void refreshSleep() {
         if (instance != null) {
             instance.handler.removeCallbacks(instance.tick);
@@ -135,6 +151,19 @@ public final class AppWatchService extends AccessibilityService {
                 else sleepWindow.show(SleepMode.endAt(this));
                 return;
             }
+            long now = System.currentTimeMillis();
+            if (AppControlStore.isEnabled(this)
+                    && AppControlStore.limited(this).contains(foreground)
+                    && (AppControlStore.isLocked(this, foreground, now)
+                        || AppControlStore.isExceeded(this, foreground, now))) {
+                String reason = pendingLimitReason;
+                pendingLimitReason = null;
+                if (reason == null || reason.isEmpty()) reason = "已超出今日上限，先歇会儿";
+                long until = AppControlStore.lockUntil(this, foreground, now);
+                if (until <= now) until = AppControlStore.tomorrowStart(now);
+                sleepWindow.showAppLimit(foreground, reason, until, now);
+                return;
+            }
             if (timer != null && timer.focus != null) {
                 sleepWindow.showFocus(timer.title, timer.focus.remaining(this), RecordsActivity.class,
                         () -> returnToFocus(RecordsActivity.class));
@@ -168,16 +197,30 @@ public final class AppWatchService extends AccessibilityService {
                 || packageName.toLowerCase(java.util.Locale.ROOT).contains("inputmethod"))) return;
         foreground = packageName;
         foregroundGeneration++;
+        long now = System.currentTimeMillis();
+        AppControlStore.Decision decision = AppControlStore.onForeground(this, packageName, now);
+        if (AppControlStore.isEnabled(this) || AppControlStore.activeSession(this, now) != null) {
+            CountdownBubbleService.sync(this);
+        }
         refreshSleep();
-        if (RedPacketStore.isEnabled(this)) {
-            RedPacketStore.onForeground(this, packageName, System.currentTimeMillis());
-            RedPacketBubbleService.sync(this);
+        if (decision == AppControlStore.Decision.GATE
+                && !SleepMode.blocking(this) && !RestMode.blocking(this)
+                && !focus && interactive()
+                && !packageName.equals(getPackageName())
+                && (!packageName.equals(lastGate) || now - lastGateAt > 2000L)) {
+            lastGate = packageName;
+            lastGateAt = now;
+            try {
+                startActivity(new Intent(this, AppControlGateActivity.class)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP
+                                | Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                        .putExtra(AppControlGateActivity.EXTRA_PACKAGE, packageName));
+            } catch (RuntimeException ignored) { }
         }
         if (SleepMode.blocking(this) || RestMode.blocking(this) || focus || !interactive()) {
             lastBlocked = null;
             return;
         }
-        long now = System.currentTimeMillis();
         if (!ReminderSettings.blockEnabled(this)
                 || !ReminderSettings.isWithinWindow(this, now)
                 || ReminderSettings.prefs(this).getLong("block_bypass_until", 0) > now) return;

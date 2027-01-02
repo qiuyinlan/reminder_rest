@@ -430,13 +430,13 @@ public final class SettingsActivity extends Activity {
         redPacketCard.setPadding(dp(16), dp(12), dp(16), dp(12));
         redPacketCard.setBackground(round(Color.WHITE, 14));
         redPacketCard.setOnClickListener(v ->
-                startActivity(new Intent(this, RedPacketSettingsActivity.class)));
+                startActivity(new Intent(this, AppControlSettingsActivity.class)));
         LinearLayout redPacketCopy = new LinearLayout(this);
         redPacketCopy.setOrientation(LinearLayout.VERTICAL);
-        redPacketCopy.addView(text("红包悬浮窗", 15, INK, true));
-        redPacketCopy.addView(text(RedPacketStore.isEnabled(this)
-                ? "已开启 · 正向攒经验 / 负向扣余额"
-                : "正向红红包攒经验，负向黑红包扣余额", 12, MUTED, false));
+        redPacketCopy.addView(text("应用管控 · 倒计时悬浮窗", 15, INK, true));
+        redPacketCopy.addView(text(AppControlStore.isEnabled(this)
+                ? "已开启 · 少用应用先定用途与时长，超限霸屏"
+                : "少用应用设次数与时长，打开前先选用途，配倒计时悬浮窗", 12, MUTED, false));
         redPacketCard.addView(redPacketCopy, new LinearLayout.LayoutParams(0, -2, 1));
         redPacketCard.addView(text("›", 23, GREEN, false));
 

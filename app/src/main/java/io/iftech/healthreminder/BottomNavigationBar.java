@@ -20,7 +20,7 @@ final class BottomNavigationBar {
     static final int COMPANION = 3;
     static final int STATS = 4;
 
-    private static final String[] LABELS = {"首页", "任务", "记录", "陪伴", "统计"};
+    private static final String[] LABELS = {"首页", "任务", "记录", "专注", "统计"};
 
     private BottomNavigationBar() { }
 
@@ -127,7 +127,7 @@ final class BottomNavigationBar {
                 case HOME: drawHome(canvas); break;
                 case TASKS: drawTask(canvas); break;
                 case RECORDS: drawRecords(canvas); break;
-                case COMPANION: drawHeart(canvas); break;
+                case COMPANION: drawFocus(canvas); break;
                 default: drawStats(canvas); break;
             }
             canvas.restore();
@@ -162,14 +162,10 @@ final class BottomNavigationBar {
             }
         }
 
-        private void drawHeart(Canvas canvas) {
-            Path heart = new Path();
-            heart.moveTo(12, 20.5f);
-            heart.cubicTo(10.5f, 19, 3.2f, 13, 3.2f, 8.7f);
-            heart.cubicTo(3.2f, 3.2f, 10, 2, 12, 7);
-            heart.cubicTo(14, 2, 20.8f, 3.2f, 20.8f, 8.7f);
-            heart.cubicTo(20.8f, 13, 13.5f, 19, 12, 20.5f);
-            canvas.drawPath(heart, paint);
+        private void drawFocus(Canvas canvas) {
+            canvas.drawCircle(12, 12, 9, paint);
+            canvas.drawCircle(12, 12, 4.8f, paint);
+            canvas.drawCircle(12, 12, 1.2f, paint);
         }
 
         private void drawStats(Canvas canvas) {
