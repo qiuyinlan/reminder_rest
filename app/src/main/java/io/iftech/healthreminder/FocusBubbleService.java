@@ -1375,7 +1375,7 @@ public final class FocusBubbleService extends Service {
         }
         List<Habits.Habit> habits = new ArrayList<>();
         if (showHabits) {
-            for (Habits.Habit habit : Habits.todayScheduled(this)) {
+            for (Habits.Habit habit : Habits.todayAvailable(this)) {
                 if (!Habits.isCompletedToday(this, habit.id, dayStart)) habits.add(habit);
             }
         }

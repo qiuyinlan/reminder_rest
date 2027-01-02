@@ -7,9 +7,14 @@ import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
+import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Calendar;
+import java.util.Date;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
+import java.util.Set;
 
 /**
  * 微习惯：每日重复的小目标（如打八段锦、颈椎训练等）。
@@ -20,6 +25,10 @@ final class Habits {
     private static final String KEY_HABITS = "habits_v1";
     private static final String KEY_COMPLETIONS = "habit_completions_v1";
     private static final String KEY_COUNTS = "habit_counts_v1";
+    /** 当日解锁记录：{"day":"yyyyMMdd","ids":[...]}，跨天自动清空。 */
+    private static final String KEY_UNLOCKS = "habit_unlocks_v1";
+    /** 完成今日全部必做微习惯后，每天最多可从锁里挑出 1 个。 */
+    static final int MAX_UNLOCKS_PER_DAY = 1;
 
     /** 事项型：每天勾一次即可；次数型：每天累计打卡到目标次数。 */
     static final int TYPE_ITEM = 0;
@@ -44,6 +53,8 @@ final class Habits {
         int targetCount = 1;
         /** 次数型达标后是否允许继续打卡。 */
         boolean allowOverTarget = false;
+        /** 待解锁：true 表示默认锁住，首页不抽、不计入今日完成，完成必做后才可当天挑出。 */
+        boolean locked = false;
 
         Habit(int id, String title, int frequencyMask, long createdAt) {
             this.id = id;
@@ -101,6 +112,7 @@ final class Habits {
                 habit.type = obj.optInt("type", TYPE_ITEM) == TYPE_COUNT ? TYPE_COUNT : TYPE_ITEM;
                 habit.targetCount = Math.max(1, obj.optInt("targetCount", 1));
                 habit.allowOverTarget = obj.optBoolean("allowOverTarget", false);
+                habit.locked = obj.optBoolean("locked", false);
                 result.add(habit);
             }
         } catch (JSONException ignored) { }
@@ -160,6 +172,8 @@ final class Habits {
         ed.remove(KEY_COMPLETIONS + "_" + habitId);
         ed.remove(KEY_COUNTS + "_" + habitId);
         ed.apply();
+        Set<Integer> unlocked = unlockedToday(context);
+        if (unlocked.remove(habitId)) saveUnlockedToday(context, unlocked);
     }
 
     private static void save(Context context, List<Habit> habits, Habit newOrUpdated) {
@@ -178,6 +192,7 @@ final class Habits {
                 obj.put("type", h.type);
                 obj.put("targetCount", h.effectiveTarget());
                 obj.put("allowOverTarget", h.allowOverTarget);
+                obj.put("locked", h.locked);
                 arr.put(obj);
             } catch (JSONException ignored) { }
         }
@@ -326,8 +341,11 @@ final class Habits {
 
     static int countCompletedToday(Context context, long dayStart) {
         int count = 0;
+        Set<Integer> unlocked = unlockedToday(context);
         for (Habit habit : all(context)) {
-            if (habit.isScheduledForToday() && isCompletedToday(context, habit.id, dayStart)) {
+            if (habit.isScheduledForToday()
+                    && (!habit.locked || unlocked.contains(habit.id))
+                    && isCompletedToday(context, habit.id, dayStart)) {
                 count++;
             }
         }
@@ -351,5 +369,130 @@ final class Habits {
             if ((bit & (1 << i)) != 0) return labels[i];
         }
         return "";
+    }
+
+    // ---------------- 待解锁（锁）与当日开放 ----------------
+
+    private static String todayUnlockKey() {
+        return new SimpleDateFormat("yyyyMMdd", Locale.US).format(new Date());
+    }
+
+    /** 读取当日解锁状态；跨天自动清空，解锁只对当天有效。 */
+    private static Set<Integer> unlockedToday(Context context) {
+        SharedPreferences prefs = context.getSharedPreferences(PREFS, 0);
+        try {
+            JSONObject obj = new JSONObject(prefs.getString(KEY_UNLOCKS, "{}"));
+            if (!todayUnlockKey().equals(obj.optString("day", ""))) return new HashSet<>();
+            Set<Integer> ids = new HashSet<>();
+            JSONArray arr = obj.optJSONArray("ids");
+            if (arr != null) {
+                for (int i = 0; i < arr.length(); i++) ids.add(arr.optInt(i));
+            }
+            return ids;
+        } catch (JSONException e) {
+            return new HashSet<>();
+        }
+    }
+
+    private static void saveUnlockedToday(Context context, Set<Integer> ids) {
+        try {
+            JSONArray arr = new JSONArray();
+            for (int id : ids) arr.put(id);
+            JSONObject obj = new JSONObject();
+            obj.put("day", todayUnlockKey());
+            obj.put("ids", arr);
+            context.getSharedPreferences(PREFS, 0).edit()
+                    .putString(KEY_UNLOCKS, obj.toString()).apply();
+        } catch (JSONException ignored) { }
+    }
+
+    static boolean isLocked(Context context, int habitId) {
+        Habit habit = find(context, habitId);
+        return habit != null && habit.locked;
+    }
+
+    /** 把习惯设为待解锁 / 移出待解锁；状态变化时同时清理当日解锁记录。 */
+    static void setLocked(Context context, int habitId, boolean locked) {
+        Habit habit = find(context, habitId);
+        if (habit == null || habit.locked == locked) return;
+        habit.locked = locked;
+        update(context, habit);
+        Set<Integer> ids = unlockedToday(context);
+        if (ids.remove(habitId)) saveUnlockedToday(context, ids);
+    }
+
+    /** 所有设为待解锁的习惯（供锁内挑选）。 */
+    static List<Habit> lockedHabits(Context context) {
+        List<Habit> result = new ArrayList<>();
+        for (Habit habit : all(context)) {
+            if (habit.locked) result.add(habit);
+        }
+        return result;
+    }
+
+    static boolean isUnlockedToday(Context context, int habitId) {
+        return unlockedToday(context).contains(habitId);
+    }
+
+    /** 今日是否开放：未锁定，或已锁定但今天从锁里挑出来了。 */
+    static boolean isAvailableToday(Context context, Habit habit) {
+        Habit latest = find(context, habit.id);
+        boolean isLocked = latest != null ? latest.locked : habit.locked;
+        return !isLocked || unlockedToday(context).contains(habit.id);
+    }
+
+    /** 今日开放的微习惯：首页抽取、今日统计与提醒都只看这一组。 */
+    static List<Habit> todayAvailable(Context context) {
+        List<Habit> scheduled = todayScheduled(context);
+        List<Habit> base = scheduled.isEmpty() ? all(context) : scheduled;
+        Set<Integer> unlocked = unlockedToday(context);
+        List<Habit> result = new ArrayList<>();
+        for (Habit habit : base) {
+            if (!habit.locked || unlocked.contains(habit.id)) result.add(habit);
+        }
+        return result;
+    }
+
+    /** 今日必做（未锁定的排期习惯）是否全部完成；没有必做时视为已满足。 */
+    static boolean allRequiredDoneToday(Context context, long dayStart) {
+        for (Habit habit : todayScheduled(context)) {
+            if (!habit.locked && !isCompletedToday(context, habit.id, dayStart)) return false;
+        }
+        return true;
+    }
+
+    static int unlockedCountToday(Context context) {
+        return unlockedToday(context).size();
+    }
+
+    /** 今日是否还能从锁里挑出一条：必做全完成 + 当天名额未用完 + 有锁定习惯。 */
+    static boolean canUnlockToday(Context context, long dayStart) {
+        return allRequiredDoneToday(context, dayStart)
+                && unlockedCountToday(context) < MAX_UNLOCKS_PER_DAY
+                && !lockedHabits(context).isEmpty();
+    }
+
+    /** 从锁里挑出一条加入今日待完成；必做未全完成或当天名额已用完时返回 false。 */
+    static boolean unlockForToday(Context context, int habitId) {
+        long dayStart = GameProgress.dayStart(System.currentTimeMillis());
+        Habit habit = find(context, habitId);
+        if (habit == null || !habit.locked) return false;
+        Set<Integer> ids = unlockedToday(context);
+        if (ids.contains(habitId)) return true;
+        if (!allRequiredDoneToday(context, dayStart)) return false;
+        if (ids.size() >= MAX_UNLOCKS_PER_DAY) return false;
+        ids.add(habitId);
+        saveUnlockedToday(context, ids);
+        ReminderScheduler.update(context);
+        return true;
+    }
+
+    /** 取消当日解锁，重新放回锁里。 */
+    static void relockToday(Context context, int habitId) {
+        Set<Integer> ids = unlockedToday(context);
+        if (ids.remove(habitId)) {
+            saveUnlockedToday(context, ids);
+            ReminderScheduler.update(context);
+        }
     }
 }

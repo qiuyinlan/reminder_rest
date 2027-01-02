@@ -731,7 +731,7 @@ public final class FocusActivity extends Activity {
         }
 
         // 微习惯也在候选里：任务页上能看到的，这里都能挑
-        List<Habits.Habit> habits = Habits.todayScheduled(this);
+        List<Habits.Habit> habits = Habits.todayAvailable(this);
         if (!habits.isEmpty()) {
             card.addView(pickerSectionLabel("微习惯"));
             for (int i = 0; i < habits.size(); i++) {

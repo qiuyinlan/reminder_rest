@@ -288,7 +288,7 @@ final class WallpaperCatalog {
             total++;
             if (ReminderRecord.completedOn(context, ReminderSettings.MODULE_TASK, task.title, dayStart)) done++;
         }
-        for (Habits.Habit habit : Habits.todayScheduled(context)) {
+        for (Habits.Habit habit : Habits.todayAvailable(context)) {
             total++;
             if (Habits.completedAt(context, habit.id, dayStart) > 0) done++;
         }

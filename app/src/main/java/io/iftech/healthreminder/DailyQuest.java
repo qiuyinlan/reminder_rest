@@ -104,10 +104,9 @@ final class DailyQuest {
         return list;
     }
 
-    /** 今日应做的微习惯：优先当天计划的，没有计划时取全部。 */
+    /** 今日开放的微习惯：必做（未锁定）+ 当天从锁里挑出来的；待解锁的不计入。 */
     static List<Habits.Habit> todayHabits(Context context) {
-        List<Habits.Habit> scheduled = Habits.todayScheduled(context);
-        return scheduled.isEmpty() ? Habits.all(context) : scheduled;
+        return Habits.todayAvailable(context);
     }
 
     /** 今日已完成的微习惯个数。 */

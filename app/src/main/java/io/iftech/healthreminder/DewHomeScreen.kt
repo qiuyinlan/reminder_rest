@@ -518,6 +518,7 @@ object HomeDraws {
         val dayStart = GameProgress.dayStart(System.currentTimeMillis())
         return if (item.kind == KIND_HABIT) {
             val habit = Habits.all(context).firstOrNull { it.id == item.id } ?: return null
+            if (!Habits.isAvailableToday(context, habit)) return null
             if (Habits.isCompletedToday(context, habit.id, dayStart)) return null
             DrawnItem(KIND_HABIT, habit.id, habit.title)
         } else {
@@ -741,9 +742,7 @@ private object PickedStore {
 /** 从今天的微习惯 / 任务里随机抽一个；连点会避开上一次抽到的那个。 */
 private fun drawOne(context: Context, source: String, previous: DrawnItem?): DrawnItem? {
     val pool: List<DrawnItem> = if (source == "habit") {
-        val scheduled = Habits.todayScheduled(context)
-        val list = if (scheduled.isNotEmpty()) scheduled else Habits.all(context)
-        list.map { DrawnItem(KIND_HABIT, it.id, it.title) }
+        Habits.todayAvailable(context).map { DrawnItem(KIND_HABIT, it.id, it.title) }
     } else {
         val today = Tasks.today(context)
         val list = if (today.isNotEmpty()) today else Tasks.all(context)

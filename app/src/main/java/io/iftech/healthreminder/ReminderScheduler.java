@@ -338,7 +338,7 @@ final class ReminderScheduler {
         }
         if (rule.isHabitModule()) {
             Habits.Habit habit = SingleReminder.habitForRule(context, rule.id);
-            if (habit == null) return 0L;
+            if (habit == null || !Habits.isAvailableToday(context, habit)) return 0L;
             boolean doneToday = Habits.isCompletedToday(context, habit.id, ReminderRecord.dayStart(now));
             if (doneToday || !habit.isScheduledForToday()) {
                 long nextStart = nextHabitDayStart(habit, now);

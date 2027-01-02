@@ -151,7 +151,7 @@ final class LockCardNotification {
             item.done = ReminderSettings.completedAt(context, task.id, dayStart) > 0L;
             items.add(item);
         }
-        for (Habits.Habit habit : Habits.todayScheduled(context)) {
+        for (Habits.Habit habit : Habits.todayAvailable(context)) {
             Item item = new Item();
             item.kind = LockCardActions.KIND_HABIT;
             item.id = habit.id;

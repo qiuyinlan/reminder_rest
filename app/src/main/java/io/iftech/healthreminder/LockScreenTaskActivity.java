@@ -535,7 +535,7 @@ public final class LockScreenTaskActivity extends Activity {
     // -------------------------------------------------------------- 微习惯
 
     private View buildHabitSection() {
-        List<Habits.Habit> todayHabits = Habits.todayScheduled(this);
+        List<Habits.Habit> todayHabits = Habits.todayAvailable(this);
         if (todayHabits.isEmpty()) return null;
 
         LinearLayout section = new LinearLayout(this);

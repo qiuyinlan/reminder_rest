@@ -66,7 +66,7 @@ final class CompanionSubject {
             if (taskDone(activity, task, day)) continue;
             other.add(fromTask(task));
         }
-        for (Habits.Habit habit : Habits.todayScheduled(activity)) {
+        for (Habits.Habit habit : Habits.todayAvailable(activity)) {
             if (!Habits.isCompletedToday(activity, habit.id, day) && !habit.title.trim().isEmpty()) {
                 habits.add(new CompanionSubject(habit.title, Habits.parentId(habit.id), habit.color));
             }
