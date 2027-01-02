@@ -1,7 +1,7 @@
 {
     "versionCode": 345,
-    "versionName": "0.3.0-beta334",
-    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta334/rest-bean.apk",
-    "sha256": "b7cd9f939d1a3fa4e5c36ab1eed3c418b0c782d96d639561d4b331643b49ce92",
-    "notes": "修复超限霸屏误锁全手机：现在只锁被超限的那个应用，霸屏只在它处于前台时显示；回桌面或切到别的应用立刻恢复正常使用，再点进被锁应用时马上重新拦下，绕不过去。"
+    "versionName": "0.3.0-beta335",
+    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta335/rest-bean.apk",
+    "sha256": "e876023f57999f70af11670559d9f54d84c9da1649cee3d3c118e73115be7724",
+    "notes": "修复倒计时悬浮窗在使用中被误隐藏：应用内弹出键盘、弹窗、选择器等不再被误判为切换应用，前台识别只认真正的界面切换；会话期间回到原应用悬浮窗都会稳定显示。"
 }
