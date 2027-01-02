@@ -156,14 +156,22 @@ final class SleepBlockWindow {
         // 超限霸屏：消费全部触摸，并排除全面屏底部/侧边手势，防止上滑或长按音量键绕过。
         if (limit) {
             root.setOnTouchListener((v, event) -> true);
+            root.setFocusable(true);
+            root.setFocusableInTouchMode(true);
+            root.setOnKeyListener((v, keyCode, event) -> {
+                // 锁定期间把返回键 / 侧滑返回手势吃掉，不穿透给底下的应用，
+                // 避免被锁应用被一路退回豆芽或桌面；解锁后仍停在原来的页面。
+                return keyCode == android.view.KeyEvent.KEYCODE_BACK
+                        || keyCode == android.view.KeyEvent.KEYCODE_HOME;
+            });
             if (Build.VERSION.SDK_INT >= 29) {
                 root.setSystemGestureExclusionRects(
                         Collections.singletonList(new Rect(0, 0, 10000, 10000)));
             }
         }
-        int flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-                | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+        int flags = WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
                 | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS;
+        if (!limit) flags |= WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE;
         WindowManager.LayoutParams params = new WindowManager.LayoutParams(-1, -1,
                 WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
                 flags, PixelFormat.OPAQUE);
@@ -173,6 +181,16 @@ final class SleepBlockWindow {
             view = root;
             focusDestination = destination;
         } catch (RuntimeException e) {
+            if (limit) {
+                // 个别系统不接受可聚焦的无障碍霸屏，回退为不可聚焦再挂一次。
+                try {
+                    params.flags |= WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE;
+                    manager.addView(root, params);
+                    view = root;
+                    focusDestination = destination;
+                    return;
+                } catch (RuntimeException ignored) { }
+            }
             titleLabel = null;
             detailLabel = null;
             untilLabel = null;
