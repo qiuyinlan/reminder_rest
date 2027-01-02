@@ -42,10 +42,26 @@ public final class CompanionLandingActivity extends Activity {
         LinearLayout screen = column();
         screen.setBackground(UiPalette.page());
 
+        LinearLayout titleRow = new LinearLayout(this);
+        titleRow.setGravity(Gravity.CENTER_VERTICAL);
+        titleRow.setOrientation(LinearLayout.HORIZONTAL);
         TextView title = FormKit.text(this, "专注", 26, UiPalette.INK, true);
-        title.setPadding(dp(20), dp(14), dp(20), dp(12));
+        title.setPadding(dp(20), dp(14), dp(8), dp(12));
         FormKit.heading(title);
-        screen.addView(title, new LinearLayout.LayoutParams(-1, -2));
+        titleRow.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
+
+        TextView more = FormKit.text(this, "⋯", 22, UiPalette.MUTED, true);
+        more.setGravity(Gravity.CENTER);
+        more.setMinHeight(dp(44));
+        more.setPadding(dp(16), dp(8), dp(16), dp(8));
+        more.setContentDescription("更多");
+        FormKit.pressFeedback(more, 12);
+        more.setOnClickListener(v -> FormKit.options(this, "专注", new String[]{"应用管控", "软件日志"}, -1, which -> {
+            if (which == 0) startActivity(new Intent(this, AppControlSettingsActivity.class));
+            else startActivity(new Intent(this, AppUsageLogActivity.class));
+        }));
+        titleRow.addView(more, new LinearLayout.LayoutParams(-2, -2));
+        screen.addView(titleRow, new LinearLayout.LayoutParams(-1, -2));
 
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
@@ -137,8 +153,7 @@ public final class CompanionLandingActivity extends Activity {
 
         screen.addView(BottomNavigationBar.create(this, BottomNavigationBar.COMPANION,
                 () -> open(MainActivity.class), () -> open(TaskActivity.class),
-                () -> open(RecordsActivity.class), null, () -> open(StatsActivity.class),
-                () -> open(AppControlHomeActivity.class)),
+                () -> open(RecordsActivity.class), null, () -> open(StatsActivity.class)),
                 BottomNavigationBar.layout(this));
         setContentView(screen);
     }

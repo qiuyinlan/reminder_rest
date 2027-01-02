@@ -42,30 +42,33 @@ public final class AppControlUiTest {
         AppControlStore.setQuota(app, LESS, 5, 30);
     }
 
-    @Test public void appControlAndLogAreIndependentPagesOutsideCompanion() {
+    @Test public void appControlAndLogAreManagedFromFocusMenuNotBottomNav() {
         try (ActivityController<CompanionLandingActivity> controller =
                      Robolectric.buildActivity(CompanionLandingActivity.class).setup()) {
             CompanionLandingActivity activity = controller.get();
             View root = activity.findViewById(android.R.id.content);
             assertNotNull(findText(root, "轻松陪伴"));
             assertNotNull(findText(root, "专注陪伴"));
+            assertNull("底部导航不再有管控页", findText(root, "管控"));
             assertNull("应用管控不再内嵌在陪伴页里", findText(root, "应用管控设置"));
-            assertNull("软件日志不再内嵌在陪伴页里", findText(root, "软件使用日志"));
-            assertNotNull("底部导航新增管控入口", findText(root, "管控"));
-        }
-        try (ActivityController<AppControlHomeActivity> controller =
-                     Robolectric.buildActivity(AppControlHomeActivity.class).setup()) {
-            AppControlHomeActivity activity = controller.get();
-            View root = activity.findViewById(android.R.id.content);
-            assertNotNull(findText(root, "应用管控"));
-            assertNotNull(findText(root, "软件日志"));
-            assertNotNull(findText(root, "管控"));
-            findDesc(root, "应用管控").performClick();
+
+            // 右上角「⋯」菜单里管理应用管控和软件日志
+            findDesc(root, "更多").performClick();
+            Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+            android.app.AlertDialog dialog =
+                    org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();
+            assertNotNull("点 ⋯ 应弹出管理菜单", dialog);
+            findText(dialog.getWindow().getDecorView(), "应用管控").performClick();
             Intent started = Shadows.shadowOf(activity).getNextStartedActivity();
             assertNotNull(started);
             assertEquals(AppControlSettingsActivity.class.getName(),
                     started.getComponent().getClassName());
-            findDesc(root, "软件日志").performClick();
+
+            findDesc(root, "更多").performClick();
+            Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+            dialog = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();
+            assertNotNull(dialog);
+            findText(dialog.getWindow().getDecorView(), "软件日志").performClick();
             started = Shadows.shadowOf(activity).getNextStartedActivity();
             assertNotNull(started);
             assertEquals(AppUsageLogActivity.class.getName(),
@@ -89,6 +92,10 @@ public final class AppControlUiTest {
                     findText(root, "今天已经打开 0/5 次\n今日已使用 0/30 min"));
             assertNotNull(findDesc(root, "是"));
             assertNotNull(findDesc(root, "不是，我的时间属于我"));
+            assertTrue("「不是」才是显眼按钮（亮底深字）",
+                    ((TextView) findDesc(root, "不是，我的时间属于我")).getCurrentTextColor() == 0xff08110c);
+            assertTrue("「是」应为次要按钮（暗底白字）",
+                    ((TextView) findDesc(root, "是")).getCurrentTextColor() == 0xfff5faf5);
             assertNull("填写用途是第二步，确认页不应出现", findText(root, "这次打开要干啥？"));
 
             // 点「是」进入第二步：填用途、选时长
@@ -104,6 +111,10 @@ public final class AppControlUiTest {
                     displayed.getCurrentTextColor() == Color.WHITE
                             || (displayed.getCurrentTextColor() & 0x00FFFFFF) > 0x808080);
             assertNotNull(findDesc(root, "进入应用"));
+            assertTrue("「返回」才是显眼按钮（亮底深字）",
+                    ((TextView) findDesc(root, "返回，我的时间属于我")).getCurrentTextColor() == 0xff08110c);
+            assertTrue("「进入应用」应为次要按钮（暗底白字）",
+                    ((TextView) findDesc(root, "进入应用")).getCurrentTextColor() == 0xfff5faf5);
             assertNull("不再使用「点亮星星」的说法", findText(root, "点亮星星，进入应用"));
             assertNotNull(findDesc(root, "返回，我的时间属于我"));
         }

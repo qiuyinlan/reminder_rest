@@ -99,11 +99,11 @@ public final class AppControlGateActivity extends Activity {
         stats.setPadding(0, dp(22), 0, 0);
         root.addView(stats);
 
-        TextView yes = text("是", 16, BG, true);
+        TextView yes = text("是", 16, WHITE, true);
         yes.setGravity(Gravity.CENTER);
         yes.setMinHeight(dp(52));
         yes.setContentDescription("是");
-        yes.setBackground(darkRound(LIME, 26));
+        yes.setBackground(darkRound(CARD, 26));
         FormKit.pressFeedback(yes, 14);
         yes.setOnClickListener(v -> {
             confirmed = true;
@@ -113,11 +113,11 @@ public final class AppControlGateActivity extends Activity {
             { topMargin = dp(30); }
         });
 
-        TextView no = text("不是，我的时间属于我", 14, WHITE, false);
+        TextView no = text("不是，我的时间属于我", 16, BG, true);
         no.setGravity(Gravity.CENTER);
         no.setMinHeight(dp(52));
         no.setContentDescription("不是，我的时间属于我");
-        no.setBackground(darkRound(CARD, 26));
+        no.setBackground(darkRound(LIME, 26));
         FormKit.pressFeedback(no, 14);
         no.setOnClickListener(v -> goHome());
         root.addView(no, new LinearLayout.LayoutParams(-1, -2) {
@@ -200,22 +200,22 @@ public final class AppControlGateActivity extends Activity {
         timeCard.addView(shortcuts, inputParams());
         body.addView(timeCard, cardParams());
 
-        TextView enter = text("进入应用", 16, BG, true);
+        TextView enter = text("进入应用", 16, WHITE, true);
         enter.setGravity(Gravity.CENTER);
         enter.setMinHeight(dp(52));
         enter.setContentDescription("进入应用");
-        enter.setBackground(darkRound(LIME, 26));
+        enter.setBackground(darkRound(CARD, 26));
         FormKit.pressFeedback(enter, 14);
         enter.setOnClickListener(v -> enterApp());
         root.addView(enter, new LinearLayout.LayoutParams(-1, -2) {
             { topMargin = dp(12); }
         });
 
-        TextView home = text("返回，我的时间属于我", 14, WHITE, true);
+        TextView home = text("返回，我的时间属于我", 16, BG, true);
         home.setGravity(Gravity.CENTER);
         home.setMinHeight(dp(52));
         home.setContentDescription("返回，我的时间属于我");
-        home.setBackground(darkRound(CARD, 26));
+        home.setBackground(darkRound(LIME, 26));
         home.setPadding(0, dp(6), 0, dp(6));
         FormKit.pressFeedback(home, 14);
         home.setOnClickListener(v -> goHome());

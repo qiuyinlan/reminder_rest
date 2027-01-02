@@ -138,8 +138,7 @@ public final class TaskActivity extends Activity {
                         : null,
                 () -> { startActivity(new Intent(this, RecordsActivity.class)); overridePendingTransition(0, 0); finish(); },
                 () -> { startActivity(new Intent(this, CompanionLandingActivity.class)); overridePendingTransition(0, 0); finish(); },
-                () -> { startActivity(new Intent(this, StatsActivity.class)); overridePendingTransition(0, 0); finish(); },
-                () -> { startActivity(new Intent(this, AppControlHomeActivity.class)); overridePendingTransition(0, 0); finish(); });
+                () -> { startActivity(new Intent(this, StatsActivity.class)); overridePendingTransition(0, 0); finish(); });
         root.addView(nav, BottomNavigationBar.layout(this));
 
         addFabView = FormKit.fab(this, this::quickAdd);
