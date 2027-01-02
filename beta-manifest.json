@@ -1,7 +1,7 @@
 {
-    "versionCode": 346,
-    "versionName": "0.3.0-beta335",
-    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta335/rest-bean.apk",
-    "sha256": "e876023f57999f70af11670559d9f54d84c9da1649cee3d3c118e73115be7724",
-    "notes": "修复倒计时悬浮窗在使用中被误隐藏：应用内弹出键盘、弹窗、选择器等不再被误判为切换应用，前台识别只认真正的界面切换；会话期间回到原应用悬浮窗都会稳定显示。"
+    "versionCode": 347,
+    "versionName": "0.3.0-beta336",
+    "apkUrl": "https://github.com/qiuyinlan/reminder_rest/releases/download/v0.3.0-beta336/rest-bean.apk",
+    "sha256": "6a851cbef1229fcf5402ec360754f4fd0f6d010f7309a98ab90ecde5a78c9fcd",
+    "notes": "在「事项 → 作息」里把睡眠启用，提示成功了，但首页作息条目还是显示「已暂停」，到点也不会提醒。"
 }
