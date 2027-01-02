@@ -39,11 +39,17 @@ public final class AppControlSettingsActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
+        AppWatchService.controlScreenVisible(true);
         if (pendingEnable && Settings.canDrawOverlays(this)) {
             pendingEnable = false;
             setOn(true);
         }
         refresh();
+    }
+
+    @Override protected void onPause() {
+        AppWatchService.controlScreenVisible(false);
+        super.onPause();
     }
 
     private void render() {
@@ -239,11 +245,22 @@ public final class AppControlSettingsActivity extends Activity {
                 .setView(box)
                 .setNegativeButton("取消", null)
                 .setPositiveButton("保存", (d, w) -> {
-                    AppControlStore.setQuota(this, pkg, parseInt(opens, quota.opens),
-                            parseInt(minutes, quota.minutes));
+                    boolean unlocked = AppControlStore.setQuota(this, pkg,
+                            parseInt(opens, quota.opens), parseInt(minutes, quota.minutes));
                     refresh();
-                    Toast.makeText(this, "已更新 " + AppControlStore.labelFor(this, pkg)
-                            + " 的上限", Toast.LENGTH_SHORT).show();
+                    AppWatchService.refreshSleep();
+                    String name = AppControlStore.labelFor(this, pkg);
+                    String message;
+                    if (unlocked) {
+                        message = "已更新 " + name + " 的上限，并解除超限锁定";
+                    } else if (AppControlStore.isLocked(this, pkg, System.currentTimeMillis())
+                            && AppControlStore.REASON_LIMIT.equals(
+                                    AppControlStore.lockReason(this, pkg, System.currentTimeMillis()))) {
+                        message = "已更新上限，但今日用量仍超新上限，继续保持锁定";
+                    } else {
+                        message = "已更新 " + name + " 的上限";
+                    }
+                    Toast.makeText(this, message, Toast.LENGTH_LONG).show();
                 }).create());
     }
 

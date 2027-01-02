@@ -27,6 +27,7 @@ public final class AppWatchService extends AccessibilityService {
     private long lastGateAt;
     private String foreground;
     private long foregroundGeneration;
+    private boolean ownControlVisible;
     private SleepBlockWindow sleepWindow;
     private final Set<String> essential = new HashSet<>();
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -80,6 +81,14 @@ public final class AppWatchService extends AccessibilityService {
         service.updateSleep();
     }
 
+    /** 用户正在豆芽自己的「应用管控 / 软件日志」页调整上限：暂时让出霸屏，离开后立刻恢复。 */
+    static void controlScreenVisible(boolean visible) {
+        AppWatchService service = instance;
+        if (service == null) return;
+        service.ownControlVisible = visible;
+        refreshSleep();
+    }
+
     /** 门槛页已开启会话并启动目标应用：短时间内不再弹同一个门槛，消除重复填用途。 */
     static void markSessionLaunched(String pkg) {
         AppWatchService service = instance;
@@ -101,7 +110,8 @@ public final class AppWatchService extends AccessibilityService {
     /** 锁定期间即使切到桌面、通知栏或系统弹窗也持续霸屏，不闪回底层应用。 */
     private void showPersistedAppLimit(long now) {
         String pkg = lockedPkg;
-        if (pkg == null || !AppControlStore.isLocked(this, pkg, now)) {
+        if (pkg != null && !AppControlStore.isLocked(this, pkg, now)) lockedPkg = null;
+        if (lockedPkg == null) {
             pkg = AppControlStore.activeLockedPackage(this, now);
             lockedPkg = pkg;
         }
@@ -171,6 +181,13 @@ public final class AppWatchService extends AccessibilityService {
         }
         ActivityTimeStore.Span timer = ActivityTimeStore.running(this);
         FocusDeadline companion = CompanionAudioService.focusDeadline(this);
+        // 被锁期间也必须能进「应用管控」调高上限，否则用户无法自救。
+        // 只放行豆芽自身的设置/日志页；离开后由 controlScreenVisible(false) 立刻恢复霸屏。
+        if (ownControlVisible && interactive() && foreground != null
+                && foreground.equals(getPackageName())) {
+            sleepWindow.hide();
+            return;
+        }
         if (!interactive() || foreground == null || essential.contains(foreground)
                 || ReminderSettings.whitelist(this).contains(foreground)) {
             long now = System.currentTimeMillis();

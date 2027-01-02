@@ -53,7 +53,41 @@ final class AppControlStore {
     static final String PRESET_STUDY = "学";
     static final String PRESET_TASK = "任务";
 
+    /** 超限自动锁：调高上限且今日用量已回到限额内时应立即解锁；「逛」的 30 分钟锁不受影响。 */
+    static final String REASON_LIMIT = "limit";
+    static final String REASON_SHOP = "shop";
+
     enum Decision { NONE, GATE, LOCK }
+
+    private static final class LockEntry {
+        final long until;
+        final String reason;
+
+        LockEntry(long until, String reason) {
+            this.until = until;
+            this.reason = reason;
+        }
+
+        JSONObject json() {
+            JSONObject obj = new JSONObject();
+            try {
+                obj.put("until", until);
+                obj.put("reason", reason);
+            } catch (JSONException ignored) { }
+            return obj;
+        }
+
+        static LockEntry from(Object raw) {
+            if (raw instanceof JSONObject) {
+                JSONObject obj = (JSONObject) raw;
+                return new LockEntry(obj.optLong("until", 0L),
+                        obj.optString("reason", REASON_LIMIT));
+            }
+            // 兼容旧版本只存时间戳的锁记录
+            if (raw instanceof Number) return new LockEntry(((Number) raw).longValue(), REASON_LIMIT);
+            return null;
+        }
+    }
 
     static final class Quota {
         final int opens;
@@ -164,7 +198,7 @@ final class AppControlStore {
         prefs(context).edit()
                 .putStringSet(KEY_POSITIVE, cleaned)
                 .putStringSet(KEY_LIMITED, opposite).apply();
-        Map<String, Long> locks = locks(context, System.currentTimeMillis());
+        Map<String, LockEntry> locks = locks(context, System.currentTimeMillis());
         for (String pkg : cleaned) locks.remove(pkg);
         saveLocks(context, locks);
         finishActive(context, "", System.currentTimeMillis());
@@ -178,13 +212,19 @@ final class AppControlStore {
                 value.optInt("minutes", DEFAULT_MAX_MINUTES));
     }
 
-    static void setQuota(Context context, String pkg, int opens, int minutes) {
-        if (pkg == null || pkg.isEmpty()) return;
+    /** 更新上限后重新校验该应用的超限锁：新上限下未超限则立即解锁，返回是否解锁成功。 */
+    static boolean setQuota(Context context, String pkg, int opens, int minutes) {
+        return setQuota(context, pkg, opens, minutes, System.currentTimeMillis());
+    }
+
+    static boolean setQuota(Context context, String pkg, int opens, int minutes, long now) {
+        if (pkg == null || pkg.isEmpty()) return false;
         JSONObject map = readObject(context, KEY_QUOTAS);
         try {
             map.put(pkg, quotaJson(new Quota(opens, minutes)));
             prefs(context).edit().putString(KEY_QUOTAS, map.toString()).apply();
-        } catch (JSONException ignored) { }
+        } catch (JSONException ignored) { return false; }
+        return unlockIfWithinQuota(context, pkg, now);
     }
 
     private static JSONObject quotaJson(Quota quota) {
@@ -286,45 +326,50 @@ final class AppControlStore {
                 || todayUsedMillis(context, pkg, now) >= quota.millis();
     }
 
-    private static Map<String, Long> locks(Context context, long now) {
+    private static Map<String, LockEntry> locks(Context context, long now) {
         ensureDay(context, now);
-        Map<String, Long> result = new HashMap<>();
+        Map<String, LockEntry> result = new HashMap<>();
         JSONObject obj = readObject(context, KEY_LOCKS);
         Iterator<String> keys = obj.keys();
         while (keys.hasNext()) {
             String key = keys.next();
-            long until = obj.optLong(key, 0L);
-            if (until > now) result.put(key, until);
+            LockEntry entry = LockEntry.from(obj.opt(key));
+            if (entry != null && entry.until > now) result.put(key, entry);
         }
         return result;
     }
 
-    private static void saveLocks(Context context, Map<String, Long> locks) {
+    private static void saveLocks(Context context, Map<String, LockEntry> locks) {
         JSONObject obj = new JSONObject();
-        for (Map.Entry<String, Long> entry : locks.entrySet()) {
-            try { obj.put(entry.getKey(), entry.getValue()); }
+        for (Map.Entry<String, LockEntry> entry : locks.entrySet()) {
+            try { obj.put(entry.getKey(), entry.getValue().json()); }
             catch (JSONException ignored) { }
         }
         saveObject(context, KEY_LOCKS, obj);
     }
 
     static long lockUntil(Context context, String pkg, long now) {
-        Long until = locks(context, now).get(pkg);
-        return until == null ? 0L : until;
+        LockEntry entry = locks(context, now).get(pkg);
+        return entry == null ? 0L : entry.until;
     }
 
     static boolean isLocked(Context context, String pkg, long now) {
         return lockUntil(context, pkg, now) > now;
     }
 
+    static String lockReason(Context context, String pkg, long now) {
+        LockEntry entry = locks(context, now).get(pkg);
+        return entry == null ? "" : entry.reason;
+    }
+
     /** 当前仍在锁定期内的应用里，剩余时间最长的一个（用于全屏霸屏常驻）。 */
     static String activeLockedPackage(Context context, long now) {
-        Map<String, Long> map = locks(context, now);
+        Map<String, LockEntry> map = locks(context, now);
         String best = null;
         long max = 0L;
-        for (Map.Entry<String, Long> entry : map.entrySet()) {
-            if (entry.getValue() > max) {
-                max = entry.getValue();
+        for (Map.Entry<String, LockEntry> entry : map.entrySet()) {
+            if (entry.getValue().until > max) {
+                max = entry.getValue().until;
                 best = entry.getKey();
             }
         }
@@ -346,28 +391,46 @@ final class AppControlStore {
         return false;
     }
 
+    /** 点「逛」后的定时锁：调高上限不应取消这类主动选择的冷静期。 */
     static void lockFor(Context context, String pkg, long durationMillis, long now) {
+        lockFor(context, pkg, durationMillis, now, REASON_SHOP);
+    }
+
+    static void lockFor(Context context, String pkg, long durationMillis, long now, String reason) {
         if (pkg == null || pkg.isEmpty() || durationMillis <= 0L) return;
-        Map<String, Long> map = locks(context, now);
-        map.put(pkg, now + durationMillis);
+        Map<String, LockEntry> map = locks(context, now);
+        map.put(pkg, new LockEntry(now + durationMillis,
+                reason == null ? REASON_LIMIT : reason));
         saveLocks(context, map);
     }
 
-    /** 超限或「逛」以外需要锁到次日时调用。 */
+    /** 超限自动锁到次日。 */
     static void lockUntilTomorrow(Context context, String pkg, long now) {
         long tomorrow = ReminderRecord.dayStart(now) + 24 * 60 * 60 * 1000L;
-        Map<String, Long> map = locks(context, now);
-        map.put(pkg, Math.max(tomorrow, now + 60_000L));
+        Map<String, LockEntry> map = locks(context, now);
+        map.put(pkg, new LockEntry(Math.max(tomorrow, now + 60_000L), REASON_LIMIT));
         saveLocks(context, map);
     }
 
     static void clearLocks(Context context) {
-        saveLocks(context, new HashMap<String, Long>());
+        saveLocks(context, new HashMap<String, LockEntry>());
     }
 
     static void unlock(Context context, String pkg, long now) {
-        Map<String, Long> map = locks(context, now);
+        Map<String, LockEntry> map = locks(context, now);
         if (map.remove(pkg) != null) saveLocks(context, map);
+    }
+
+    /** 仅解除「超限」锁：新上限下次数与时长都未超限时立刻放行。 */
+    static boolean unlockIfWithinQuota(Context context, String pkg, long now) {
+        if (pkg == null || pkg.isEmpty()) return false;
+        Map<String, LockEntry> map = locks(context, now);
+        LockEntry entry = map.get(pkg);
+        if (entry == null || !REASON_LIMIT.equals(entry.reason)) return false;
+        if (isExceeded(context, pkg, now)) return false;
+        map.remove(pkg);
+        saveLocks(context, map);
+        return true;
     }
 
     static long tomorrowStart(long now) {

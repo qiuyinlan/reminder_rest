@@ -31,7 +31,13 @@ public final class AppUsageLogActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
+        AppWatchService.controlScreenVisible(true);
         render();
+    }
+
+    @Override protected void onPause() {
+        AppWatchService.controlScreenVisible(false);
+        super.onPause();
     }
 
     private void render() {

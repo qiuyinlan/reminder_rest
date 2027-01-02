@@ -78,7 +78,7 @@ public class AppControlStoreTest {
         // 到时自动结束会话
         AppControlStore.onForeground(context, LESS, BASE + 11 * 60_000L);
         assertNull(AppControlStore.activeSession(context, BASE + 11 * 60_000L));
-        AppControlStore.setQuota(context, LESS, 1, 30);
+        AppControlStore.setQuota(context, LESS, 1, 30, BASE + 11 * 60_000L);
         assertEquals(AppControlStore.Decision.LOCK,
                 AppControlStore.onForeground(context, LESS, BASE + 12 * 60_000L));
         assertTrue(AppControlStore.isLocked(context, LESS, BASE + 12 * 60_000L));
@@ -147,6 +147,63 @@ public class AppControlStoreTest {
         assertEquals(LESS, AppControlStore.activeLockedPackage(context, BASE + 1000L));
         assertFalse(AppControlStore.isLocked(context, LESS, BASE + 30 * 60_000L + 1000L));
         assertNull(AppControlStore.activeLockedPackage(context, BASE + 30 * 60_000L + 1000L));
+    }
+
+    @Test public void raisingQuotaClearsExceedLockButNotShoppingLock() {
+        Context context = RuntimeEnvironment.getApplication();
+        prepare(context);
+        AppControlStore.setQuota(context, LESS, 1, 30, BASE);
+        assertTrue(AppControlStore.startSession(context, LESS, "刷一下", "任务", 5, BASE));
+        AppControlStore.finishActive(context, "看完了", BASE + 60_000L);
+        assertEquals(AppControlStore.Decision.LOCK,
+                AppControlStore.onForeground(context, LESS, BASE + 120_000L));
+        assertTrue(AppControlStore.isLocked(context, LESS, BASE + 120_000L));
+        assertEquals(AppControlStore.REASON_LIMIT,
+                AppControlStore.lockReason(context, LESS, BASE + 120_000L));
+
+        // 次数上限调高后，今日 1/5 次、1/30 min 都在新限额内，应立刻解锁
+        assertTrue(AppControlStore.setQuota(context, LESS, 5, 30, BASE + 120_000L));
+        assertFalse(AppControlStore.isLocked(context, LESS, BASE + 120_000L));
+        assertEquals(AppControlStore.Decision.GATE,
+                AppControlStore.onForeground(context, LESS, BASE + 120_000L));
+
+        // 点「逛」产生的 30 分钟冷静期不能被改上限清掉
+        AppControlStore.lockFor(context, LESS, AppControlStore.SHOPPING_LOCK_MS, BASE + 120_000L);
+        assertFalse(AppControlStore.setQuota(context, LESS, 9, 60, BASE + 120_000L));
+        assertTrue(AppControlStore.isLocked(context, LESS, BASE + 120_000L));
+        assertEquals(AppControlStore.REASON_SHOP,
+                AppControlStore.lockReason(context, LESS, BASE + 120_000L));
+    }
+
+    @Test public void raisingOpensKeepsLockWhileMinutesStillExceeded() {
+        Context context = RuntimeEnvironment.getApplication();
+        prepare(context);
+        assertTrue(AppControlStore.startSession(context, LESS, "看视频", "逛", 30, BASE));
+        AppControlStore.finishActive(context, "看完了", BASE + 31 * 60_000L);
+        AppControlStore.setQuota(context, LESS, 1, 30, BASE + 31 * 60_000L);
+        assertEquals(AppControlStore.Decision.LOCK,
+                AppControlStore.onForeground(context, LESS, BASE + 32 * 60_000L));
+
+        assertFalse("时长仍超上限时不能解锁",
+                AppControlStore.setQuota(context, LESS, 10, 30, BASE + 32 * 60_000L));
+        assertTrue(AppControlStore.isLocked(context, LESS, BASE + 32 * 60_000L));
+        assertTrue("时长上限也调高后应解锁",
+                AppControlStore.setQuota(context, LESS, 10, 60, BASE + 32 * 60_000L));
+        assertFalse(AppControlStore.isLocked(context, LESS, BASE + 32 * 60_000L));
+    }
+
+    @Test public void legacyNumericLockStillWorksWithQuotaUpdates() {
+        Context context = RuntimeEnvironment.getApplication();
+        prepare(context);
+        AppControlStore.ensureDay(context, BASE);
+        context.getSharedPreferences(AppControlStore.PREFS, Context.MODE_PRIVATE)
+                .edit().putString(AppControlStore.KEY_LOCKS,
+                        "{\"" + LESS + "\":" + (BASE + 600_000L) + "}").commit();
+        assertTrue(AppControlStore.isLocked(context, LESS, BASE + 120_000L));
+        assertEquals(AppControlStore.REASON_LIMIT,
+                AppControlStore.lockReason(context, LESS, BASE + 120_000L));
+        assertTrue(AppControlStore.setQuota(context, LESS, 9, 60, BASE + 120_000L));
+        assertFalse(AppControlStore.isLocked(context, LESS, BASE + 120_000L));
     }
 
     @Test public void newDayClearsSessionsAndLocks() {
