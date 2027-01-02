@@ -118,21 +118,6 @@ public final class CompanionLandingActivity extends Activity {
         detail.setPadding(dp(8), dp(10), dp(8), dp(4));
         content.addView(detail);
 
-        LinearLayout appControl = new LinearLayout(this);
-        appControl.setOrientation(LinearLayout.VERTICAL);
-        appControl.setPadding(dp(12), dp(2), dp(12), dp(2));
-        appControl.setBackground(FormKit.round(this, Color.WHITE, 16));
-        LinearLayout.LayoutParams controlParams = new LinearLayout.LayoutParams(-1, -2);
-        controlParams.topMargin = dp(16);
-        content.addView(appControl, controlParams);
-        appControl.addView(controlRow("应用管控设置", "想少用 / 想多用 · 次数与时长 · 倒计时悬浮窗",
-                AppControlSettingsActivity.class));
-        View controlDivider = new View(this);
-        controlDivider.setBackgroundColor(UiPalette.hairline());
-        appControl.addView(controlDivider, new LinearLayout.LayoutParams(-1, dp(1)));
-        appControl.addView(controlRow("软件使用日志", "今天的打开意图、实际复盘与用时 · 导出报告",
-                AppUsageLogActivity.class));
-
         start = FormKit.text(this, "", 16, Color.WHITE, true);
         start.setGravity(Gravity.CENTER);
         start.setMinHeight(dp(48));
@@ -152,7 +137,8 @@ public final class CompanionLandingActivity extends Activity {
 
         screen.addView(BottomNavigationBar.create(this, BottomNavigationBar.COMPANION,
                 () -> open(MainActivity.class), () -> open(TaskActivity.class),
-                () -> open(RecordsActivity.class), null, () -> open(StatsActivity.class)),
+                () -> open(RecordsActivity.class), null, () -> open(StatsActivity.class),
+                () -> open(AppControlHomeActivity.class)),
                 BottomNavigationBar.layout(this));
         setContentView(screen);
     }
@@ -236,17 +222,6 @@ public final class CompanionLandingActivity extends Activity {
         LinearLayout layout = new LinearLayout(this);
         layout.setOrientation(LinearLayout.VERTICAL);
         return layout;
-    }
-
-    private LinearLayout controlRow(String label, String desc, Class<?> destination) {
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.VERTICAL);
-        row.setPadding(dp(2), dp(11), dp(2), dp(11));
-        row.addView(FormKit.text(this, label, 14, UiPalette.INK, true));
-        row.addView(FormKit.text(this, desc, 11, UiPalette.MUTED, false));
-        FormKit.pressFeedback(row, 12);
-        row.setOnClickListener(v -> startActivity(new Intent(this, destination)));
-        return row;
     }
 
     private void open(Class<?> destination) {

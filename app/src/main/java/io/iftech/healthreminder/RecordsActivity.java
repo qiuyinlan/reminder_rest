@@ -114,7 +114,8 @@ public final class RecordsActivity extends Activity {
 
         LinearLayout nav = BottomNavigationBar.create(this, BottomNavigationBar.RECORDS,
                 () -> open(MainActivity.class), () -> open(TaskActivity.class), null,
-                () -> open(CompanionLandingActivity.class), () -> open(StatsActivity.class));
+                () -> open(CompanionLandingActivity.class), () -> open(StatsActivity.class),
+                () -> open(AppControlHomeActivity.class));
         page.addView(nav, BottomNavigationBar.layout(this));
 
     }

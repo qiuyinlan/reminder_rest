@@ -118,6 +118,37 @@ public class AppControlStoreTest {
         assertTrue(report.contains("1/5 次"));
     }
 
+    @Test public void activeSessionSurvivesHomeSystemDialogAndOtherApps() {
+        Context context = RuntimeEnvironment.getApplication();
+        prepare(context);
+        assertTrue(AppControlStore.startSession(context, LESS, "查快递", "任务", 10, BASE));
+        assertEquals(AppControlStore.Decision.NONE,
+                AppControlStore.onForeground(context, "com.android.systemui", BASE + 1000L));
+        assertEquals(AppControlStore.Decision.NONE,
+                AppControlStore.onForeground(context, context.getPackageName(), BASE + 2000L));
+        assertEquals(AppControlStore.Decision.NONE,
+                AppControlStore.onForeground(context, "com.other.chat", BASE + 3000L));
+        assertNotNull("上滑回桌面/系统选择框不能结束计划时长内的会话",
+                AppControlStore.activeSession(context, BASE + 4000L));
+        assertEquals(AppControlStore.Decision.NONE,
+                AppControlStore.onForeground(context, LESS, BASE + 5000L));
+        assertNotNull("回到原应用不需要重新填用途和时长",
+                AppControlStore.activeSession(context, BASE + 5000L));
+        assertTrue(AppControlStore.isSystemSurface(context, "com.android.systemui"));
+        assertTrue(AppControlStore.isSystemSurface(context, context.getPackageName()));
+        assertFalse(AppControlStore.isSystemSurface(context, LESS));
+    }
+
+    @Test public void activeLockedPackageIsExposedForPersistentBlock() {
+        Context context = RuntimeEnvironment.getApplication();
+        prepare(context);
+        assertNull(AppControlStore.activeLockedPackage(context, BASE));
+        AppControlStore.lockFor(context, LESS, 30 * 60_000L, BASE);
+        assertEquals(LESS, AppControlStore.activeLockedPackage(context, BASE + 1000L));
+        assertFalse(AppControlStore.isLocked(context, LESS, BASE + 30 * 60_000L + 1000L));
+        assertNull(AppControlStore.activeLockedPackage(context, BASE + 30 * 60_000L + 1000L));
+    }
+
     @Test public void newDayClearsSessionsAndLocks() {
         Context context = RuntimeEnvironment.getApplication();
         prepare(context);

@@ -53,7 +53,10 @@ public final class CountdownBubbleService extends Service {
                 String fg = AppWatchService.connected()
                         ? AppWatchService.foregroundPackage()
                         : AppControlStore.foregroundViaUsageStats(CountdownBubbleService.this, now);
-                if (fg != null && !fg.equals(active.pkg)) {
+                // 上滑回桌面、下拉通知栏或系统「始终打开」选择框都不算退出本次使用，
+                // 倒计时继续走；在计划时长内回到原应用不必重新填用途和时长。
+                if (fg != null && !fg.equals(active.pkg)
+                        && !AppControlStore.isSystemSurface(CountdownBubbleService.this, fg)) {
                     hideView();
                 } else {
                     showView();
@@ -224,8 +227,10 @@ public final class CountdownBubbleService extends Service {
                     int dy = (int) (event.getRawY() - downY);
                     if (!moved && Math.abs(dx) <= slop && Math.abs(dy) <= slop) return true;
                     moved = true;
-                    params.x = startX - dx;
-                    params.y = Math.max(0, startY + dy);
+                    int maxX = Math.max(0, v.getResources().getDisplayMetrics().widthPixels - v.getWidth());
+                    int maxY = Math.max(0, v.getResources().getDisplayMetrics().heightPixels - v.getHeight());
+                    params.x = Math.max(0, Math.min(maxX, startX - dx));
+                    params.y = Math.max(0, Math.min(maxY, startY + dy));
                     try { windowManager.updateViewLayout(view, params); } catch (RuntimeException ignored) { }
                     return true;
                 }

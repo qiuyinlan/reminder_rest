@@ -87,8 +87,8 @@ public final class AppControlGateActivity extends Activity {
         appLabel.setGravity(Gravity.CENTER);
         root.addView(appLabel);
 
-        TextView stats = text("今天已经打开 " + opens + " 次\n今日已使用 "
-                + AppControlStore.formatMinutes(used) + "/" + quota.minutes + " 分钟",
+        TextView stats = text("今天已经打开 " + opens + "/" + quota.opens + " 次\n今日已使用 "
+                + AppControlStore.formatMinutes(used) + "/" + quota.minutes + " min",
                 20, GREEN, true);
         stats.setGravity(Gravity.CENTER);
         stats.setLineSpacing(dp(4), 1.15f);
@@ -131,10 +131,11 @@ public final class AppControlGateActivity extends Activity {
         plannedLabel.setGravity(Gravity.CENTER);
         plannedLabel.setPadding(0, dp(6), 0, dp(2));
         timeCard.addView(plannedLabel);
-        minutesWheel = WheelPicker.wheel(this, 1, AppControlStore.MAX_PLAN_MINUTES, 10, true);
-        minutesWheel.setWrapSelectorWheel(false);
-        styleDarkWheel(minutesWheel);
-        minutesWheel.setOnValueChangedListener((picker, oldVal, newVal) -> refreshPlanned());
+        minutesWheel = darkWheel(1, AppControlStore.MAX_PLAN_MINUTES, 10);
+        minutesWheel.setOnValueChangedListener((picker, oldVal, newVal) -> {
+            styleDarkWheel(minutesWheel);
+            refreshPlanned();
+        });
         timeCard.addView(minutesWheel, new LinearLayout.LayoutParams(-1, dp(130)));
 
         LinearLayout shortcuts = new LinearLayout(this);
@@ -170,12 +171,31 @@ public final class AppControlGateActivity extends Activity {
         root.addView(home);
     }
 
+    /** 深色滚轮：用深色主题创建 NumberPicker，再把选中数字、滚动数字和分隔线全部显式调亮。 */
+    private NumberPicker darkWheel(int min, int max, int value) {
+        NumberPicker picker = new NumberPicker(new android.view.ContextThemeWrapper(
+                this, android.R.style.Theme_Material));
+        picker.setMinValue(min);
+        picker.setMaxValue(max);
+        picker.setWrapSelectorWheel(false);
+        picker.setFormatter(number -> String.format(java.util.Locale.ROOT, "%02d", number));
+        picker.setValue(Math.max(min, Math.min(max, value)));
+        picker.setBackgroundColor(Color.TRANSPARENT);
+        picker.setDescendantFocusability(NumberPicker.FOCUS_BLOCK_DESCENDANTS);
+        styleDarkWheel(picker);
+        picker.post(() -> styleDarkWheel(picker));
+        return picker;
+    }
+
     private void styleDarkWheel(NumberPicker picker) {
         for (int i = 0; i < picker.getChildCount(); i++) {
             View child = picker.getChildAt(i);
             if (child instanceof EditText) {
-                ((EditText) child).setTextColor(WHITE);
-                ((EditText) child).setBackgroundColor(Color.TRANSPARENT);
+                EditText value = (EditText) child;
+                value.setTextColor(WHITE);
+                value.setTextSize(20);
+                value.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+                value.setBackgroundColor(Color.TRANSPARENT);
             }
         }
         try {
@@ -183,7 +203,13 @@ public final class AppControlGateActivity extends Activity {
             field.setAccessible(true);
             Object paint = field.get(picker);
             if (paint instanceof Paint) ((Paint) paint).setColor(GREEN);
+            java.lang.reflect.Field dividerField = NumberPicker.class.getDeclaredField("mSelectionDivider");
+            dividerField.setAccessible(true);
+            if (dividerField.get(picker) instanceof android.graphics.drawable.Drawable) {
+                dividerField.set(picker, darkRound(0xff547a62, 1));
+            }
         } catch (Exception ignored) { }
+        picker.invalidate();
     }
 
     private TextView presetChip(String label, int color, View.OnClickListener onClick) {
@@ -226,6 +252,7 @@ public final class AppControlGateActivity extends Activity {
         preset = AppControlStore.PRESET_SHOP;
         long now = System.currentTimeMillis();
         AppControlStore.lockFor(this, pkg, AppControlStore.SHOPPING_LOCK_MS, now);
+        AppWatchService.showAppLimitNow(pkg, "点了「逛」，先歇 30 分钟");
         Toast.makeText(this, "「" + AppControlStore.labelFor(this, pkg)
                 + "」已锁上 30 分钟，想逛的时候先歇一会儿", Toast.LENGTH_LONG).show();
         goHome();
@@ -251,6 +278,7 @@ public final class AppControlGateActivity extends Activity {
             goHome();
             return;
         }
+        AppWatchService.markSessionLaunched(pkg);
         CountdownBubbleService.sync(this);
         Intent launch = getPackageManager().getLaunchIntentForPackage(pkg);
         if (launch != null) {

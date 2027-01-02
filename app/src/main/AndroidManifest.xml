@@ -129,6 +129,7 @@
         <activity android:name=".RecordsActivity" android:exported="false" android:screenOrientation="portrait" />
         <activity android:name=".ItemsActivity" android:exported="false" android:screenOrientation="portrait" />
         <activity android:name=".RedPacketSettingsActivity" android:exported="false" android:screenOrientation="portrait" />
+        <activity android:name=".AppControlHomeActivity" android:exported="false" android:screenOrientation="portrait" />
         <activity android:name=".AppControlSettingsActivity" android:exported="false" android:screenOrientation="portrait" />
         <activity android:name=".AppControlGateActivity" android:exported="false"
             android:excludeFromRecents="true"

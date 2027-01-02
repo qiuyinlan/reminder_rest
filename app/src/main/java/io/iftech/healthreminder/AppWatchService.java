@@ -22,6 +22,7 @@ public final class AppWatchService extends AccessibilityService {
     private static AppWatchService instance;
     private String lastBlocked;
     private String pendingLimitReason;
+    private String lockedPkg;
     private String lastGate;
     private long lastGateAt;
     private String foreground;
@@ -34,17 +35,13 @@ public final class AppWatchService extends AccessibilityService {
             updateSleep();
             // No wakelock or wakeup alarm: callbacks simply pause when the device sleeps.
             ActivityTimeStore.Span timer = ActivityTimeStore.running(AppWatchService.this);
-            boolean appLimit = AppControlStore.isEnabled(AppWatchService.this)
-                    && foreground != null
-                    && (AppControlStore.isLocked(AppWatchService.this, foreground,
-                            System.currentTimeMillis())
-                        || AppControlStore.activeSession(AppWatchService.this) != null);
+            boolean appLimit = isAppLimitActive(System.currentTimeMillis());
             if (interactive() && (SleepMode.active(AppWatchService.this)
                     || RestMode.active(AppWatchService.this)
                     || appLimit
                     || (timer != null && timer.focus != null)
                     || CompanionAudioService.blocking(AppWatchService.this))) {
-                handler.postDelayed(this, 1000);
+                handler.postDelayed(this, appLimit ? 500L : 1000L);
             }
         }
     };
@@ -78,8 +75,42 @@ public final class AppWatchService extends AccessibilityService {
         AppWatchService service = instance;
         if (service == null || pkg == null) return;
         service.foreground = pkg;
+        service.lockedPkg = pkg;
         service.pendingLimitReason = reason;
         service.updateSleep();
+    }
+
+    /** 门槛页已开启会话并启动目标应用：短时间内不再弹同一个门槛，消除重复填用途。 */
+    static void markSessionLaunched(String pkg) {
+        AppWatchService service = instance;
+        if (service == null || pkg == null) return;
+        service.lastGate = pkg;
+        service.lastGateAt = System.currentTimeMillis();
+    }
+
+    private boolean isAppLimitActive(long now) {
+        if (!AppControlStore.isEnabled(this)) return false;
+        if (lockedPkg != null && AppControlStore.isLocked(this, lockedPkg, now)) return true;
+        if (AppControlStore.activeLockedPackage(this, now) != null) return true;
+        return foreground != null
+                && AppControlStore.limited(this).contains(foreground)
+                && (AppControlStore.isLocked(this, foreground, now)
+                    || AppControlStore.isExceeded(this, foreground, now));
+    }
+
+    /** 锁定期间即使切到桌面、通知栏或系统弹窗也持续霸屏，不闪回底层应用。 */
+    private void showPersistedAppLimit(long now) {
+        String pkg = lockedPkg;
+        if (pkg == null || !AppControlStore.isLocked(this, pkg, now)) {
+            pkg = AppControlStore.activeLockedPackage(this, now);
+            lockedPkg = pkg;
+        }
+        if (pkg == null || !AppControlStore.isEnabled(this)) {
+            sleepWindow.hide();
+            return;
+        }
+        long until = AppControlStore.lockUntil(this, pkg, now);
+        sleepWindow.showAppLimit(pkg, "已超出今日上限或点了「逛」，先歇会儿", until, now);
     }
 
     static void refreshSleep() {
@@ -142,6 +173,11 @@ public final class AppWatchService extends AccessibilityService {
         FocusDeadline companion = CompanionAudioService.focusDeadline(this);
         if (!interactive() || foreground == null || essential.contains(foreground)
                 || ReminderSettings.whitelist(this).contains(foreground)) {
+            long now = System.currentTimeMillis();
+            if (isAppLimitActive(now)) {
+                showPersistedAppLimit(now);
+                return;
+            }
             sleepWindow.hide();
             return;
         }
@@ -159,6 +195,7 @@ public final class AppWatchService extends AccessibilityService {
                 String reason = pendingLimitReason;
                 pendingLimitReason = null;
                 if (reason == null || reason.isEmpty()) reason = "已超出今日上限，先歇会儿";
+                lockedPkg = foreground;
                 long until = AppControlStore.lockUntil(this, foreground, now);
                 if (until <= now) until = AppControlStore.tomorrowStart(now);
                 sleepWindow.showAppLimit(foreground, reason, until, now);
@@ -178,10 +215,17 @@ public final class AppWatchService extends AccessibilityService {
             }
         }
         if (RestMode.blocking(this)) sleepWindow.showRest(RestMode.endAt(this), RestMode.title(this));
+        else if (isAppLimitActive(System.currentTimeMillis())) showPersistedAppLimit(System.currentTimeMillis());
         else sleepWindow.hide();
     }
     @Override public void onAccessibilityEvent(AccessibilityEvent event) {
-        if (event == null || event.getEventType() != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
+        if (event == null) return;
+        long now = System.currentTimeMillis();
+        // 超限锁定期间，任何系统事件都立刻重新确认霸窗存在，避免音量面板/手势把窗口遮掉后闪回底层应用。
+        if (isAppLimitActive(now)) {
+            if (interactive()) refreshSleep();
+        }
+        if (event.getEventType() != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
                 || event.getPackageName() == null) return;
         String packageName = event.getPackageName().toString();
         // Our accessibility overlay must not replace the underlying app identity.
@@ -190,33 +234,35 @@ public final class AppWatchService extends AccessibilityService {
         ActivityTimeStore.Span timer = ActivityTimeStore.running(this);
         boolean focus = (timer != null && timer.focus != null) || CompanionAudioService.blocking(this);
         // Heads-up notifications, popup windows, IME and system overlays are not app switches.
-        // 下拉通知栏、系统弹窗等若被当成切 App，会把红包悬浮窗误隐藏，切回页面又冒出来。
+        // 下拉通知栏、系统弹窗等若被当成切 App，会把倒计时悬浮窗误隐藏，切回页面又冒出来。
         boolean realWindow = event.getClassName() == null
                 || isActivityWindow(packageName, event.getClassName());
         if (!realWindow && (focus || essential.contains(packageName)
                 || packageName.toLowerCase(java.util.Locale.ROOT).contains("inputmethod"))) return;
         foreground = packageName;
         foregroundGeneration++;
-        long now = System.currentTimeMillis();
-        AppControlStore.Decision decision = AppControlStore.onForeground(this, packageName, now);
-        if (AppControlStore.isEnabled(this) || AppControlStore.activeSession(this, now) != null) {
-            CountdownBubbleService.sync(this);
+        boolean ours = packageName.equals(getPackageName());
+        if (!ours) {
+            AppControlStore.Decision decision = AppControlStore.onForeground(this, packageName, now);
+            if (AppControlStore.isEnabled(this) || AppControlStore.activeSession(this, now) != null) {
+                CountdownBubbleService.sync(this);
+            }
+            if (decision == AppControlStore.Decision.GATE
+                    && AppControlStore.activeSession(this, now) == null
+                    && !SleepMode.blocking(this) && !RestMode.blocking(this)
+                    && !focus && interactive()
+                    && (!packageName.equals(lastGate) || now - lastGateAt > 2000L)) {
+                lastGate = packageName;
+                lastGateAt = now;
+                try {
+                    startActivity(new Intent(this, AppControlGateActivity.class)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP
+                                    | Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                            .putExtra(AppControlGateActivity.EXTRA_PACKAGE, packageName));
+                } catch (RuntimeException ignored) { }
+            }
         }
         refreshSleep();
-        if (decision == AppControlStore.Decision.GATE
-                && !SleepMode.blocking(this) && !RestMode.blocking(this)
-                && !focus && interactive()
-                && !packageName.equals(getPackageName())
-                && (!packageName.equals(lastGate) || now - lastGateAt > 2000L)) {
-            lastGate = packageName;
-            lastGateAt = now;
-            try {
-                startActivity(new Intent(this, AppControlGateActivity.class)
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP
-                                | Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                        .putExtra(AppControlGateActivity.EXTRA_PACKAGE, packageName));
-            } catch (RuntimeException ignored) { }
-        }
         if (SleepMode.blocking(this) || RestMode.blocking(this) || focus || !interactive()) {
             lastBlocked = null;
             return;
@@ -269,7 +315,10 @@ public final class AppWatchService extends AccessibilityService {
         }, 1500);
     }
 
-    @Override public void onInterrupt() { if (sleepWindow != null) sleepWindow.hide(); }
+    @Override public void onInterrupt() {
+        if (sleepWindow != null) sleepWindow.hide();
+        if (isAppLimitActive(System.currentTimeMillis())) refreshSleep();
+    }
     @Override public boolean onUnbind(Intent intent) {
         cleanup();
         return super.onUnbind(intent);
@@ -277,6 +326,7 @@ public final class AppWatchService extends AccessibilityService {
     @Override public void onDestroy() { cleanup(); super.onDestroy(); }
     private void cleanup() {
         if (instance == this) instance = null;
+        lockedPkg = null;
         handler.removeCallbacksAndMessages(null);
         if (sleepWindow != null) sleepWindow.hide();
         try { unregisterReceiver(screen); } catch (IllegalArgumentException ignored) { }

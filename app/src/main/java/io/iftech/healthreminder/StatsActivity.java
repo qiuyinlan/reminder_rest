@@ -2052,7 +2052,8 @@ public final class StatsActivity extends Activity {
                 () -> { startActivity(new Intent(this, TaskActivity.class)); overridePendingTransition(0, 0); finish(); },
                 () -> { startActivity(new Intent(this, RecordsActivity.class)); overridePendingTransition(0, 0); finish(); },
                 () -> { startActivity(new Intent(this, CompanionLandingActivity.class)); overridePendingTransition(0, 0); finish(); },
-                null);
+                null,
+                () -> { startActivity(new Intent(this, AppControlHomeActivity.class)); overridePendingTransition(0, 0); finish(); });
         screen.addView(nav, BottomNavigationBar.layout(this));
     }
 

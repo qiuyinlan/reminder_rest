@@ -19,8 +19,9 @@ final class BottomNavigationBar {
     static final int RECORDS = 2;
     static final int COMPANION = 3;
     static final int STATS = 4;
+    static final int APP_CONTROL = 5;
 
-    private static final String[] LABELS = {"首页", "任务", "记录", "专注", "统计"};
+    private static final String[] LABELS = {"首页", "任务", "记录", "专注", "统计", "管控"};
 
     private BottomNavigationBar() { }
 
@@ -128,7 +129,8 @@ final class BottomNavigationBar {
                 case TASKS: drawTask(canvas); break;
                 case RECORDS: drawRecords(canvas); break;
                 case COMPANION: drawFocus(canvas); break;
-                default: drawStats(canvas); break;
+                case STATS: drawStats(canvas); break;
+                default: drawShield(canvas); break;
             }
             canvas.restore();
         }
@@ -173,6 +175,20 @@ final class BottomNavigationBar {
             canvas.drawLine(12, 6.5f, 12, 12, paint);
             canvas.drawLine(12, 12, 16.5f, 14.5f, paint);
             canvas.drawCircle(12, 12, 1, paint);
+        }
+
+        private void drawShield(Canvas canvas) {
+            Path shield = new Path();
+            shield.moveTo(12, 3);
+            shield.lineTo(20, 6);
+            shield.lineTo(20, 12);
+            shield.cubicTo(20, 17, 16.5f, 20, 12, 21.5f);
+            shield.cubicTo(7.5f, 20, 4, 17, 4, 12);
+            shield.lineTo(4, 6);
+            shield.close();
+            canvas.drawPath(shield, paint);
+            canvas.drawLine(9.2f, 12.2f, 11.2f, 14.2f, paint);
+            canvas.drawLine(11.2f, 14.2f, 15.4f, 9.6f, paint);
         }
     }
 }

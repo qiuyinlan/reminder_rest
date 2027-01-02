@@ -1,10 +1,12 @@
 package io.iftech.healthreminder;
 
 import android.content.Context;
+import android.content.Intent;
 import android.content.SharedPreferences;
 import android.app.usage.UsageEvents;
 import android.app.usage.UsageStatsManager;
 import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
 import android.text.format.DateFormat;
 
 import org.json.JSONArray;
@@ -315,6 +317,35 @@ final class AppControlStore {
         return lockUntil(context, pkg, now) > now;
     }
 
+    /** 当前仍在锁定期内的应用里，剩余时间最长的一个（用于全屏霸屏常驻）。 */
+    static String activeLockedPackage(Context context, long now) {
+        Map<String, Long> map = locks(context, now);
+        String best = null;
+        long max = 0L;
+        for (Map.Entry<String, Long> entry : map.entrySet()) {
+            if (entry.getValue() > max) {
+                max = entry.getValue();
+                best = entry.getKey();
+            }
+        }
+        return best;
+    }
+
+    /** 桌面、系统界面与豆芽自身：上滑回桌面、下拉通知栏、系统「始终打开」选择框等都不算真正切应用。 */
+    static boolean isSystemSurface(Context context, String pkg) {
+        if (pkg == null || pkg.isEmpty()) return true;
+        if (pkg.equals(context.getPackageName())) return true;
+        if ("android".equals(pkg) || "com.android.systemui".equals(pkg)) return true;
+        try {
+            PackageManager pm = context.getPackageManager();
+            ResolveInfo home = pm.resolveActivity(
+                    new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), 0);
+            if (home != null && home.activityInfo != null
+                    && pkg.equals(home.activityInfo.packageName)) return true;
+        } catch (Exception ignored) { }
+        return false;
+    }
+
     static void lockFor(Context context, String pkg, long durationMillis, long now) {
         if (pkg == null || pkg.isEmpty() || durationMillis <= 0L) return;
         Map<String, Long> map = locks(context, now);
@@ -348,13 +379,20 @@ final class AppControlStore {
         ensureDay(context, now);
         Session running = activeSession(context, now);
         if (running != null) {
-            if (pkg != null && pkg.equals(running.pkg)) {
-                if (now >= running.endsAt()) finishActive(context, "", now);
+            if (now >= running.endsAt()) {
+                finishActive(context, "", now);
+            } else if (pkg != null && !pkg.equals(running.pkg)
+                    && isEnabled(context) && limited(context).contains(pkg)
+                    && !isSystemSurface(context, pkg)) {
+                // 只有切到另一个「少用」应用才结束当前会话。
+                // 上滑回桌面、下拉通知栏、系统「始终打开」选择框或打开别的应用，
+                // 都不结束计划时长内的会话，避免回来后重复填用途与时长。
+                finishActive(context, "", now);
+            } else {
                 return Decision.NONE;
             }
-            finishActive(context, "", now);
         }
-        if (!isEnabled(context) || pkg == null || pkg.isEmpty()) return Decision.NONE;
+        if (!isEnabled(context) || isSystemSurface(context, pkg)) return Decision.NONE;
         if (!limited(context).contains(pkg)) return Decision.NONE;
         if (isLocked(context, pkg, now)) return Decision.LOCK;
         if (isExceeded(context, pkg, now)) {

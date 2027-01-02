@@ -2,15 +2,19 @@ package io.iftech.healthreminder;
 
 import android.app.Activity;
 import android.content.Context;
+import android.os.Build;
 import android.os.SystemClock;
 import android.util.Log;
 import android.widget.Toast;
 import android.graphics.PixelFormat;
+import android.graphics.Rect;
 import android.view.Gravity;
 import android.view.View;
 import android.view.WindowManager;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+
+import java.util.Collections;
 
 /** Accessibility overlay, not a lock screen: system bars/navigation remain accessible. */
 final class SleepBlockWindow {
@@ -85,8 +89,23 @@ final class SleepBlockWindow {
 
     private void show(String titleText, String detail, String remaining,
                       Class<? extends Activity> destination, Runnable reopen, boolean limit) {
-        if (limit || appLimit || focusDestination != destination) hide();
-        appLimit = limit;
+        // 只有切换霸屏类型时才销毁重建；同一次应用锁定只更新文案，避免心跳刷新造成闪屏。
+        if (limit) {
+            if (!appLimit || view == null || focusDestination != null) {
+                hide();
+                appLimit = true;
+            }
+        } else {
+            if (appLimit || focusDestination != destination) hide();
+            appLimit = false;
+        }
+        // 系统可能在弹出音量面板/手势导航时把旧视图摘掉，及时补挂，避免闪回底层应用。
+        if (view != null && view.getParent() == null) {
+            view = null;
+            titleLabel = null;
+            untilLabel = null;
+            detailLabel = null;
+        }
         if (view != null) {
             titleLabel.setText(titleText);
             if (detailLabel != null) detailLabel.setText(detail);
@@ -134,9 +153,20 @@ final class SleepBlockWindow {
             root.addView(back, size);
             back.setOnClickListener(v -> reopen.run());
         }
+        // 超限霸屏：消费全部触摸，并排除全面屏底部/侧边手势，防止上滑或长按音量键绕过。
+        if (limit) {
+            root.setOnTouchListener((v, event) -> true);
+            if (Build.VERSION.SDK_INT >= 29) {
+                root.setSystemGestureExclusionRects(
+                        Collections.singletonList(new Rect(0, 0, 10000, 10000)));
+            }
+        }
+        int flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+                | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS;
         WindowManager.LayoutParams params = new WindowManager.LayoutParams(-1, -1,
                 WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.OPAQUE);
+                flags, PixelFormat.OPAQUE);
         params.setTitle(appLimit ? "AppLimitBlock" : focus ? "FocusBlock" : "SleepBlock");
         try {
             manager.addView(root, params);
